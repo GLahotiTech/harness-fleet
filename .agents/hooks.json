@@ -1,0 +1,15 @@
+{
+  "portable-edit-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "^(write_file|edit_file)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n \"$root\" ] && \"$root/.claude/hooks/portable-edit-guard.sh\" --agy || printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"Blocked: edit guard unavailable\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}

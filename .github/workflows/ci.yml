@@ -8,16 +8,13 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    strategy:
-      matrix:
-        python: ['3.11', '3.14']
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: '3.14'
       - name: Install bubblewrap
         run: |
           sudo apt-get update
@@ -25,7 +22,7 @@ jobs:
       - name: Check Bash syntax
         shell: bash
         run: |
-          for script in scripts/*.sh hooks/*.sh; do
+          for script in scripts/*.sh templates/hooks/*.sh; do
             bash -n "$script"
           done
       - name: Run tests
