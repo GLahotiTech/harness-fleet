@@ -1,6 +1,6 @@
 # Launch plan
 
-Goal: make onboarding, adoption, and retention easy for a public release. The target product is described in [Fleet design](design.md). Track each phase as a GitHub issue and close it when the pull request for its last feature merges.
+Goal: make onboarding, adoption, and retention easy for a public release. The target product is described in [Fleet design](design.md). Track each phase as a GitHub issue and close it with the pull request for its last feature (`Closes #N`).
 
 ## Decisions
 
