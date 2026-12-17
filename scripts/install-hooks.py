@@ -110,7 +110,7 @@ def install(repo):
     if top_level(repo) != repo or not (repo / ".git").is_dir() or (repo / ".git").is_symlink():
         raise ValueError("pass the primary checkout path")
     guard = safe_path(repo, GUARD)
-    guard_content = (Path(__file__).resolve().parents[1] / "hooks" / GUARD.name).read_bytes()
+    guard_content = (Path(__file__).resolve().parents[1] / "templates" / "hooks" / GUARD.name).read_bytes()
     if guard.exists() and guard.read_bytes() != guard_content:
         raise ValueError(f"existing guard differs: {guard}")
     changes = []
