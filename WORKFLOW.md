@@ -25,7 +25,7 @@ stateDiagram-v2
 
 ## Track open points as issues
 
-Record every open point, bug, and follow-up as a GitHub issue before work starts, one issue per outcome, using the open-point issue template. State the problem, the acceptance goal, and any questions that the code and docs cannot answer. Link related issues. Pick up an issue by commenting on it with the task branch name. Keep the issue the source of truth: post the approved plan, the confirmed scenarios, and the review outcome there. Close it from the pull request (`Closes #N`) and move leftover work to new issues instead of leaving it in the PR.
+Record every open point, bug, and follow-up as a GitHub issue before work starts, one issue per outcome, using the open-point issue template (`templates/github/`, copied to `.github/`). State the problem, the acceptance goal, and any questions that the code and docs cannot answer. Link related issues. Pick up an issue by commenting on it with the task branch name. Keep the issue the source of truth: post the approved plan, the confirmed scenarios, and the review outcome there. Close it from the pull request (`Closes #N`) and move leftover work to new issues instead of leaving it in the PR.
 
 ```bash
 gh issue create --title "Short outcome" --body-file issue.md

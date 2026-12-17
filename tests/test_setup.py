@@ -349,5 +349,14 @@ class PortableSetupSha256(PortableSetup):
     object_format = "sha256"
 
 
+class OwnGithubTemplates(unittest.TestCase):
+    def test_github_templates_match_the_release_templates(self):
+        # This repo's .github templates are copies of the ones in templates/github/.
+        source = SETUP / "templates/github"
+        for template in source.rglob("*.md"):
+            installed = SETUP / ".github" / template.relative_to(source)
+            self.assertEqual(installed.read_bytes(), template.read_bytes(), installed)
+
+
 if __name__ == "__main__":
     unittest.main()
