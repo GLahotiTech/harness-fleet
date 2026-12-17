@@ -102,6 +102,9 @@ def check_target(candidate, root, git_env):
                 current = current / part
             if current.is_symlink():
                 raise ValueError(f"{current} is a symlink")
+            # A repository nested below briefs/ has its own ignore rules and tracked files.
+            if current != candidate and os.path.lexists(current / ".git"):
+                raise ValueError(f"{current} is a Git repository, not a notes directory")
         # Without --no-index, a tracked file counts as not ignored, so a tracked note is refused.
         ignored = subprocess.run(
             ["git", "-C", str(root), "check-ignore", "-q", "--", "/".join(parts)],

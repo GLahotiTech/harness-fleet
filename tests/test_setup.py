@@ -406,6 +406,10 @@ for reply in replies:
         self.git("worktree", "add", "-q", "-b", "b", str(trees / "briefs"), cwd=other)
         refused(".trees/briefs/x.md")
         self.git("worktree", "remove", "--force", str(trees / "briefs"), cwd=other)
+        (trees / "briefs").mkdir()
+        self.git("init", "-q", str(trees / "briefs/nested"))
+        refused(".trees/briefs/nested/x.md")
+        shutil.rmtree(trees / "briefs/nested")
 
         exclude = self.repo / ".git/info/exclude"
         exclude.write_text("/.trees/*/\n")
