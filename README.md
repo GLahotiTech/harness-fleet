@@ -66,6 +66,14 @@ Use `--base <ref>` to choose the comparison base. The default is the remote defa
 
 Pass the target's primary checkout. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
 
+### Interactive project permissions
+
+Portable permission templates for interactive sessions live in `templates/permissions/` (`claude-settings.json`, `codex.rules`, and `agy-settings.json`). They cover routine Git and `gh` operations while denying or prompting on destructive commands, and do not apply to boxed workers (`scripts/{claude,codex,agy}.sh`). Command rules are guardrails rather than a complete shell security boundary.
+
+- **Claude Code:** This repository installs `.claude/settings.json` (template permissions plus repository checks).
+- **Codex:** This repository installs `.codex/rules/fleet.rules` (copied from `templates/permissions/codex.rules`) and `.codex/rules/harness-fleet.rules` (repository checks). Because Codex `prefix_rule` matches positional prefixes only, `git push` prompts rather than auto-allowing.
+- **Antigravity (`agy`):** `agy` CLI does not auto-load a repo-local permissions file. Pass `agy --settings templates/permissions/agy-settings.json` for a session, add rules interactively with `/permissions`, or merge the rules into `~/.gemini/antigravity-cli/settings.json`.
+
 ## What the worker can access
 
 The worker receives the required Git history, eligible local changes in task mode, and a temporary copy of its CLI login. It shares the host network, can reach local services, and can send data out. Run it on repositories and tasks you trust. Keep private inputs out of your commits and briefs. Use Git ignore rules for local project files that should stay on the host. Prepare dependencies in the target worktree before launching a worker that needs them. An existing worktree-local `.venv` can be mounted read-only.

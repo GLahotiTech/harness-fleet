@@ -1,0 +1,8 @@
+# Repository-specific rules for Harness Fleet checks and worker launchers.
+prefix_rule(pattern=["python3", "-B", "-m", "unittest"], decision="allow")
+prefix_rule(pattern=["bash", "-n"], decision="allow")
+prefix_rule(pattern=["./scripts/doctor.sh"], decision="allow")
+prefix_rule(pattern=["./scripts/worktree.sh"], decision="allow")
+prefix_rule(pattern=["./scripts/claude.sh"], decision="allow")
+prefix_rule(pattern=["./scripts/codex.sh"], decision="allow")
+prefix_rule(pattern=["./scripts/agy.sh"], decision="allow")
