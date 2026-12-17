@@ -26,3 +26,4 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 - `scripts/install-hooks.py` + `hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
 - Env overrides: `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN`/`UV_BIN`, `<CLI>_MODEL`, `<CLI>_TIMEOUT`, `<CLI>_EFFORT` (Claude, Codex).
 - Project skills live in `.agents/skills/` (`doc-update`, `git-cleanup`); `.claude/skills/*` are symlinks to them. `tests/test_doc_refs.py` runs `doc-update/check_refs.py` to verify doc references, so keep doc links/paths valid when editing docs.
+- `templates/` holds files meant to be copied into other projects, so it is part of the release; `templates/github/` has the issue and pull request templates. This repo's own `.github/` copies must match them (a test checks), so edit the template first. There is no installer for them yet.
