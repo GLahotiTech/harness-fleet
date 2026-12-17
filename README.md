@@ -70,8 +70,8 @@ Pass the target's primary checkout. Inspect and commit the generated settings be
 
 Portable permission templates for interactive sessions live in `templates/permissions/` (`claude-settings.json`, `codex.rules`, and `agy-settings.json`). They cover routine Git and `gh` operations while denying or prompting on destructive commands, and do not apply to boxed workers (`scripts/{claude,codex,agy}.sh`). Command rules are guardrails rather than a complete shell security boundary.
 
-- **Claude Code:** This repository installs `.claude/settings.json` (template permissions plus repository checks).
-- **Codex:** This repository installs `.codex/rules/fleet.rules` (copied from `templates/permissions/codex.rules`) and `.codex/rules/harness-fleet.rules` (repository checks). Because Codex `prefix_rule` matches positional prefixes only, `git push` prompts rather than auto-allowing.
+- **Claude Code:** This repository installs `.claude/settings.json` (template permissions plus repository checks). The template also clears commit and PR attribution lines.
+- **Codex:** This repository installs `.codex/rules/fleet.rules` (copied from `templates/permissions/codex.rules`) and `.codex/rules/harness-fleet.rules` (repository checks); Codex reads project `.codex/rules/*.rules` when the repository is trusted. Because Codex `prefix_rule` matches positional prefixes only, `git push` prompts rather than auto-allowing.
 - **Antigravity (`agy`):** `agy` CLI does not auto-load a repo-local permissions file. Pass `agy --settings templates/permissions/agy-settings.json` for a session, add rules interactively with `/permissions`, or merge the rules into `~/.gemini/antigravity-cli/settings.json`.
 
 ## What the worker can access

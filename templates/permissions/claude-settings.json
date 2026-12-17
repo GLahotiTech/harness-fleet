@@ -81,15 +81,20 @@
       "Bash(git push * -f)",
       "Bash(git push * -f *)",
       "Bash(git push -f *)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push --mirror*)",
+      "Bash(git push * --all*)",
+      "Bash(git push --all*)",
+      "Bash(git push * --prune*)",
+      "Bash(git push --prune*)",
       "Bash(git reset --hard*)",
       "Bash(sudo *)",
       "Bash(chmod 777 *)",
       "Bash(rm -rf /)",
-      "Bash(rm -rf /*)",
       "Bash(rm -rf ~)",
-      "Bash(rm -rf ~/*)",
+      "Bash(rm -rf ~/)",
       "Bash(rm -rf $HOME)",
-      "Bash(rm -rf $HOME/*)"
+      "Bash(rm -rf $HOME/)"
     ]
   }
 }
