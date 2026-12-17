@@ -1,7 +1,27 @@
 #!/usr/bin/env bash
-# Check both the named target and the path a symlink would actually write.
-# Supports Claude Code (Edit|Write|NotebookEdit), Codex (apply_patch),
-# and Antigravity/agy (write_file|edit_file with explicit --agy flag).
+# Edit guard: a PreToolUse hook that runs before a CLI edits a file and refuses edits that would
+# land in the wrong place.
+#
+# It refuses an edit when the target:
+#   - is in the primary checkout (the directory that holds the main .git). Task edits belong in a
+#     linked worktree under <primary checkout>/.trees/, so the maintainer's checkout stays untouched.
+#   - looks like a secret: *.env, .env.*, *.key, *.pem, or any path through a secrets/ or
+#     credentials/ directory. This applies inside worktrees too.
+# Both the path as written and the path a symlink resolves to are checked, so a link inside a
+# worktree cannot be used to write into the primary checkout or a secret file.
+#
+# It covers only direct-edit tools, because the CLI sends it the target path:
+#   Claude Code: Edit, Write, NotebookEdit       Codex: apply_patch (every file in the patch)
+#   Antigravity (agy): write_file, edit_file     (pass --agy; it answers in agy's JSON format)
+# It cannot see writes made by shell commands or scripts; those use the CLI's own permissions.
+#
+# Any malformed payload, unknown tool, or failure also refuses the edit (fail closed).
+# Exit 2 (or an agy "deny" reply) blocks the edit and shows the reason to the CLI. For an edit
+# inside a linked worktree of this repository, Claude Code gets an "allow" decision so the user
+# is not prompted again for it.
+#
+# Installed into a project by scripts/install-hooks.py, which copies this file unchanged and
+# registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
 agy_mode=0
 for arg in "$@"; do
     [[ "$arg" == "--agy" ]] && agy_mode=1
@@ -30,6 +50,8 @@ CLAUDE_TOOLS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "note
 
 
 def patch_paths(patch):
+    # Yield every file an apply_patch block adds, updates, deletes, or moves to. Anything that is
+    # not a well-formed patch raises, so a malformed patch is refused instead of skipped.
     if not isinstance(patch, str):
         raise ValueError("expected an apply_patch block with file operations")
     lines = patch.strip().replace("\r\n", "\n").split("\n")
@@ -90,6 +112,7 @@ try:
     payload = json.load(sys.stdin)
     if not isinstance(payload, dict):
         raise ValueError("expected a JSON object payload")
+    # The edit target can be relative, so it is resolved against the cwd the CLI reports.
     cwd_raw = payload["cwd"]
     if not isinstance(cwd_raw, str) or "\0" in cwd_raw:
         raise ValueError("expected an absolute payload cwd")
@@ -121,6 +144,8 @@ try:
     if not paths or any(not isinstance(path, str) or not path.strip() or "\0" in path for path in paths):
         raise ValueError("expected a nonempty edit target")
 
+    # Locate the primary checkout from this script's own repository, not from the cwd. Clearing the
+    # GIT_* variables stops the caller's environment from pointing git at another repository.
     git_env = os.environ.copy()
     for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"):
         git_env.pop(name, None)
@@ -136,6 +161,7 @@ try:
         if root.parent.name != ".trees" or common_dir != root.parent.parent / ".git":
             raise ValueError("could not locate the primary checkout")
     root = common_dir.parent
+    # Check each path as written and as resolved (symlinks followed); both must pass.
     for path in paths:
         target = cwd / path
         candidates = {Path(os.path.abspath(target)), target.resolve()}
