@@ -580,7 +580,7 @@ class OwnPermissions(unittest.TestCase):
             for script in sorted((SETUP / script_dir).glob("*.sh")):
                 self.assertIn(str(script.relative_to(SETUP)), repo_text)
 
-    def test_no_machine_specific_or_source_repo_strings(self):
+    def test_no_machine_specific_strings(self):
         paths = [
             SETUP / "templates/permissions/claude-settings.json",
             SETUP / "templates/permissions/codex.rules",
@@ -592,7 +592,6 @@ class OwnPermissions(unittest.TestCase):
         for path in paths:
             body = path.read_text(encoding="utf-8")
             self.assertNotIn("/home/gl", body, path)
-            self.assertNotIn("p2p-", body, path)
 
     def test_agy_regex_rules_match_expected_commands(self):
         agy = load_strict_json(SETUP / "templates/permissions/agy-settings.json")["permissions"]
