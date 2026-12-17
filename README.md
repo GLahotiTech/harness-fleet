@@ -64,7 +64,7 @@ Use `--base <ref>` to choose the comparison base. The default is the remote defa
 ./scripts/install-hooks.py "$project"
 ```
 
-Pass the target's primary checkout. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
+Pass the target's primary checkout. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards refuse edits to secret-like paths and to the primary checkout outside its `.trees/` worktrees. The exception is Markdown notes that Git ignores, directly in `.trees/` or under `.trees/briefs/`. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
 
 ### Interactive project permissions
 

@@ -345,6 +345,89 @@ for reply in replies:
         result = self.run_command(guard, "--agy", data=json.dumps(agy))
         self.assertEqual(json.loads(result.stdout)["decision"], "deny")
 
+    def test_guard_allows_orchestrator_notes_in_trees(self):
+        self.create_worktree()
+        self.script("install-hooks.py", self.repo)
+        guard = self.repo / ".claude/hooks/portable-edit-guard.sh"
+        copy = self.tree / ".claude/hooks/portable-edit-guard.sh"
+        copy.parent.mkdir(parents=True)
+        shutil.copy2(guard, copy)
+        trees = self.repo / ".trees"
+        notes = [".trees/fleet-progress.md", ".trees/briefs/f1-plan.md", ".trees/briefs/sub/x.md"]
+
+        def payloads(path):
+            patch = f"*** Begin Patch\n*** Add File: {path}\n+x\n*** End Patch"
+            yield [], {"cwd": str(self.repo), "tool_name": "Edit", "tool_input": {"file_path": path}}
+            yield [], {"cwd": str(self.repo), "tool_name": "Write", "tool_input": {"file_path": path}}
+            yield [], {"cwd": str(self.repo), "tool_name": "apply_patch", "tool_input": {"command": patch}}
+            yield ["--agy"], {"cwd": str(self.repo), "toolCall": {"name": "write_file", "args": {"Path": path}}}
+
+        def refused(path, script=guard):
+            for flags, payload in payloads(path):
+                result = self.run_command(script, *flags, data=json.dumps(payload), check=False)
+                if flags:
+                    self.assertEqual(json.loads(result.stdout).get("decision"), "deny", path)
+                else:
+                    self.assertEqual(result.returncode, 2, (path, result.stderr))
+
+        for path in notes:
+            for flags, payload in payloads(path):
+                result = self.run_command(guard, *flags, data=json.dumps(payload))
+                if flags:
+                    self.assertEqual(json.loads(result.stdout), {})
+        payload = {"cwd": str(self.repo), "tool_name": "Write", "tool_input": {"file_path": notes[1]}}
+        self.run_command(copy, data=json.dumps(payload))
+
+        (trees / "other").mkdir()
+        (trees / "briefs").mkdir()
+        outside = self.repo.parent / "outside.txt"
+        outside.write_text("x")
+        (trees / "link.md").symlink_to(self.repo / "tracked.txt")
+        (trees / "out.md").symlink_to(outside)
+        for path in [".trees/notes.txt", ".trees/briefs/x.sh", ".trees/other/x.md",
+                     ".trees/briefs/.env.md", ".trees/link.md", ".trees/out.md"]:
+            refused(path)
+        patch = "*** Begin Patch\n*** Add File: .trees/ok.md\n+x\n*** Add File: tracked.txt\n+x\n*** End Patch"
+        payload = {"cwd": str(self.repo), "tool_name": "apply_patch", "tool_input": {"command": patch}}
+        self.assertEqual(self.run_command(guard, data=json.dumps(payload), check=False).returncode, 2)
+
+        (trees / "briefs").rmdir()
+        (self.repo / "real").mkdir()
+        (trees / "briefs").symlink_to(self.repo / "real", target_is_directory=True)
+        refused(".trees/briefs/x.md")
+        (trees / "briefs").unlink()
+
+        other = self.repo.parent / "other repo"
+        other.mkdir()
+        self.git("init", "-qb", "trunk", cwd=other)
+        (other / "f").write_text("x")
+        self.git("add", ".", cwd=other)
+        self.git("commit", "-qm", "init", cwd=other)
+        self.git("worktree", "add", "-q", "-b", "b", str(trees / "briefs"), cwd=other)
+        refused(".trees/briefs/x.md")
+        self.git("worktree", "remove", "--force", str(trees / "briefs"), cwd=other)
+
+        exclude = self.repo / ".git/info/exclude"
+        exclude.write_text("/.trees/*/\n")
+        refused(".trees/x.md")
+        exclude.write_text("/.trees/\n")
+        (trees / "tracked.md").write_text("x")
+        self.git("add", "-f", ".trees/tracked.md")
+        refused(".trees/tracked.md")
+        self.git("rm", "-q", "--cached", ".trees/tracked.md")
+        (trees / "tracked.md").unlink()
+
+        (trees / "link.md").unlink()
+        (trees / "out.md").unlink()
+        trees.rename(self.repo / "moved")
+        trees.symlink_to(self.repo / "moved", target_is_directory=True)
+        refused(".trees/fleet-progress.md")
+
+    def test_worktree_factory_reserves_the_briefs_name(self):
+        result = self.script("worktree.sh", self.repo, "briefs", check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertFalse((self.repo / ".trees").exists())
+
 
 class PortableSetupSha256(PortableSetup):
     """The same scenarios in a repository that uses SHA-256 object IDs."""

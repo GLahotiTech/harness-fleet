@@ -7,6 +7,8 @@
 #     linked worktree under <primary checkout>/.trees/, so the maintainer's checkout stays untouched.
 #   - looks like a secret: *.env, .env.*, *.key, *.pem, or any path through a secrets/ or
 #     credentials/ directory. This applies inside worktrees too.
+# One exception: Markdown notes (*.md) directly in <primary checkout>/.trees/ or anywhere under
+# .trees/briefs/ are allowed, if no symlink is on the path and Git ignores them.
 # Both the path as written and the path a symlink resolves to are checked, so a link inside a
 # worktree cannot be used to write into the primary checkout or a secret file.
 #
@@ -87,6 +89,27 @@ def check_target(candidate, root, git_env):
         return
 
     parts = candidate.relative_to(root).parts
+    is_note = parts[:1] == (".trees",) and (
+        len(parts) == 2 or (len(parts) >= 3 and parts[1] == "briefs"))
+    if is_note and len(parts) >= 3 and os.path.lexists(root / ".trees" / "briefs" / ".git"):
+        is_note = False  # .trees/briefs is a worktree: validate it like any other
+    if is_note:
+        if not candidate.name.endswith(".md"):
+            raise ValueError(f"{candidate} is not a Markdown note in .trees/")
+        current = root / ".trees"
+        for part in (None,) + parts[1:]:
+            if part is not None:
+                current = current / part
+            if current.is_symlink():
+                raise ValueError(f"{current} is a symlink")
+        # Without --no-index, a tracked file counts as not ignored, so a tracked note is refused.
+        ignored = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "-q", "--", "/".join(parts)],
+            env=git_env, capture_output=True,
+        )
+        if ignored.returncode != 0:
+            raise ValueError(f"{candidate} is not ignored by Git")
+        return
     if len(parts) < 3 or parts[0] != ".trees":
         raise ValueError(f"{candidate} is in the primary checkout. Edit in a linked worktree")
     trees = root / ".trees"
