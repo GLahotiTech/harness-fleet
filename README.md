@@ -54,7 +54,7 @@ The task worktree is under `.trees/` in the target project. Inspect the resultin
 ./scripts/agy.sh adversarial "$tree" -- 'Check failure and retry behavior'
 ```
 
-For the full process, see [Project workflow](WORKFLOW.md) for proposal critique, approvals, verification, review rounds, and quota handoffs.
+For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal critique, approvals, verification, review rounds, and quota handoffs.
 
 Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate refuses a run, retry after the reported reset time or choose another CLI.
 
