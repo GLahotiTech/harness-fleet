@@ -14,6 +14,8 @@ SETUP = Path(__file__).resolve().parents[1]
 
 
 class PortableSetup(unittest.TestCase):
+    object_format = "sha1"
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="portable-")
         self.addCleanup(tmp.cleanup)
@@ -37,7 +39,7 @@ class PortableSetup(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "fixture@example.com",
             "WORKER_QUOTA_MIN": "0",
         }
-        self.git("init", "-qb", "trunk")
+        self.git("init", "-qb", "trunk", f"--object-format={self.object_format}")
         (self.repo / "tracked.txt").write_text("base\n")
         (self.repo / ".gitignore").write_text("ignored.txt\n")
         self.git("add", ".")
@@ -339,6 +341,12 @@ for reply in replies:
         agy = {"cwd": str(self.repo), "toolCall": {"name": "write_file", "args": {"Path": "test"}}}
         result = self.run_command(guard, "--agy", data=json.dumps(agy))
         self.assertEqual(json.loads(result.stdout)["decision"], "deny")
+
+
+class PortableSetupSha256(PortableSetup):
+    """The same scenarios in a repository that uses SHA-256 object IDs."""
+
+    object_format = "sha256"
 
 
 if __name__ == "__main__":
