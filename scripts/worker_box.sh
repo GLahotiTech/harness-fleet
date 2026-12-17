@@ -236,7 +236,7 @@ hostgit() {
 }
 
 copy_worker_tree() {
-    local head path copied_fingerprint
+    local head path copied_fingerprint format
     local -a refs
     head=$(git -C "$worktree" rev-parse HEAD)
     refs=("$head")
@@ -249,7 +249,9 @@ copy_worker_tree() {
         refs+=("$base")
     fi
 
-    isolated_git init -q --template= "$work"
+    # The copy must use the repository's object format or the fetch cannot find the commits.
+    format=$(git -C "$worktree" rev-parse --show-object-format) || fail "Could not read the object format"
+    isolated_git init -q --object-format="$format" --template= "$work"
     isolated_git -C "$work" fetch -q --no-tags --no-write-fetch-head "$common_dir" "${refs[@]}"
     isolated_git -C "$work" checkout -q --detach "$head"
     if [[ "$mode" == task ]]; then
@@ -270,7 +272,7 @@ copy_worker_tree() {
     if ((write)); then
         copied_fingerprint=$(current_fingerprint) || fail "Could not verify worktree copy"
         [[ "$copied_fingerprint" == "$worktree_before" ]] || fail "Worktree changed while it was copied"
-        isolated_git init -q --bare --template= "$run/host.git"
+        isolated_git init -q --bare --object-format="$format" --template= "$run/host.git"
         hostgit add -A
         # Include tracked files even when ignored, including staged additions
         # that the patch copied without staging. Skip paths deleted in the copy.
