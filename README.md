@@ -4,6 +4,8 @@ Pick the right coding harness for each step. Switch when quota runs low.
 
 Harness Fleet runs Claude Code, Codex, and Google Antigravity (`agy`) in a shared Git workflow on Linux. Use one harness to implement a change and another to review the committed diff. Each worker runs in a disposable bubblewrap environment. The launcher checks any returned patch before applying it to your task worktree.
 
+Harness Fleet is being reshaped into a single `fleet` command that your agent calls for a second opinion. See [Fleet design](docs/design.md) and the [Launch plan](docs/plan.md).
+
 ## Install on Linux
 
 You need Git, Bash, GNU coreutils, Python 3.11 or newer, and bubblewrap with user namespaces available. On Debian 12 or Ubuntu 24.04, install the system packages. Copy the HTTPS clone URL from this repository's **Code** menu.
