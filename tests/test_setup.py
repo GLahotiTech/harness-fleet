@@ -396,7 +396,7 @@ def find_codex_binary():
         candidates.extend(sorted(releases.glob("*/bin/codex"), key=version_key, reverse=True))
     for candidate in candidates:
         if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
+            return Path(os.path.abspath(candidate))
     return None
 
 
