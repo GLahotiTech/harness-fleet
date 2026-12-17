@@ -1,0 +1,29 @@
+# Project rules for allowed, forbidden, and prompted commands in interactive Codex sessions.
+# Note: git push uses "prompt" instead of "allow" because Codex prefix_rule only matches
+# positional token prefixes and cannot reject trailing --force flags or protected refs after
+# an arbitrary branch name.
+prefix_rule(pattern=["git", ["add", "commit", "fetch", "merge"]], decision="allow")
+prefix_rule(pattern=["git", "worktree", "add"], decision="allow")
+prefix_rule(pattern=["gh", "repo", "view"], decision="allow")
+prefix_rule(pattern=["gh", "issue", ["view", "list", "create", "edit", "comment", "close", "reopen"]], decision="allow")
+prefix_rule(pattern=["gh", "pr", ["view", "list", "diff", "checks", "status", "create", "edit", "comment", "close", "reopen", "ready"]], decision="allow")
+prefix_rule(pattern=["gh", "label", "list"], decision="allow")
+prefix_rule(pattern=["gh", "run", ["view", "list"]], decision="allow")
+
+prefix_rule(pattern=["gh", "pr", "merge"], decision="forbidden", justification="Never merge without the maintainer")
+prefix_rule(pattern=["git", "push", ["--force", "--force-with-lease", "--force-if-includes", "-f", "--delete", "-d", "--mirror", "--all", "--prune"]], decision="forbidden", justification="Never force-push, mirror, or delete remote branches")
+prefix_rule(pattern=["git", "push", "origin", ["main", "master", "HEAD:main", "HEAD:master", "+main", "+master", ":main", ":master", "refs/heads/main", "refs/heads/master", "HEAD:refs/heads/main", "HEAD:refs/heads/master", "--force", "-f", "--force-with-lease", "--force-if-includes", "--delete", "-d", "--mirror", "--all", "--prune"]], decision="forbidden", justification="Never push to main/master, delete remote branches, mirror, or force-push")
+prefix_rule(pattern=["git", "push", ["-u", "--set-upstream"], "origin", ["main", "master", "HEAD:main", "HEAD:master", "+main", "+master", ":main", ":master", "refs/heads/main", "refs/heads/master", "HEAD:refs/heads/main", "HEAD:refs/heads/master", "--force", "-f", "--force-with-lease", "--force-if-includes", "--delete", "-d", "--mirror", "--all", "--prune"]], decision="forbidden", justification="Never push to main/master, delete remote branches, mirror, or force-push")
+prefix_rule(pattern=["git", "reset", "--hard"], decision="forbidden")
+prefix_rule(pattern=["sudo"], decision="forbidden")
+prefix_rule(pattern=["chmod", "777"], decision="forbidden")
+prefix_rule(pattern=["rm", "-rf", ["/", "~", "$HOME"]], decision="forbidden")
+
+prefix_rule(pattern=["git", "push"], decision="prompt")
+prefix_rule(pattern=["gh", "api"], decision="prompt")
+prefix_rule(pattern=["git", "branch", ["-D", "-d"]], decision="prompt")
+prefix_rule(pattern=["git", "rebase"], decision="prompt")
+prefix_rule(pattern=["npm", "install"], decision="prompt")
+prefix_rule(pattern=["pip", "install"], decision="prompt")
+prefix_rule(pattern=["uv", "add"], decision="prompt")
+prefix_rule(pattern=["uv", "pip", "install"], decision="prompt")

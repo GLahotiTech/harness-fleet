@@ -1,0 +1,43 @@
+{
+  "permissions": {
+    "allow": [
+      "command(git worktree add)",
+      "command(git add)",
+      "command(git commit)",
+      "command(git fetch)",
+      "command(git merge)",
+      "command(regex:^git push (-u |--set-upstream )?origin task/[A-Za-z0-9._/-]+$)",
+      "command(gh repo view)",
+      "command(regex:^gh issue (view|list|create|edit|comment|close|reopen)( [^;&|`$<>\\n\\r]*)?$)",
+      "command(regex:^gh pr (view|list|diff|checks|status|create|edit|comment|close|reopen|ready)( [^;&|`$<>\\n\\r]*)?$)",
+      "command(gh label list)",
+      "command(regex:^gh run (view|list)( [^;&|`$<>\\n\\r]*)?$)",
+      "command(agy models)",
+      "command(agy usage)",
+      "command(agy --version)"
+    ],
+    "ask": [
+      "command(gh api)",
+      "command(git rebase)",
+      "command(git branch -d)",
+      "command(git branch -D)",
+      "command(npm install)",
+      "command(pip install)",
+      "command(uv add)",
+      "command(uv pip install)"
+    ],
+    "deny": [
+      "command(gh pr merge)",
+      "command(regex:^gh api .*\\bmerge\\b)",
+      "command(regex:^git push (.*\\s)?(\\+|:|HEAD:|[^\\s]*:)?(refs/heads/)?(main|master)(\\s|$))",
+      "command(regex:^git push (.*\\s)?(--force|--force-with-lease(=[^\\s]*)?|--force-if-includes|-f|--delete|-d|--mirror|--all|--prune)(\\s|$))",
+      "command(git reset --hard)",
+      "command(sudo)",
+      "command(chmod 777)",
+      "command(regex:^rm -rf (/|~|\\$HOME)/?(\\s|$))",
+      "read_file(.env)",
+      "read_file(secrets)",
+      "read_file(credentials)"
+    ]
+  }
+}
