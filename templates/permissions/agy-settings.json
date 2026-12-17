@@ -8,10 +8,10 @@
       "command(git merge)",
       "command(regex:^git push (-u |--set-upstream )?origin task/[A-Za-z0-9._/-]+$)",
       "command(gh repo view)",
-      "command(regex:^gh issue (view|list|create|edit|comment|close|reopen)(\\s[^;&|`$<>]*)?$)",
-      "command(regex:^gh pr (view|list|diff|checks|status|create|edit|comment|close|reopen|ready)(\\s[^;&|`$<>]*)?$)",
+      "command(regex:^gh issue (view|list|create|edit|comment|close|reopen)(\\s[^;&|`$<>\\n\\r]*)?$)",
+      "command(regex:^gh pr (view|list|diff|checks|status|create|edit|comment|close|reopen|ready)(\\s[^;&|`$<>\\n\\r]*)?$)",
       "command(gh label list)",
-      "command(regex:^gh run (view|list)(\\s[^;&|`$<>]*)?$)",
+      "command(regex:^gh run (view|list)(\\s[^;&|`$<>\\n\\r]*)?$)",
       "command(agy models)",
       "command(agy usage)",
       "command(agy --version)"
