@@ -173,7 +173,7 @@ try:
     # Locate the primary checkout from this script's own repository, not from the cwd. Clearing the
     # GIT_* variables stops the caller's environment from pointing git at another repository.
     git_env = os.environ.copy()
-    for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE"):
+    for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
         git_env.pop(name, None)
     common_dir = Path(subprocess.check_output(
         ["git", "-C", str(Path(sys.argv[1]).resolve().parent),

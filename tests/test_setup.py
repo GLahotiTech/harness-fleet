@@ -418,6 +418,12 @@ for reply in replies:
         (trees / "tracked.md").write_text("x")
         self.git("add", "-f", ".trees/tracked.md")
         refused(".trees/tracked.md")
+        # Another index in the caller's environment must not hide the tracked file.
+        self.env["GIT_INDEX_FILE"] = str(self.repo.parent / "empty-index")
+        try:
+            refused(".trees/tracked.md")
+        finally:
+            del self.env["GIT_INDEX_FILE"]
         self.git("rm", "-q", "--cached", ".trees/tracked.md")
         (trees / "tracked.md").unlink()
 
