@@ -1,6 +1,6 @@
 # Launch plan
 
-Goal: make onboarding, adoption, and retention easy for a public release. The target product is described in [Fleet design](design.md). Track each phase as a GitHub issue and close it when its pull request merges.
+Goal: make onboarding, adoption, and retention easy for a public release. The target product is described in [Fleet design](design.md). Track each phase as a GitHub issue and close it when the pull request for its last feature merges.
 
 ## Decisions
 
@@ -24,6 +24,14 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 5. **Credentials without copies.** Bind the CLI's own login and allow one worker per CLI at a time.
 6. **macOS.** Add the Seatbelt backend and APFS clones, plus macOS CI.
 7. **Launch.** Rewrite the README around the value proposition and record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
+
+## How to build the phases
+
+- Open one tracking issue per phase and link it here once it exists. Open one issue per feature outcome, using the open-point template, and link it from the phase issue.
+- Keep each feature small enough for a reviewable pull request: about 400 changed lines or fewer, excluding tests.
+- Follow the phase order. Start a feature only after everything it depends on has merged to main.
+- While a pull request waits for the maintainer, plan and critique the next independent feature.
+- Do not stack a branch on an unmerged one unless the maintainer agrees.
 
 ## Model tiers for this project's work
 

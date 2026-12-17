@@ -23,6 +23,12 @@ stateDiagram-v2
     PullRequest --> [*]
 ```
 
+## Maintainer decisions and the primary checkout
+
+Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. The one exception is running `scripts/install-hooks.py`, which takes the primary checkout's path. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
+
+These need the maintainer: approving the plan, confirming the scenarios, answering the review-round questions, merging, work outside the approved plan, and anything irreversible or outward-facing other than pushing task branches, opening pull requests and issues, and commenting on them.
+
 ## Track open points as issues
 
 Record every open point, bug, and follow-up as a GitHub issue before work starts, one issue per outcome, using the open-point issue template (`templates/github/`, copied to `.github/`). State the problem, the acceptance goal, and any questions that the code and docs cannot answer. Link related issues. Pick up an issue by commenting on it with the task branch name. Keep the issue the source of truth: post the approved plan, the confirmed scenarios, and the review outcome there. Close it from the pull request (`Closes #N`) and move leftover work to new issues instead of leaving it in the PR.
