@@ -84,7 +84,17 @@ Inspect the returned changes before running them. Set up dependencies in the tas
 
 ## Review and open the pull request
 
-Review the committed diff against the recorded base. A default review sequence is two standard reviews at medium effort, with at least one from a different model family than the writer, followed by a final review with a more capable model at medium effort. Prefer another family for that final pass where available. Count the underlying model family when a harness offers models from several providers.
+Every change gets at least one review by a different model family than the writer before the pull request opens, docs-only changes included. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request.
+
+For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A low-tier model at medium or high effort is fine, for example:
+
+```bash
+CODEX_EFFORT=high ./scripts/codex.sh review "$tree" --base "$base"
+```
+
+For anything larger, use the full sequence below.
+
+Review the committed diff against the recorded base. The full review sequence is two standard reviews at medium effort, with at least one from a different model family than the writer, followed by a final review with a more capable model at medium effort. Prefer another family for that final pass where available. Count the underlying model family when a harness offers models from several providers.
 
 If Claude wrote the change, this is one possible lineup.
 
