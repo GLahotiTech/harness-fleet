@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Harness Fleet: Bash/Python toolkit (Linux only) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md` and `WORKFLOW.md` describe the current scripts. Don't document planned behavior as current.
 
+## Workflow
+
+Follow [WORKFLOW.md](WORKFLOW.md) for every change to this repo, docs included. Before editing, have a GitHub issue and work in a linked `.trees/` worktree on a task branch, and get the plan critiqued by another model family. Before opening a pull request, verify the change and get a review from a different model family than the writer. If you skip a step, say which and why, in your reply and in the pull request.
+
 ## Commands
 
 CI (and CONTRIBUTING.md) run exactly these from the repo root:
@@ -25,5 +29,6 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 - `scripts/worker_quota.py` is the quota gate that refuses runs when a CLI's quota is low. `scripts/worker_prompts/` holds review/adversarial prompts.
 - `scripts/install-hooks.py` + `templates/hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
 - Env overrides: `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN`/`UV_BIN`, `<CLI>_MODEL`, `<CLI>_TIMEOUT`, `<CLI>_EFFORT` (Claude, Codex).
+- `AGENTS.md` is a symlink to this file, so Codex and `agy` read the same instructions. Edit `CLAUDE.md` only.
 - Project skills live in `.agents/skills/` (`doc-update`, `git-cleanup`); `.claude/skills/*` are symlinks to them. `tests/test_doc_refs.py` runs `doc-update/check_refs.py` to verify doc references, so keep doc links/paths valid when editing docs.
 - `templates/` holds files meant to be copied into other projects, so it is part of the release: `templates/hooks/` (the edit guard, installed by `scripts/install-hooks.py`) and `templates/github/` (issue and pull request templates, no installer yet). The copies in this repo (`.claude/hooks/`, `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`, `.github/`) are generated output that tests keep identical to the templates: change the template first, then for the guard rerun `scripts/install-hooks.py .` from the primary checkout.
