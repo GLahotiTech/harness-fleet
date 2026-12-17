@@ -45,6 +45,12 @@
       "Bash(./scripts/agy.sh *)"
     ],
     "ask": [
+      "Bash(git push origin task/* *)",
+      "Bash(git push -u origin task/* *)",
+      "Bash(git push --set-upstream origin task/* *)",
+      "Bash(git push * *:*)",
+      "Bash(git push * --tags*)",
+      "Bash(git push * --follow-tags*)",
       "Bash(gh api *)",
       "Bash(git rebase *)",
       "Bash(git branch -d *)",
@@ -83,7 +89,10 @@
       "Bash(git push * *refs/heads/master*)",
       "Bash(git push * --delete)",
       "Bash(git push * --delete *)",
+      "Bash(git push --delete *)",
+      "Bash(git push * -d)",
       "Bash(git push * -d *)",
+      "Bash(git push -d *)",
       "Bash(git push * --force*)",
       "Bash(git push --force*)",
       "Bash(git push * -f)",
