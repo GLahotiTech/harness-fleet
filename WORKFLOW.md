@@ -60,6 +60,28 @@ Inputs, expected behavior, and commands that can verify it.
 Findings or changes, verification actually performed, and remaining gaps.
 ```
 
+## Choose a model tier and effort
+
+Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in their lists.
+
+| Tier | Claude | Codex | `agy` | Use for |
+| --- | --- | --- | --- | --- |
+| Low | `haiku` | `gpt-6-luna` | `gemini-4-hydrogen-low` | Reading and fact finding, running a command and reporting, mechanical edits |
+| Mid | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the standard review and critique of a normal change |
+| High | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, the final pass of the full review sequence, and adversarial review |
+| SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon-{low,medium,high}`, `gemini-pro-orchestrator`, `gemini-pro-orchestrator-argon` | Only when the maintainer explicitly allows it, with `--sota` |
+
+These are the models the launchers accept today. Names change as vendors release models, so treat the table as examples of each tier, not a fixed list. When a harness offers another family's models, such as `agy` with Claude models, the model's own family and tier apply.
+
+Effort is separate from tier:
+
+- Claude and Codex take `CLAUDE_EFFORT` and `CODEX_EFFORT` (`low`, `medium`, or `high`). Use `low` for Low-tier steps and `medium` for everything else. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly.
+- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`.
+- Never use `xhigh`, `max`, or `ultra`.
+- Adversarial review requires a High or SOTA model and not `low` effort.
+
+Apply the same split to the project's own work: reading and mechanical edits go low, routine changes mid, and design, risky changes, and final review high. [docs/plan.md](docs/plan.md#model-tiers-for-this-projects-work) gives Harness Fleet's own examples.
+
 ## Critique, ask, and approve the plan
 
 Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available.
@@ -86,10 +108,10 @@ Inspect the returned changes before running them. Set up dependencies in the tas
 
 Every change gets at least one review by a different model family than the writer before the pull request opens, docs-only changes included. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request.
 
-For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A low-tier model at medium or high effort is fine, for example:
+For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A Mid-tier model at medium effort is fine, for example:
 
 ```bash
-CODEX_EFFORT=high ./scripts/codex.sh review "$tree" --base "$base"
+CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
 ```
 
 For anything larger, use the full sequence below.
@@ -104,7 +126,7 @@ AGY_MODEL=gemini-4-hydrogen-medium ./scripts/agy.sh review "$tree" --base "$base
 AGY_MODEL=gemini-4-neon-medium ./scripts/agy.sh review "$tree" --base "$base"
 ```
 
-Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round. When the review is clear, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify and review the affected part again. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, and verification gaps. The maintainer merges.
+Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round. When the review is clear, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify and review the affected part again. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
 
 ## Hand off a step
 

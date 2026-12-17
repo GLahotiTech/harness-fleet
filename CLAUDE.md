@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Harness Fleet: Bash/Python toolkit (Linux only) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md` and `WORKFLOW.md` describe the current scripts. Don't document planned behavior as current.
 
+## Workflow
+
+Follow [WORKFLOW.md](WORKFLOW.md) for every change to this repo, docs included. Before editing, have a GitHub issue and work in a linked `.trees/` worktree on a task branch, and get the plan critiqued by another model family. Before opening a pull request, verify the change and get a review from a different model family than the writer. If you skip a step, say which and why, in your reply and in the pull request.
+
 ## Commands
 
 CI (and CONTRIBUTING.md) run exactly these from the repo root:

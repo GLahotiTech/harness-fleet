@@ -25,6 +25,17 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 6. **macOS.** Add the Seatbelt backend and APFS clones, plus macOS CI.
 7. **Launch.** Rewrite the README around the value proposition and record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
 
+## Model tiers for this project's work
+
+Tier names, example models, and effort rules are in [Project workflow](../WORKFLOW.md#choose-a-model-tier-and-effort), and the registry design is in [Fleet design](design.md#model-tiers). Here is how the phases above map to tiers:
+
+- **Low:** find every use of `python3` in the scripts, run the test suite and report failures, and rename a flag across files.
+- **Mid:** port one script from Python to Bash and jq, write a bats test, add a `fleet` subcommand that wraps an existing launcher, and update docs.
+- **High:** design the `.fleet/tiers` registry, the Seatbelt backend, and credential binding, debug a sandbox or patch-gate failure, and make the final review of any change to `worker_box.sh`, the quota gate, or the edit guards.
+- **SOTA:** none planned. Use it only when the maintainer asks.
+
+Effort follows the workflow rules. Expect `high` mainly on steps at the trust boundary (sandbox, credentials, patch gate). The planned product narrows this further to critical paths, as the design describes.
+
 ## Later
 
 - A Claude Code plugin with `/fleet:review`, `/fleet:critique`, and `/fleet:handoff`, plus equivalent custom commands for Codex and `agy` where supported.
