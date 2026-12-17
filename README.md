@@ -1,0 +1,86 @@
+# Harness Fleet
+
+Pick the right coding harness for each step. Switch when quota runs low.
+
+Harness Fleet runs Claude Code, Codex, and Google Antigravity (`agy`) in a shared Git workflow on Linux. Use one harness to implement a change and another to review the committed diff. Each worker runs in a disposable bubblewrap environment. The launcher checks any returned patch before applying it to your task worktree.
+
+## Install on Linux
+
+You need Git, Bash, GNU coreutils, Python 3.11 or newer, and bubblewrap with user namespaces available. On Debian 12 or Ubuntu 24.04, install the system packages. Copy the HTTPS clone URL from this repository's **Code** menu.
+
+```sh
+sudo apt-get update
+sudo apt-get install git bash coreutils python3 bubblewrap
+printf 'Repository clone URL: '
+read -r repo_url
+git clone "$repo_url" harness-fleet
+cd harness-fleet
+```
+
+Install and sign in to at least one native agent CLI. Use the provider's setup guide for [Claude Code][claude], [Codex][codex], or [Google Antigravity][agy]. The Codex launcher requires the standalone layout with `bin/codex` and `bin/codex-exec-server`.
+
+```sh
+./scripts/doctor.sh
+```
+
+The doctor checks the host and discovers CLI binaries. It reports unavailable CLIs individually. The launchers use `PATH` and fall back to `~/.local/bin`. Set `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, or `UV_BIN` to override discovery.
+
+| CLI | File-based login used by the worker |
+| --- | --- |
+| Claude Code | `~/.claude/.credentials.json` or a token file selected by `CLAUDE_TOKEN_FILE` (default `~/.claude/worker-oauth-token`) |
+| Codex | `~/.codex/auth.json` containing an access token that remains valid for the run |
+| Antigravity | `~/.gemini/antigravity-cli/antigravity-oauth-token` |
+
+## Run a task and review it
+
+From the toolkit checkout, set the path to your project's primary checkout. Use whichever launcher you installed.
+
+```bash
+project="$HOME/src/my-project"
+tree=$(./scripts/worktree.sh "$project" docs-example)
+brief=$(mktemp)
+printf '%s\n' 'Add a short explanation of this project in a new overview.txt file.' > "$brief"
+
+./scripts/claude.sh task "$tree" "$brief"
+git -C "$tree" status --short
+```
+
+The task worktree is under `.trees/` in the target project. Inspect the resulting files and commit the changes you want reviewed. Reviews read the committed diff.
+
+```bash
+./scripts/codex.sh review "$tree"
+./scripts/agy.sh adversarial "$tree" -- 'Check failure and retry behavior'
+```
+
+For the full process, see [Project workflow](WORKFLOW.md) for proposal critique, approvals, verification, review rounds, and quota handoffs.
+
+Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate refuses a run, retry after the reported reset time or choose another CLI.
+
+## Add interactive edit guards
+
+```bash
+./scripts/install-hooks.py "$project"
+```
+
+Pass the target's primary checkout. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
+
+## What the worker can access
+
+The worker receives the required Git history, eligible local changes in task mode, and a temporary copy of its CLI login. It shares the host network, can reach local services, and can send data out. Run it on repositories and tasks you trust. Keep private inputs out of your commits and briefs. Use Git ignore rules for local project files that should stay on the host. Prepare dependencies in the target worktree before launching a worker that needs them. An existing worktree-local `.venv` can be mounted read-only.
+
+If a patch is refused, the launcher prints where it saved the patch. Inspect it there before applying it manually.
+
+## Project skills
+
+Use [git-cleanup](.agents/skills/git-cleanup/SKILL.md) to inventory and remove completed Git work, and [doc-update](.agents/skills/doc-update/SKILL.md) to check project documentation. To use them in another project, copy the full skill directories into its `.agents/skills/` for Codex or agy, or into `.claude/skills/` for Claude Code. [Codex skill locations][codex-skills], [Antigravity skill locations][agy-skills], [Claude Code skills][claude-skills].
+
+## Contributing
+
+Run `python3 -B -m unittest discover -s tests -v` from the repository root. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for reporting guidance. The toolkit is licensed under the [Apache License 2.0](LICENSE).
+
+[claude]: https://code.claude.com/docs/en/overview
+[codex]: https://github.com/openai/codex
+[agy]: https://antigravity.google/docs/cli/tutorial
+[codex-skills]: https://developers.openai.com/api/reference/cli
+[agy-skills]: https://antigravity.google/docs/skills/
+[claude-skills]: https://code.claude.com/docs/en/skills

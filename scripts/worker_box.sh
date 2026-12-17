@@ -1,0 +1,400 @@
+# Run the CLI in bubblewrap with a disposable worktree and a private home.
+# Only the target repository's committed objects, selected local changes, tool login and supported
+# runtime files are made available. The network is shared. On writable tasks, stage the result in a
+# separate Git directory and check the patch before applying it to the originating worktree.
+worker_name=${worker_script##*/}
+worker_dir=${worker_script%/*}
+setup_dir=${worker_dir%/*}
+source "$worker_dir/project.sh"
+
+worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
+fail() { worker_message "$*"; exit 2; }
+
+parse_worker_args() {
+    local base_ref positional program
+    [[ $# -ge 2 ]] || usage
+    for program in bwrap git python3 timeout; do
+        command -v "$program" >/dev/null || fail "Required command missing: $program"
+    done
+    mode=$1
+    worktree=$(realpath -e -- "$2") || fail "Worktree does not exist: $2"
+    shift 2
+    if ! project_at "$worktree" || [[ "$project_top" != "$worktree" ||
+           "${worktree%/*}" != "$main/.trees" || -L "$main/.trees" ||
+           ! -f "$worktree/.git" || -L "$worktree/.git" ]]; then
+        fail "Expected a linked worktree directly under the primary checkout's .trees/: $worktree"
+    fi
+
+    write=1
+    sota=0
+    case "$mode" in
+        task)
+            positional=()
+            while (( $# )); do
+                case "$1" in
+                    --read-only) write=0; shift ;;
+                    --sota) sota=1; shift ;;
+                    --)
+                        shift
+                        while (( $# )); do
+                            positional+=("$1")
+                            shift
+                        done
+                        ;;
+                    -*) usage ;;
+                    *)
+                        positional+=("$1")
+                        shift
+                        ;;
+                esac
+            done
+            [[ ${#positional[@]} -eq 1 ]] || usage
+            brief=${positional[0]}
+            [[ -f "$brief" ]] || fail "Expected a brief file: $brief"
+            ;;
+        review|adversarial)
+            base=
+            goal=
+            focus=
+            while (( $# )); do
+                case "$1" in
+                    --base)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        base=$2
+                        shift 2
+                        ;;
+                    --goal)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        goal=$2
+                        shift 2
+                        ;;
+                    --sota) sota=1; shift ;;
+                    --)
+                        shift
+                        break
+                        ;;
+                    -*) usage ;;
+                    *)
+                        if [[ "$mode" == review ]]; then
+                            usage
+                        fi
+                        break
+                        ;;
+                esac
+            done
+            if [[ "$mode" == review ]]; then
+                (( $# == 0 )) || usage
+            elif (( $# )); then
+                focus="$*"
+            fi
+            if [[ -z "$base" ]]; then
+                base=$(git -C "$main" rev-parse --verify "$(project_base)^{commit}") ||
+                    fail "Could not resolve a default base; pass --base"
+            fi
+            base_ref=$base
+            base=$(git -C "$worktree" rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "Unknown base: $base_ref"
+            git -C "$worktree" merge-base "$base" HEAD >/dev/null ||
+                fail "No merge base between $base_ref and HEAD"
+            write=0
+            ;;
+        *) usage ;;
+    esac
+}
+
+read_review_prompt() {
+    prompt=$(<"$worker_dir/worker_prompts/$mode.md")
+    prompt=${prompt//\{base\}/$base}
+    [[ -z "$goal" ]] || prompt+=$'\n'"Goal: $goal"
+    [[ -z "$focus" ]] || prompt+=$'\n'"Focus: $focus"
+}
+
+parse_worker_timeout() {
+    local variable=$1 timeout_number
+    timeout_spec=${!variable:-30m}
+    if [[ ! "$timeout_spec" =~ ^[1-9][0-9]*[smh]?$ ]]; then
+        fail "Invalid $variable: $timeout_spec (expected <int>[s|m|h], max 7200s)"
+    fi
+    # Reject oversized integers before using bash arithmetic.
+    timeout_number=${timeout_spec%[smh]}
+    (( ${#timeout_number} <= 4 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
+    case "$timeout_spec" in
+        *m) timeout_secs=$(( timeout_number * 60 )) ;;
+        *h) timeout_secs=$(( timeout_number * 3600 )) ;;
+        *) timeout_secs=$timeout_number ;;
+    esac
+    (( timeout_secs <= 7200 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
+}
+
+# Refuse to start a run on an empty quota: it would die half way and the task would be done again.
+# check_worker_quota <agy|claude|codex> <binary> [model]: every window that applies to the model needs more
+# than WORKER_QUOTA_MIN percent left (default 3; 0 skips the check). A quota that cannot be read warns
+# and goes on. Detail: scripts/worker_quota.py.
+check_worker_quota() {
+    local minimum=${WORKER_QUOTA_MIN:-3} code=0
+    [[ "$minimum" =~ ^[0-9]{1,2}$ ]] || fail "Invalid WORKER_QUOTA_MIN: $minimum (expected 0-99)"
+    minimum=$((10#$minimum))
+    (( minimum > 0 )) || return 0
+    python3 -I "$worker_dir/worker_quota.py" "$1" "$2" "$minimum" "${3:-}" || code=$?
+    case "$code" in
+        0) ;;
+        3) fail "Quota is $minimum% or less: not starting; retry after the reset above, or use a stand-in tool" ;;
+        *) worker_message "quota unknown, running anyway" ;;
+    esac
+}
+
+init_worker_run() {
+    run=$(mktemp -d)
+    trap 'chmod -R u+rwX -- "$run"; rm -rf -- "$run"' EXIT
+    work=$run/work
+}
+
+secret_like_path() {
+    case "/$1" in
+        */.env* | *.key | *.pem | *.p12 | *.pfx | */secrets* | */credentials* | \
+        */.npmrc | */.pypirc | */id_rsa* | */id_ed25519*)
+            return 0 ;;
+    esac
+    return 1
+}
+
+capture_task_files() {
+    local path
+    GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --name-only --no-renames -z "$1" \
+        >"$run/changed" || return 1
+    while IFS= read -r -d '' path; do
+        if secret_like_path "$path"; then
+            worker_message "tracked change has a secret-like path: $path"
+            return 1
+        fi
+    done <"$run/changed"
+    GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --binary --no-ext-diff --no-textconv "$1" \
+        >"$run/uncommitted.patch" || return 1
+    git -C "$worktree" ls-files -z --others --exclude-standard >"$run/new"
+}
+
+task_fingerprint() {
+    local branch path status=0
+    branch=$(git -C "$worktree" symbolic-ref -q HEAD) || status=$?
+    case "$status" in
+        0) ;;
+        1) branch=detached ;;
+        *) return 1 ;;
+    esac
+    printf '%s\n' "$1" "$branch"
+    sha256sum <"$run/uncommitted.patch" || return 1
+    # Secret-like paths contribute only their names and modes.
+    while IFS= read -r -d '' path; do
+        if secret_like_path "$path"; then
+            printf '%s\0' "$path" || return 1
+        fi
+    done <"$run/new" >"$run/new-secret" || return 1
+    # Never follow an untracked symlink.
+    python3 -I - "$worktree" "$run/new" "$run/new-secret" <<'PY'
+import hashlib
+import os
+import stat
+import sys
+from pathlib import Path
+
+os.chdir(sys.argv[1])
+paths = Path(sys.argv[2]).read_bytes()
+secret_paths = set(Path(sys.argv[3]).read_bytes().split(b"\0"))
+digest = hashlib.sha256(paths)
+for path in paths.split(b"\0")[:-1]:
+    mode = os.lstat(path).st_mode
+    digest.update(mode.to_bytes(4, "big"))
+    if path in secret_paths:
+        continue
+    if stat.S_ISLNK(mode):
+        digest.update(hashlib.sha256(os.readlink(path)).digest())
+    elif stat.S_ISREG(mode):
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as file:
+            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
+                sys.exit(1)
+            digest.update(hashlib.file_digest(file, "sha256").digest())
+print(digest.hexdigest())
+PY
+}
+
+current_fingerprint() {
+    local current_head
+    current_head=$(git -C "$worktree" rev-parse HEAD) || return 1
+    capture_task_files "$current_head" || return 1
+    task_fingerprint "$current_head"
+}
+
+# Host Git commands on the copy use neither host config nor hooks.
+isolated_git() {
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null \
+        git -c core.hooksPath=/dev/null "$@"
+}
+
+# The box never sees the host's Git directory used to compute the returned patch.
+hostgit() {
+    isolated_git --git-dir="$run/host.git" --work-tree="$work" "$@"
+}
+
+copy_worker_tree() {
+    local head path copied_fingerprint
+    local -a refs
+    head=$(git -C "$worktree" rev-parse HEAD)
+    refs=("$head")
+    if [[ "$mode" == task ]]; then
+        capture_task_files "$head" || fail "Could not capture task files"
+        if ((write)); then
+            worktree_before=$(task_fingerprint "$head") || fail "Could not fingerprint worktree"
+        fi
+    else
+        refs+=("$base")
+    fi
+
+    isolated_git init -q --template= "$work"
+    isolated_git -C "$work" fetch -q --no-tags --no-write-fetch-head "$common_dir" "${refs[@]}"
+    isolated_git -C "$work" checkout -q --detach "$head"
+    if [[ "$mode" == task ]]; then
+        [[ ! -s "$run/uncommitted.patch" ]] ||
+            isolated_git -C "$work" apply --binary "$run/uncommitted.patch"
+        while IFS= read -r -d '' path; do
+            if [[ "$path" == */ ]]; then
+                worker_message "not copied, it is a repository of its own: $path"
+            elif secret_like_path "$path"; then
+                worker_message "not copied, the name looks secret: $path"
+            else
+                worker_message "copied new file: $path"
+                (cd "$worktree" && cp -P --parents -- "$path" "$work")
+            fi
+        done <"$run/new"
+    fi
+
+    if ((write)); then
+        copied_fingerprint=$(current_fingerprint) || fail "Could not verify worktree copy"
+        [[ "$copied_fingerprint" == "$worktree_before" ]] || fail "Worktree changed while it was copied"
+        isolated_git init -q --bare --template= "$run/host.git"
+        hostgit add -A
+        # Include tracked files even when ignored, including staged additions
+        # that the patch copied without staging. Skip paths deleted in the copy.
+        { isolated_git -C "$work" ls-files -z && git -C "$worktree" ls-files -z; } |
+            while IFS= read -r -d '' path; do
+                if [[ -L "$work/$path" || -f "$work/$path" ]]; then
+                    printf '%s\0' "$path"
+                fi
+            done |
+            hostgit --literal-pathspecs add --force --pathspec-from-file=- --pathspec-file-nul
+        before=$(hostgit write-tree)
+    fi
+}
+
+build_worker_box() {
+    local access uv_bin
+    local -a venv uv_mount ro_env
+    [[ ! -L "$worktree/.venv" && ! -L "$work/.venv" ]] || fail "Refusing symlinked .venv"
+    venv=()
+    if [[ -d "$worktree/.venv" ]]; then
+        mkdir -p "$work/.venv"
+        venv=(--ro-bind "$worktree/.venv" "$worktree/.venv")
+    fi
+    uv_mount=()
+    if uv_bin=$(worker_binary uv "${UV_BIN:-}" 2>/dev/null); then
+        uv_mount=(--ro-bind "$uv_bin" "$HOME/.local/bin/uv")
+    elif [[ -n "${UV_BIN:-}" ]]; then
+        fail "UV_BIN is not an executable file"
+    fi
+    access=--bind
+    ((write)) || access=--ro-bind
+
+    ro_env=()
+    if (( ! write )); then
+        ro_env=(
+            --setenv PYTHONDONTWRITEBYTECODE 1
+            --setenv PYTEST_ADDOPTS "-o cache_dir=/tmp/pytest-cache"
+        )
+    fi
+
+    box=(
+        --unshare-all --share-net --die-with-parent --new-session
+        --ro-bind /usr /usr --ro-bind /etc /etc
+        --symlink usr/bin /bin --symlink usr/sbin /sbin --symlink usr/lib /lib --symlink usr/lib64 /lib64
+        --proc /proc --dev /dev --tmpfs /tmp
+        --ro-bind-try /run/systemd/resolve /run/systemd/resolve
+        --tmpfs "$HOME"
+        "${uv_mount[@]}"
+        --ro-bind-try "$HOME/.local/share/uv" "$HOME/.local/share/uv"
+        "$access" "$work" "$worktree"
+        "${venv[@]}"
+        --chdir "$worktree" --clearenv
+        --setenv HOME "$HOME" --setenv LANG C.UTF-8
+        --setenv UV_NO_SYNC 1 --setenv UV_OFFLINE 1 --setenv UV_CACHE_DIR /tmp/uv-cache
+        "${ro_env[@]}"
+    )
+}
+
+run_worker_box() {
+    local runner
+    # systemd-run would otherwise expand ${...} in the paths passed to bwrap.
+    runner=(systemd-run --user --scope --quiet --expand-environment=no --slice=portable-agent-workers.slice --)
+    if command -v systemd-run >/dev/null &&
+       systemctl --user set-property --runtime portable-agent-workers.slice \
+           MemoryMax=20G MemorySwapMax=2G >/dev/null 2>&1 &&
+       "${runner[@]}" true >/dev/null 2>&1; then
+        if command -v choom >/dev/null; then
+            runner+=(choom -n 500 --)
+        fi
+    else
+        worker_message "warning: running without the shared systemd memory budget"
+        runner=()
+    fi
+
+    timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}"
+}
+
+return_worker_patch() {
+    local refused current kept path checkout relative
+    if ((write)); then
+        # A repository made inside the box would bring its own config into the git commands below.
+        find "$work" -mindepth 2 -name .git -prune -exec rm -rf -- {} +
+        hostgit add -A
+        hostgit diff --cached --binary --no-renames --no-ext-diff --no-textconv "$before" >"$run/worker.patch"
+        if [[ -s "$run/worker.patch" ]]; then
+            hostgit diff --cached --name-only --no-renames -z "$before" >"$run/patch-paths"
+            refused=
+            while IFS= read -r -d '' path; do
+                case "/$path" in
+                    */.* | */CLAUDE.md | */AGENTS.md | */GEMINI.md)
+                        refused+=$'\n'"$path"
+                        continue ;;
+                esac
+                if secret_like_path "$path"; then
+                    refused+=$'\n'"$path"
+                    continue
+                fi
+                for checkout in "$main" "$worktree"; do
+                    if [[ "$setup_dir" == "$checkout/"* ]]; then
+                        relative=${setup_dir#"$checkout/"}
+                        if [[ "$path" == "$relative/"* || "$path" == "$relative" ]]; then
+                            refused+=$'\n'"$path"
+                            break
+                        fi
+                    fi
+                done
+            done <"$run/patch-paths"
+            # A rule written inside the box can bring an ignored file into the patch: ask the host's rules.
+            if { git -C "$worktree" check-ignore -z --stdin --no-index || (($? == 1)); } \
+                <"$run/patch-paths" >"$run/ignored"; then
+                refused+=$(tr '\0' '\n' <"$run/ignored")
+            else
+                refused+=$'\n'"could not check patch paths against worktree ignore rules"
+            fi
+            refused+=$(hostgit diff --cached --raw --no-renames "$before" | grep -E '^:[0-7]+ 1[26]0000 ' || true)
+            if ! current=$(current_fingerprint) || [[ "$current" != "$worktree_before" ]]; then
+                refused+=$'\n'"worktree changed since it was copied or could not be checked"
+            fi
+            if ((failed)) || [[ -n "$refused" ]] || ! git -C "$worktree" apply --binary "$run/worker.patch"; then
+                kept=$(mktemp --suffix=.patch "${worker_name%.sh}-XXXXXX" -p "${TMPDIR:-/tmp}")
+                cp -- "$run/worker.patch" "$kept"
+                worker_message "patch not applied, kept in $kept"$'\n'"$refused"
+                failed=1
+            fi
+        fi
+    fi
+}

@@ -1,0 +1,1 @@
+Review the committed changes with `git diff {base}...HEAD`. Read the target project's instructions and relevant code. Report actionable defects introduced by the diff, ordered by severity. Include the affected file, line, failing scenario and impact. Do not edit files. If there are no findings, state what you verified and any remaining verification gaps.
