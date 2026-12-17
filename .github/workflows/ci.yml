@@ -25,7 +25,7 @@ jobs:
       - name: Check Bash syntax
         shell: bash
         run: |
-          for script in scripts/*.sh hooks/*.sh; do
+          for script in scripts/*.sh templates/hooks/*.sh; do
             bash -n "$script"
           done
       - name: Run tests

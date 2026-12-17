@@ -349,5 +349,13 @@ class PortableSetupSha256(PortableSetup):
     object_format = "sha256"
 
 
+class OwnInstall(unittest.TestCase):
+    def test_installed_guard_matches_the_release_template(self):
+        # This repo's own guard is what scripts/install-hooks.py writes from the template.
+        template = SETUP / "templates/hooks/portable-edit-guard.sh"
+        installed = SETUP / ".claude/hooks/portable-edit-guard.sh"
+        self.assertEqual(installed.read_bytes(), template.read_bytes())
+
+
 if __name__ == "__main__":
     unittest.main()

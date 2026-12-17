@@ -11,7 +11,7 @@ Harness Fleet: Bash/Python toolkit (Linux only) that runs Claude Code, Codex, an
 CI (and CONTRIBUTING.md) run exactly these from the repo root:
 
 ```bash
-for script in scripts/*.sh hooks/*.sh; do bash -n "$script" || exit; done
+for script in scripts/*.sh templates/hooks/*.sh; do bash -n "$script" || exit; done
 python3 -B -m unittest discover -s tests -v
 ```
 
@@ -23,6 +23,7 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 - Workers only run against linked worktrees directly under `<primary checkout>/.trees/` (created by `scripts/worktree.sh`; resolved via `scripts/project.sh`). Reviews read the committed diff against a base (`--base`, default remote default branch, then primary HEAD).
 - Task mode stages the worker's result in a separate Git dir and checks the patch before applying it to the originating worktree; refused patches are saved and their path printed. Workers never commit or push.
 - `scripts/worker_quota.py` is the quota gate that refuses runs when a CLI's quota is low. `scripts/worker_prompts/` holds review/adversarial prompts.
-- `scripts/install-hooks.py` + `hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
+- `scripts/install-hooks.py` + `templates/hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
 - Env overrides: `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN`/`UV_BIN`, `<CLI>_MODEL`, `<CLI>_TIMEOUT`, `<CLI>_EFFORT` (Claude, Codex).
 - Project skills live in `.agents/skills/` (`doc-update`, `git-cleanup`); `.claude/skills/*` are symlinks to them. `tests/test_doc_refs.py` runs `doc-update/check_refs.py` to verify doc references, so keep doc links/paths valid when editing docs.
+- `templates/` holds what the installer copies into a project, so it is part of the release. The same files installed in this repo (`.claude/hooks/`, `.claude/settings.json`, `.codex/hooks.json`, `.agents/hooks.json`) are generated output: change the template, then rerun `scripts/install-hooks.py .` from the primary checkout; a test fails if the installed guard differs.
