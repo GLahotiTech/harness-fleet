@@ -25,7 +25,7 @@ stateDiagram-v2
 
 ## Maintainer decisions and the primary checkout
 
-Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. The one exception is running `scripts/install-hooks.py` to install guards in a project, which takes that project's primary checkout path. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
+Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. There are two exceptions. Run `scripts/install-hooks.py` to install guards in a project, which takes that project's primary checkout path. Keep orchestrator notes as Markdown files directly in `.trees/`, and briefs as Markdown files under `.trees/briefs/`. The edit guard allows these when Git ignores them, so `briefs` is not a valid task name. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
 
 These need the maintainer: approving the plan, confirming the scenarios, answering the review-round questions, merging, work outside the approved plan, and anything irreversible or outward-facing other than pushing task branches, opening pull requests and issues, and commenting on them.
 
@@ -42,7 +42,7 @@ gh issue view 12 --comments
 
 Read the issue, project instructions, and relevant code. Compare approaches before writing the plan. Use a separate linked worktree and task branch for each independent writer. Start from the project's default branch, after the work the task depends on has merged. Start from an unmerged branch only when the maintainer agrees. If you bring in a newer base during the task, merge it and record the new review base.
 
-Run the examples from the Harness Fleet checkout. The commands below record the worktree's starting commit as the review base.
+Briefs can live in `.trees/briefs/`. Run the examples from the Harness Fleet checkout. The commands below record the worktree's starting commit as the review base.
 
 ```bash
 project="$HOME/src/my-project"
