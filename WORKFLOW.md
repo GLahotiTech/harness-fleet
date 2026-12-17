@@ -4,20 +4,32 @@ Use this workflow for changes that need independent critique and review. The coo
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Proposal
+    [*] --> Issue
+    Issue --> Proposal: open point picked up
     Proposal --> Critique
     Critique --> Proposal: revise the approach
-    Critique --> PlanApproval: findings addressed
-    PlanApproval --> Proposal: maintainer changes the plan
-    PlanApproval --> Scenarios: plan approved
+    Critique --> PlanQuestions: findings addressed
+    PlanQuestions --> Proposal: maintainer changes the plan
+    PlanQuestions --> Scenarios: questions answered, plan approved
     Scenarios --> Implementation: scenarios confirmed
     Scenarios --> Proposal: scenarios change the plan
     Implementation --> Verification: inspect the returned changes
     Verification --> Implementation: a check fails
     Verification --> Review: checks pass and changes are committed
     Review --> Implementation: fix findings and verify again
-    Review --> PullRequest: review rounds clear
+    Review --> ReviewQuestions: review rounds clear
+    ReviewQuestions --> Implementation: maintainer asks for changes
+    ReviewQuestions --> PullRequest: questions answered
     PullRequest --> [*]
+```
+
+## Track open points as issues
+
+Record every open point, bug, and follow-up as a GitHub issue before work starts, one issue per outcome. State the problem, the acceptance goal, and any questions that the code and docs cannot answer. Link related issues. Pick up an issue by commenting on it with the task branch name. Keep the issue the source of truth: post the approved plan, the confirmed scenarios, and the review outcome there. Close it from the pull request (`Closes #N`) and move leftover work to new issues instead of leaving it in the PR.
+
+```bash
+gh issue create --title "Short outcome" --body-file issue.md
+gh issue view 12 --comments
 ```
 
 ## Prepare the worktree and brief
@@ -48,7 +60,7 @@ Inputs, expected behavior, and commands that can verify it.
 Findings or changes, verification actually performed, and remaining gaps.
 ```
 
-## Critique and approve the plan
+## Critique, ask, and approve the plan
 
 Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available.
 
@@ -56,7 +68,7 @@ Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a
 ./scripts/agy.sh task "$tree" /path/to/proposal-critique.md --read-only
 ```
 
-Check findings against the source and revise the plan where needed. Share the revised proposal and any unresolved decisions with the maintainer. After plan approval, write the acceptance scenarios and confirm them with the maintainer before implementing. Cover the main path and relevant failures or regressions.
+Check findings against the source and revise the plan where needed. Ask the maintainer only what the code, docs, and issue cannot answer, each question with a recommendation. Show the proposal, what the critique changed, and the questions, not the raw critique. When the maintainer changes the plan, critique the changed plan again before implementing it. After plan approval, write the acceptance scenarios and confirm them with the maintainer before implementing. Cover the main path and relevant failures or regressions.
 
 ## Implement and verify
 
@@ -82,7 +94,7 @@ AGY_MODEL=gemini-4-hydrogen-medium ./scripts/agy.sh review "$tree" --base "$base
 AGY_MODEL=gemini-4-neon-medium ./scripts/agy.sh review "$tree" --base "$base"
 ```
 
-Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round. When the review is clear, publish the task branch and open one pull request. Link the original issue and record the checks, reviewer families, and verification gaps.
+Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round. When the review is clear, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify and review the affected part again. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, and verification gaps. The maintainer merges.
 
 ## Hand off a step
 
