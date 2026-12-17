@@ -23,6 +23,12 @@ stateDiagram-v2
     PullRequest --> [*]
 ```
 
+## Maintainer decisions and the primary checkout
+
+Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. The one exception is running `scripts/install-hooks.py` to install guards in a project, which takes that project's primary checkout path. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
+
+These need the maintainer: approving the plan, confirming the scenarios, answering the review-round questions, merging, work outside the approved plan, and anything irreversible or outward-facing other than pushing task branches, opening pull requests and issues, and commenting on them.
+
 ## Track open points as issues
 
 Record every open point, bug, and follow-up as a GitHub issue before work starts, one issue per outcome, using the open-point issue template (`templates/github/`, copied to `.github/`). State the problem, the acceptance goal, and any questions that the code and docs cannot answer. Link related issues. Pick up an issue by commenting on it with the task branch name. Keep the issue the source of truth: post the approved plan, the confirmed scenarios, and the review outcome there. Close it from the pull request (`Closes #N`) and move leftover work to new issues instead of leaving it in the PR.
@@ -34,7 +40,7 @@ gh issue view 12 --comments
 
 ## Prepare the worktree and brief
 
-Read the issue, project instructions, and relevant code. Compare approaches before writing the plan. Use a separate linked worktree and task branch for each independent writer. Start from the project's default branch or the branch the task depends on. If you bring in a newer base during the task, merge it and record the new review base.
+Read the issue, project instructions, and relevant code. Compare approaches before writing the plan. Use a separate linked worktree and task branch for each independent writer. Start from the project's default branch, after the work the task depends on has merged. Start from an unmerged branch only when the maintainer agrees. If you bring in a newer base during the task, merge it and record the new review base.
 
 Run the examples from the Harness Fleet checkout. The commands below record the worktree's starting commit as the review base.
 
