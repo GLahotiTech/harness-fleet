@@ -1,0 +1,149 @@
+# Fleet design
+
+Status: **planned**. This page describes the product we are building toward. The current scripts are documented in the [README](../README.md) and [Project workflow](../WORKFLOW.md). The build order and open questions are in the [Launch plan](plan.md).
+
+## What Fleet is
+
+Fleet gives the agent you already use a second opinion from another AI lab, on plans you already pay for.
+
+You keep working in Claude Code, Codex, or Antigravity (`agy`). When the agent needs a plan critiqued, a diff reviewed, or a step handed off because quota ran out, it calls `fleet`. Fleet runs a different vendor's CLI as a boxed worker on a throwaway copy of the repository and returns findings or a checked patch.
+
+Why it works:
+
+- **Independence beats raw strength.** Models from different labs make different mistakes. A mid-tier model from another vendor catches defects that the author's model is blind to.
+- **Use quota you already pay for.** A consumer plan from a second vendor becomes a critic for your main harness. Tier rules spend frontier quota only where it matters.
+- **Keep working when quota runs out.** A stand-in from another vendor picks up the same brief at the same tier.
+- **Safe to delegate.** Each worker runs in a sandbox on a disposable copy. Fleet checks every returned patch before it touches your worktree.
+
+Fleet was developed on a private production project that has more than 2400 commits through this workflow.
+
+## Concepts
+
+| Term | Meaning |
+| --- | --- |
+| Orchestrator | The interactive session you work in (Claude Code, Codex, or `agy`). It owns the plan, briefs, commits, and pull requests. |
+| Worker | A headless, boxed CLI run started by `fleet`. It returns findings or a patch. It never commits, pushes, or opens a pull request. |
+| Family | The lab behind a model: Claude, GPT, or Gemini. A harness can offer models from several families, such as `agy`'s Claude pool. Reviewer independence counts families, not harnesses. |
+| Tier | Low, Mid, High, or SOTA. Every allowed model belongs to one tier. See [Model tiers](#model-tiers). |
+| Stand-in | A model in the same tier on another CLI that takes over a step when the chosen CLI's quota is low. |
+| Brief | A self-contained Markdown task for a worker: goal, context and scope, acceptance scenarios, and the return format. |
+| Critical paths | An opt-in list of path globs (payments, auth, or money code, for example). A diff that touches these paths gets the strict review. |
+| Patch gate | Fleet's checks on a worker's patch before it is applied. Fleet refuses dotfiles (including `.fleet/`), instruction files, symlinks, ignored files, and a worktree that changed during the run. |
+
+## How people use it
+
+1. Install Fleet once per user (see [Install](#install)).
+2. Run `fleet init` in a project. It detects the vendor CLIs, runs logins that are missing, and writes the project integration as a diff for you to commit.
+3. Work in your agent as usual. Ask for "a second opinion on this branch" or "critique this plan". The agent uses the `fleet` skill and the instruction block, and runs something like `fleet review codex`.
+4. Run any command from the terminal yourself if you prefer, such as `fleet review agy`.
+
+"Automatic" means the orchestrator chooses to call Fleet, guided by the skill description and the instruction block. No model rewrites your files during setup.
+
+## Install
+
+The user-level install holds the engine. A project install holds the parts you can customize.
+
+```text
+~/.local/bin/fleet                 entry point on PATH
+~/.local/share/fleet/<version>/    engine: launchers, sandbox, patch gate, quota, templates
+~/.local/share/fleet/current       symlink to the active version
+```
+
+How to install it:
+
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
+- **Homebrew:** `brew install GLahotiTech/tap/fleet` on macOS and Linux.
+- **Manual:** `git clone`, then `./install.sh`.
+
+`fleet update` moves `current` to the newest tag. `fleet init` copies templates from the active version into the project.
+
+## Project layout
+
+```text
+.fleet/
+  config          shell key=value: default reviewers, base, critical paths, timeouts
+  tiers           model registry: model, CLI, family, tier, default effort
+  prompts/        review.md, adversarial.md, critique.md (editable)
+  skills/fleet/   the fleet skill (canonical copy)
+  hooks/          edit guard used by the project's agent settings
+  VERSION         engine version that wrote the templates
+.claude/skills/fleet   -> ../../.fleet/skills/fleet
+.agents/skills/fleet   -> ../../.fleet/skills/fleet
+```
+
+- Agents and maintainers can edit everything under `.fleet/` to fit the project. `fleet update --project` shows a diff against the new templates and never overwrites local edits silently.
+- Skills are stored once in `.fleet/skills/` and linked per skill, so a project's other skills are left alone. If `.agents/skills` is already a link to `.claude/skills`, only one link is created.
+- The engine stays at user level. It holds the sandbox, the patch gate, and the quota checks, so an agent constrained by them cannot weaken them by editing project files. Workers can never change `.fleet/`, because the patch gate refuses dotfile paths.
+- `fleet init --vendor` also copies the engine into `.fleet/engine/`, for teams that want a pinned copy with no user install, such as in CI.
+
+## Init
+
+`fleet init [--suggest]` runs these steps, then shows the whole change as a diff. It never commits.
+
+1. **Prerequisites.** It checks Git, Bash 3.2 or newer, jq, and the sandbox: bubblewrap with user namespaces on Linux, Seatbelt on macOS. `fleet doctor --fix` prints the exact remedy for each missing piece.
+2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and offers to run it. At least one CLI is required, and two families make reviews independent.
+3. **Instruction file.** Fleet adds one marked block (`<!-- fleet:start -->` … `<!-- fleet:end -->`) to the project's own instruction file:
+   - neither file exists: create `CLAUDE.md` with the block, and link `AGENTS.md` to it;
+   - only `CLAUDE.md`: append to it, and link `AGENTS.md` to it;
+   - only `AGENTS.md`: append to it, and link `CLAUDE.md` to it;
+   - one already links to the other: append to the real file;
+   - both are separate files: append the same block to each, and say so.
+   The block is a fixed template of about eight lines. It points to the skill and says to critique plans, review with another family before a pull request, choose tiers, and hand off on quota. Running init again leaves it unchanged, and `fleet uninstall` removes it.
+4. **Permissions and hooks.** Fleet allows `fleet *` in `.claude/settings.json` and in the Codex and `agy` rules, so the orchestrator's own sandbox does not block the nested worker sandbox. It also installs the edit guard hooks.
+5. **Optional: `--suggest`.** A Low-tier read-only worker proposes project facts: the test command, likely critical paths, and pitfalls worth recording. These come back as a patch for you to review.
+
+## Credentials
+
+Fleet does not copy login tokens.
+
+- **Linux:** the box binds the CLI's own login file from your home directory, so the worker uses and refreshes the same login as your interactive CLI. Fleet runs at most one worker per CLI at a time, so two runs never race to refresh the same token.
+- **macOS:** Seatbelt runs as your user, and the profile allows the CLI's normal Keychain or login-file access.
+- A worker can read the login it runs with. The trust boundary in the README still applies: run workers only on repositories and tasks you trust.
+
+## Commands
+
+```text
+fleet init [--suggest] [--vendor]      set up this project
+fleet doctor [--fix]                   check host, sandbox, CLIs, logins
+fleet quota                            remaining quota and reset time per CLI and tier
+fleet models                           print the tier registry
+fleet critique <cli> <plan.md>         read-only plan critique
+fleet review <cli> [--tier T] [--base REF] [--strict]
+fleet attack <cli> [--tier T] [--base REF] [-- focus]
+fleet task <cli> <brief.md> [--tier T] [--read-only] [--data PATH]
+fleet handoff <cli>                    rerun the last step's brief and base on another CLI
+fleet tree new|ls|clean                task worktrees under .trees/
+fleet config critical add|rm|ls GLOB   opt-in strict review paths
+fleet update [--project] | fleet uninstall
+```
+
+The `<cli>` argument is `claude`, `codex`, or `agy`. Commands run from the current directory. Read-only reviews do not need a `.trees/` worktree.
+
+## Model tiers
+
+`.fleet/tiers` maps every allowed model to a tier. The launchers refuse unknown models, and `--sota` is required for SOTA.
+
+| Tier | Examples | Use for |
+| --- | --- | --- |
+| Low | Claude Haiku, `gpt-6-luna`, `gemini-4-hydrogen-low` | Reads, fact finding, running a command and reporting, mechanical edits |
+| Mid | Claude Sonnet, `gpt-6.1-terra`, `gemini-4-hydrogen-medium` | Routine code, tests, docs, every review and critique of normal work |
+| High | Claude Opus, `gpt-6.2-sol`, `gemini-4-neon-medium` | Planning and design, cross-module features, hard debugging, critical paths, the final review |
+| SOTA | Claude Fable, `gpt-6.3-astra`, `gemini-4-carbon-*` | Only with the maintainer's explicit `--sota` |
+
+Rules:
+
+- Start at the lowest tier that can do the job. On weak work, retry or step up one tier, at most twice, then ask the maintainer.
+- On a quota limit, use a stand-in from the same tier on another CLI. Return to the original CLI after its reset.
+- Effort defaults to medium. Use high only on critical paths. Never use xhigh, max, or ultra.
+
+## Review policy
+
+- **Default:** two Mid reviews at medium effort, at least one from another family than the author, fixed until clean. Then one final High review, from another family where possible.
+- **Strict (opt-in):** when `.fleet/config` lists critical paths and the diff touches one, or when `--strict` is passed, run two High reviews at high effort from the two non-author families. If only one non-author family is available, mark the pull request "single-family review".
+- **Plan critique:** a read-only worker from another family critiques the plan before the maintainer sees it. The maintainer sees the plan, what the critique changed, and the open questions, each with a recommendation.
+
+## Platforms and dependencies
+
+- **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 3.2 or newer, which macOS ships. Your login shell can be zsh, fish, or anything else. Fleet has no Python dependency and works on repositories in any language.
+- **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. macOS 15 and later include it; Linux distributions package it.
+- **Sandbox:** bubblewrap on Linux, and Seatbelt (`sandbox-exec`) with APFS clones on macOS. Seatbelt is deprecated by Apple but is still the mechanism other agent CLIs use. A Lima VM is the fallback if it stops working.
