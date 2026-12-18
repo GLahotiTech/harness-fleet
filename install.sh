@@ -2,7 +2,8 @@
 # Installs Fleet for the current user, or removes it with --uninstall.
 #   ~/.local/bin/fleet -> ~/.local/share/fleet/current/bin/fleet
 #   ~/.local/share/fleet/current -> <version>, next to the other version directories and the
-#   record `.installed`, which names every directory this install created.
+#   record `.installed`, which names every directory this install created. `.stage`, `.current.tmp`
+#   and `.installed.tmp` there are reserved for a run in progress, and a later run removes them.
 # Run from a clone it installs that clone's HEAD. Otherwise it installs the latest release.
 # --latest (`fleet update`) always installs the latest release, and needs an existing install.
 # Everything is in functions and `main` is the last line, so a cut-off download runs nothing.
