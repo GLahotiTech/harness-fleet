@@ -8,11 +8,11 @@ Harness Fleet is being reshaped into a single `fleet` command that your agent ca
 
 ## Install on Linux
 
-You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, jq 1.8.1 or newer, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
+You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, jq 1.8.1 or newer, and bubblewrap with user namespaces available. Only the tests need Python (3.11 or newer; CI uses 3.14). Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
 
 ```sh
 sudo apt-get update
-sudo apt-get install git bash coreutils jq python3 bubblewrap
+sudo apt-get install git bash coreutils jq bubblewrap
 printf 'Repository clone URL: '
 read -r repo_url
 git clone "$repo_url" harness-fleet

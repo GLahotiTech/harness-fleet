@@ -16,7 +16,7 @@ fail() { worker_message "$*"; exit 2; }
 parse_worker_args() {
     local base_ref positional program
     [[ $# -ge 2 ]] || usage
-    for program in bwrap git jq python3 timeout; do
+    for program in bwrap git jq timeout; do
         command -v "$program" >/dev/null || fail "Required command missing: $program"
     done
     mode=$1

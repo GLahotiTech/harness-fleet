@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Harness Fleet: Bash/Python toolkit (Linux only) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md` and `WORKFLOW.md` describe the current scripts. Don't document planned behavior as current.
+Harness Fleet: Bash and jq toolkit (Linux only, Python only for the tests) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md` and `WORKFLOW.md` describe the current scripts. Don't document planned behavior as current.
 
 ## Workflow
 
