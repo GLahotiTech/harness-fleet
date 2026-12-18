@@ -19,6 +19,23 @@ git clone "$repo_url" harness-fleet
 cd harness-fleet
 ```
 
+Install Fleet for your user. This copies it to `~/.local/share/fleet` and links `fleet` into `~/.local/bin`. Nothing outside `~/.local` is touched and no shell file is edited. From a clone, it installs the clone's committed `HEAD`:
+
+```sh
+./install.sh
+```
+
+Without a clone, it installs the latest release (the highest `vX.Y.Z` tag, or `main` while there is no tag). To read the script first, download it, inspect it, then run it. To skip that, pipe it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh -o install.sh
+less install.sh
+bash install.sh
+# or: curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
+```
+
+If `~/.local/bin` is not on your `PATH`, the script prints how to add it. Run `fleet uninstall` to remove it. It deletes only what the install recorded, lists anything else it finds in `~/.local/share/fleet`, and leaves projects alone (hooks added with `install-hooks.sh` stay). If the `fleet` link is broken, run `./install.sh --uninstall` from a clone, or the same download with `bash -s -- --uninstall`.
+
 Install and sign in to at least one native agent CLI. Use the provider's setup guide for [Claude Code][claude], [Codex][codex], or [Google Antigravity][agy]. The Codex launcher requires the standalone layout with `bin/codex` and `bin/codex-exec-server`.
 
 ```sh

@@ -37,6 +37,7 @@
       "Bash(gh run list *)",
       "Bash(python3 -B -m unittest *)",
       "Bash(bash -n bin/fleet)",
+      "Bash(bash -n install.sh)",
       "Bash(bash -n scripts/*.sh)",
       "Bash(bash -n templates/hooks/*.sh)",
       "Bash(./scripts/doctor.sh)",

@@ -13,6 +13,7 @@ usage_text='Usage:
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
   fleet tree new <name> [base]
   fleet doctor [--fix]
+  fleet uninstall
   fleet version
   fleet help
 Run task, review and attack from inside a task worktree under .trees/.'
@@ -47,6 +48,10 @@ case "$command" in
     doctor)
         (( $# == 0 )) || [[ "$1" == --fix && $# == 1 ]] || fail "unexpected argument: $1"
         exec "$engine/scripts/doctor.sh" "$@"
+        ;;
+    uninstall)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        exec bash "$engine/install.sh" --uninstall
         ;;
     tree)
         [[ ${1-} == new ]] || fail 'expected: tree new <name> [base]'
