@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Edit guard: a PreToolUse hook that runs before a CLI edits a file and refuses edits that would
-# land in the wrong place.
+# land in the wrong place. Needs Bash 5.2+, jq 1.8.1+, Git and realpath (GNU or uutils).
 #
 # It refuses an edit when the target:
 #   - is in the primary checkout (the directory that holds the main .git). Task edits belong in a
@@ -17,194 +17,232 @@
 #   Antigravity (agy): write_file, edit_file     (pass --agy; it answers in agy's JSON format)
 # It cannot see writes made by shell commands or scripts; those use the CLI's own permissions.
 #
-# Any malformed payload, unknown tool, or failure also refuses the edit (fail closed).
-# Exit 2 (or an agy "deny" reply) blocks the edit and shows the reason to the CLI. For an edit
-# inside a linked worktree of this repository, Claude Code gets an "allow" decision so the user
-# is not prompted again for it.
+# Allow: exit 0 with no output (with --agy: prints {}). Refuse: one "Blocked: <reason>" line on
+# stderr and exit 2 (with --agy: a {"decision":"deny",...} reply and exit 0). Anything unexpected
+# also refuses: a malformed payload, an unknown tool or argument, a failed tool, a target with a
+# control character, a target starting with ~, or a path under /proc or /dev/fd.
+# Reasons are fixed sentences without the path.
 #
 # Installed into a project by scripts/install-hooks.py, which copies this file unchanged and
 # registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
-agy_mode=0
-for arg in "$@"; do
-    [[ "$arg" == "--agy" ]] && agy_mode=1
-done
+set -u
+export LC_ALL=C
+unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE
+# Only the one answer line may reach stderr.
+exec {report}>&2 2>/dev/null
 
-fail_hook() {
-    if (( agy_mode )); then
+agy=0
+for arg in "$@"; do
+    [[ "$arg" == --agy ]] && agy=1
+done
+decided=0
+
+refuse() {
+    decided=1
+    if ((agy)); then
         printf '{"decision":"deny","reason":"Blocked: %s"}\n' "$1"
         exit 0
     fi
-    printf 'Blocked: %s\n' "$1" >&2
+    printf 'Blocked: %s\n' "$1" >&"$report"
     exit 2
 }
 
-code=$(cat <<'PY'
-import json
-import os
-import re
-import subprocess
-import sys
-from pathlib import Path
+allow() {
+    decided=1
+    ((agy)) && printf '{}\n'
+    exit 0
+}
 
-HEADER = re.compile(r"\*\*\* (Add File|Update File|Delete File): (.+)")
-AGY_TOOLS = {"write_file": "Path", "edit_file": "Path"}
-CLAUDE_TOOLS = {"Edit": "file_path", "Write": "file_path", "NotebookEdit": "notebook_path"}
+# A shell that dies by itself must not look like an allowed (or non-blocking) edit.
+trap '((decided)) || refuse "the hook failed"' EXIT
 
+if (($# > 1)) || { (($# == 1)) && [[ "$1" != --agy ]]; }; then
+    refuse "unexpected hook arguments"
+fi
 
-def patch_paths(patch):
-    # Yield every file an apply_patch block adds, updates, deletes, or moves to. Anything that is
-    # not a well-formed patch raises, so a malformed patch is refused instead of skipped.
-    if not isinstance(patch, str):
-        raise ValueError("expected an apply_patch block with file operations")
-    lines = patch.strip().replace("\r\n", "\n").split("\n")
-    if len(lines) < 3 or lines[0] != "*** Begin Patch" or lines[-1] != "*** End Patch":
-        raise ValueError("expected an apply_patch block with file operations")
+read -r -d '' program <<'JQ'
+def bad: test("[\\x00-\\x1f\\x7f\\x{80}-\\x{9f}\\x{fffd}]");
+def text: if type == "string" and test("\\S") and (bad | not) then . else error("text") end;
+def squeeze: gsub("^\\s+|\\s+$"; "");
+def inner_spaces: if gsub(" "; "") | test("\\s") then error("path") else . end;
 
-    operation = None
-    at_start = False
-    for line in lines[1:-1]:
-        if header := HEADER.fullmatch(line.strip()):
-            operation = header[1]
-            at_start = True
-            yield header[2].strip()
-            continue
-        if operation == "Update File":
-            if at_start and line.strip().startswith("*** Move to: "):
-                yield line.strip().removeprefix("*** Move to: ").strip()
-            elif not (line.startswith((" ", "+", "-", "@@ ")) or line in ("@@", "*** End of File", "")):
-                raise ValueError("invalid update line in apply_patch")
-        elif operation != "Add File" or not line.startswith("+"):
-            raise ValueError("invalid file operation in apply_patch")
-        at_start = False
+# Every file an apply_patch block adds, updates, deletes, or moves to. A line that does not fit
+# raises an error, so a malformed patch is refused instead of skipped.
+def patch_paths:
+  if type != "string" then error("patch") else . end
+  | squeeze | gsub("\r\n"; "\n") | split("\n") as $l
+  | if ($l | length) < 3 or $l[0] != "*** Begin Patch" or $l[-1] != "*** End Patch"
+    then error("patch") else . end
+  | reduce $l[1:-1][] as $line ({op: null, start: false, paths: []};
+      ($line | squeeze) as $t
+      | ([$t | capture("^\\*\\*\\* (?<op>Add File|Update File|Delete File): (?<path>.+)$")]
+         | first // null) as $h
+      | if $h != null then
+          .op = $h.op | .start = true | .paths += [$h.path | squeeze | inner_spaces]
+        elif .op == "Update File" then
+          if .start and ($t | startswith("*** Move to: ")) then
+            .paths += [$t | ltrimstr("*** Move to: ") | squeeze | inner_spaces] | .start = false
+          elif ($line | startswith(" ") or startswith("+") or startswith("-") or startswith("@@ "))
+               or $line == "@@" or $line == "*** End of File" or $line == "" then
+            .start = false
+          else error("patch") end
+        elif .op == "Add File" and ($line | startswith("+")) then .start = false
+        else error("patch") end)
+  | .paths[];
 
+[inputs]
+| if length == 1 and (.[0] | type) == "object" then .[0] else error("payload") end
+| (.cwd | text | if startswith("/") then . else error("cwd") end) as $cwd
+| (if $agy == 1 then
+     (.toolCall | if type == "object" then . else error("tool") end)
+     | if (.name == "write_file" or .name == "edit_file") and (.args | type) == "object"
+       then [.args.Path] else error("tool") end
+   else
+     (.tool_input | if type == "object" then . else error("tool") end) as $in
+     | .tool_name as $tool
+     | if $tool == "Edit" or $tool == "Write" then [$in.file_path]
+       elif $tool == "NotebookEdit" then [$in.notebook_path]
+       elif $tool == "apply_patch" then [$in.command | patch_paths]
+       else error("tool") end
+   end) as $targets
+| if ($targets | length) == 0 then error("targets") else . end
+| $cwd, ($targets[] | text | if startswith("~") then error("tilde") else . end)
+JQ
 
-def check_target(candidate, root, git_env):
-    name = candidate.name
-    if (name.startswith((".env", "secrets", "credentials", "id_rsa", "id_ed25519"))
-        or name in (".npmrc", ".pypirc")
-        or name.endswith((".env", ".key", ".pem", ".p12", ".pfx"))
-        or any(part.startswith(("secrets", "credentials")) for part in candidate.parts)):
-        raise ValueError(f"{candidate} is a secret path")
-    if not candidate.is_relative_to(root):
-        return
+payload=$(jq -r -n --argjson agy "$agy" "$program") || refuse "not a valid edit request"
+mapfile -t lines <<<"$payload"
+((${#lines[@]} >= 2)) || refuse "not a valid edit request"
+cwd=${lines[0]}
+targets=("${lines[@]:1}")
 
-    parts = candidate.relative_to(root).parts
-    is_note = parts[:1] == (".trees",) and (
-        len(parts) == 2 or (len(parts) >= 3 and parts[1] == "briefs"))
-    if is_note and len(parts) >= 3 and os.path.lexists(root / ".trees" / "briefs" / ".git"):
-        is_note = False  # .trees/briefs is a worktree: validate it like any other
-    if is_note:
-        if not candidate.name.endswith(".md"):
-            raise ValueError(f"{candidate} is not a Markdown note in .trees/")
-        current = root / ".trees"
-        for part in (None,) + parts[1:]:
-            if part is not None:
-                current = current / part
-            if current.is_symlink():
-                raise ValueError(f"{current} is a symlink")
-            # A repository nested below briefs/ has its own ignore rules and tracked files.
-            if current != candidate and os.path.lexists(current / ".git"):
-                raise ValueError(f"{current} is a Git repository, not a notes directory")
-        # Without --no-index, a tracked file counts as not ignored, so a tracked note is refused.
-        ignored = subprocess.run(
-            ["git", "-C", str(root), "check-ignore", "-q", "--", "/".join(parts)],
-            env=git_env, capture_output=True,
-        )
-        if ignored.returncode != 0:
-            raise ValueError(f"{candidate} is not ignored by Git")
-        return
-    if len(parts) < 3 or parts[0] != ".trees":
-        raise ValueError(f"{candidate} is in the primary checkout. Edit in a linked worktree")
-    trees = root / ".trees"
-    worktree = trees / parts[1]
-    gitfile = worktree / ".git"
-    if trees.is_symlink() or worktree.is_symlink() or gitfile.is_symlink() or not gitfile.is_file():
-        raise ValueError(f"{worktree} is not a linked worktree")
-    result = subprocess.check_output(
-        ["git", "-C", str(worktree), "rev-parse", "--path-format=absolute",
-         "--show-toplevel", "--git-common-dir"],
-        text=True, env=git_env,
-    )
-    if [Path(line).resolve() for line in result.splitlines()] != [worktree, root / ".git"]:
-        raise ValueError(f"{worktree} belongs to a different repository")
+# resolve <lex|phys|strict> <path>...: set resolved[] to realpath's answer for each path.
+# The output is read up to the NUL, so a trailing newline in a name is kept, and the exit status
+# of realpath comes back as the last record.
+resolved=()
+resolve() {
+    local mode=$1 count=$(($# - 1)) flags record
+    local -a records
+    case "$mode" in
+        lex) flags=(-m -s) ;;
+        phys) flags=(-m) ;;
+        *) flags=(-e) ;;
+    esac
+    shift
+    mapfile -d '' -t records < <(realpath -z "${flags[@]}" -- "$@"; printf '%s\0' "$?")
+    ((${#records[@]} == count + 1)) && [[ "${records[count]}" == 0 ]] || return 1
+    resolved=("${records[@]:0:count}")
+    for record in "${resolved[@]}"; do
+        [[ "$record" == /* && "$record" != *[[:cntrl:]]* ]] || return 1
+    done
+}
 
+lexists() { [[ -e "$1" || -L "$1" ]]; }
 
-args = sys.argv[2:]
-agy_mode = "--agy" in args
+# Locate the primary checkout from this script's own repository, not from the cwd.
+resolve phys "$0" || refuse "could not locate the primary checkout"
+self=${resolved[0]}
+common=$(git -C "${self%/*}" rev-parse --path-format=absolute --git-common-dir) \
+    || refuse "could not locate the primary checkout"
+resolve strict "$common" || refuse "could not locate the primary checkout"
+common=${resolved[0]}
+home=${self%/*/*/*}
+if [[ "$common" != "$home/.git" ]]; then
+    # A copy of this script in a worktree resolves to that checkout, but Git reports the shared
+    # directory in the primary checkout.
+    [[ "${home%/*}" == */.trees && "$common" == "${home%/*/*}/.git" ]] \
+        || refuse "could not locate the primary checkout"
+fi
+root=${common%/.git}
+[[ -n "$root" && "$common" == "$root/.git" ]] || refuse "could not locate the primary checkout"
 
-try:
-    if args not in ([], ["--agy"]):
-        raise ValueError("unexpected hook arguments")
-    payload = json.load(sys.stdin)
-    if not isinstance(payload, dict):
-        raise ValueError("expected a JSON object payload")
-    # The edit target can be relative, so it is resolved against the cwd the CLI reports.
-    cwd_raw = payload["cwd"]
-    if not isinstance(cwd_raw, str) or "\0" in cwd_raw:
-        raise ValueError("expected an absolute payload cwd")
-    cwd = Path(cwd_raw)
-    if not cwd.is_absolute():
-        raise ValueError("expected an absolute payload cwd")
+declare -A worktrees_ok=()
 
-    if agy_mode:
-        tool_call = payload["toolCall"]
-        if not isinstance(tool_call, dict):
-            raise ValueError("expected a toolCall object")
-        tool = tool_call["name"]
-        tool_input = tool_call["args"]
-        if not isinstance(tool_input, dict):
-            raise ValueError("expected a toolCall.args object")
-        field = AGY_TOOLS[tool]
-        paths = [tool_input[field]]
-    else:
-        tool = payload["tool_name"]
-        tool_input = payload["tool_input"]
-        if not isinstance(tool_input, dict):
-            raise ValueError("expected a tool_input object")
-        if tool == "apply_patch":
-            paths = list(patch_paths(tool_input["command"]))
-        else:
-            field = CLAUDE_TOOLS[tool]
-            paths = [tool_input[field]]
+# check_path <absolute normalized path>: refuse unless this path is fine to edit.
+check_path() {
+    local p=$1 name=${1##*/} rel part cur i n trees wt gitfile out
+    local -a parts two
 
-    if not paths or any(not isinstance(path, str) or not path.strip() or "\0" in path for path in paths):
-        raise ValueError("expected a nonempty edit target")
+    if [[ "$p" == /proc || "$p" == /proc/* || "$p" == /dev/fd || "$p" == /dev/fd/* ]]; then
+        refuse "the target is under /proc or /dev/fd"
+    fi
+    case "$name" in
+        .env* | secrets* | credentials* | id_rsa* | id_ed25519* | .npmrc | .pypirc \
+            | *.env | *.key | *.pem | *.p12 | *.pfx) refuse "the target is a secret path" ;;
+    esac
+    IFS=/ read -ra parts <<<"$p"
+    for part in "${parts[@]}"; do
+        case "$part" in
+            secrets* | credentials*) refuse "the target is a secret path" ;;
+        esac
+    done
+    [[ "$p" == "$root" || "$p" == "$root/"* ]] || return 0
 
-    # Locate the primary checkout from this script's own repository, not from the cwd. Clearing the
-    # GIT_* variables stops the caller's environment from pointing git at another repository.
-    git_env = os.environ.copy()
-    for name in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"):
-        git_env.pop(name, None)
-    common_dir = Path(subprocess.check_output(
-        ["git", "-C", str(Path(sys.argv[1]).resolve().parent),
-         "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        text=True, env=git_env,
-    ).rstrip("\n")).resolve(strict=True)
-    root = Path(sys.argv[1]).resolve().parents[2]
-    if common_dir != root / ".git":
-        # A copy of this script in a worktree resolves to that checkout, but
-        # Git reports the shared directory in the primary checkout.
-        if root.parent.name != ".trees" or common_dir != root.parent.parent / ".git":
-            raise ValueError("could not locate the primary checkout")
-    root = common_dir.parent
-    # Check each path as written and as resolved (symlinks followed); both must pass.
-    for path in paths:
-        target = cwd / path
-        candidates = {Path(os.path.abspath(target)), target.resolve()}
-        if path.startswith("~") and (expanded := Path(os.path.expanduser(path))).is_absolute():
-            candidates.update({Path(os.path.abspath(expanded)), expanded.resolve()})
-        for candidate in candidates:
-            check_target(candidate, root, git_env)
+    rel=${p#"$root"}
+    rel=${rel#/}
+    parts=()
+    [[ -z "$rel" ]] || IFS=/ read -ra parts <<<"$rel"
+    n=${#parts[@]}
+    if [[ "${parts[0]-}" == .trees ]] && { ((n == 2)) || { ((n >= 3)) && [[ "${parts[1]}" == briefs ]]; }; }; then
+        # A note, unless .trees/briefs is a worktree: then it is validated like any other.
+        if ((n >= 3)) && lexists "$root/.trees/briefs/.git"; then
+            :
+        else
+            [[ "$name" == *.md ]] || refuse "the target is not a Markdown note in .trees/"
+            cur=$root/.trees
+            i=1
+            while :; do
+                [[ ! -L "$cur" ]] || refuse "a symlink is on the path of the note"
+                # A repository nested below briefs/ has its own ignore rules and tracked files.
+                if [[ "$cur" != "$p" ]] && lexists "$cur/.git"; then
+                    refuse "the note is in a Git repository"
+                fi
+                ((i < n)) || break
+                cur=$cur/${parts[i]}
+                ((i++))
+            done
+            # Without --no-index, a tracked file counts as not ignored, so a tracked note is refused.
+            # Git reads the name as a pathspec, so a note name with a wildcard is refused.
+            [[ "$rel" != *[\*\?\[\\]* ]] || refuse "the note name has a wildcard"
+            git -C "$root" check-ignore -q -- "$rel" \
+                || refuse "the note is not ignored by Git"
+            return 0
+        fi
+    fi
+    if ((n < 3)) || [[ "${parts[0]}" != .trees ]]; then
+        refuse "the target is in the primary checkout. Edit in a linked worktree"
+    fi
+    trees=$root/.trees
+    wt=$trees/${parts[1]}
+    gitfile=$wt/.git
+    if [[ -L "$trees" || -L "$wt" || -L "$gitfile" || ! -f "$gitfile" ]]; then
+        refuse "the target is not in a linked worktree"
+    fi
+    [[ -z "${worktrees_ok[$wt]-}" ]] || return 0
+    out=$(git -C "$wt" rev-parse --path-format=absolute --show-toplevel --git-common-dir) \
+        || refuse "the target is not in a linked worktree"
+    mapfile -t two <<<"$out"
+    ((${#two[@]} == 2)) || refuse "the target is not in a linked worktree"
+    resolve phys "${two[0]}" "${two[1]}" || refuse "the target is not in a linked worktree"
+    [[ "${resolved[0]}" == "$wt" && "${resolved[1]}" == "$root/.git" ]] \
+        || refuse "the target belongs to a different repository"
+    worktrees_ok[$wt]=1
+}
 
-    if agy_mode:
-        print("{}")
-except Exception as error:
-    if agy_mode:
-        print(json.dumps({"decision": "deny", "reason": f"Blocked: {error}"}))
-        sys.exit(0)
-    print(f"Blocked: {error}", file=sys.stderr)
-    sys.exit(2)
-PY
-) || fail_hook "hook script failed"
-
-python3 -c "$code" "$0" "$@" || fail_hook "hook execution failed"
+# Check each target as written and as resolved (symlinks followed); both must pass.
+full=()
+for target in "${targets[@]}"; do
+    if [[ "$target" == /* ]]; then
+        full+=("$target")
+    else
+        full+=("$cwd/$target")
+    fi
+done
+resolve lex "${full[@]}" || refuse "could not resolve the target"
+written=("${resolved[@]}")
+resolve phys "${full[@]}" || refuse "could not resolve the target"
+followed=("${resolved[@]}")
+for i in "${!full[@]}"; do
+    check_path "${written[i]}"
+    [[ "${followed[i]}" == "${written[i]}" ]] || check_path "${followed[i]}"
+done
+allow
