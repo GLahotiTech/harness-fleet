@@ -8,11 +8,11 @@ Harness Fleet is being reshaped into a single `fleet` command that your agent ca
 
 ## Install on Linux
 
-You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
+You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, jq 1.8.1 or newer, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
 
 ```sh
 sudo apt-get update
-sudo apt-get install git bash coreutils python3 bubblewrap
+sudo apt-get install git bash coreutils jq python3 bubblewrap
 printf 'Repository clone URL: '
 read -r repo_url
 git clone "$repo_url" harness-fleet
@@ -56,7 +56,7 @@ The task worktree is under `.trees/` in the target project. Inspect the resultin
 
 For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal critique, approvals, verification, review rounds, and quota handoffs.
 
-Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate refuses a run, retry after the reported reset time or choose another CLI.
+Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
 
 ## Add interactive edit guards
 

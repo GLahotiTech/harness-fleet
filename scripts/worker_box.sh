@@ -16,7 +16,7 @@ fail() { worker_message "$*"; exit 2; }
 parse_worker_args() {
     local base_ref positional program
     [[ $# -ge 2 ]] || usage
-    for program in bwrap git python3 timeout; do
+    for program in bwrap git jq python3 timeout; do
         command -v "$program" >/dev/null || fail "Required command missing: $program"
     done
     mode=$1
@@ -131,14 +131,30 @@ parse_worker_timeout() {
 # Refuse to start a run on an empty quota: it would die half way and the task would be done again.
 # check_worker_quota <agy|claude|codex> <binary> [model]: every window that applies to the model needs more
 # than WORKER_QUOTA_MIN percent left (default 3; 0 skips the check). A quota that cannot be read warns
-# and goes on. Detail: scripts/worker_quota.py.
+# and goes on. INT, TERM or HUP stops the check and the run. Detail: scripts/worker_quota.sh.
 check_worker_quota() {
-    local minimum=${WORKER_QUOTA_MIN:-3} code=0
+    local minimum=${WORKER_QUOTA_MIN:-3} code gate interrupted=0 traps
     [[ "$minimum" =~ ^[0-9]{1,2}$ ]] || fail "Invalid WORKER_QUOTA_MIN: $minimum (expected 0-99)"
     minimum=$((10#$minimum))
     (( minimum > 0 )) || return 0
-    python3 -I "$worker_dir/worker_quota.py" "$1" "$2" "$minimum" "${3:-}" || code=$?
+    # In the background, so that a signal sent only to the launcher reaches the gate at once.
+    # The gate starts with INT ignored, so every signal is forwarded as TERM.
+    traps=$(trap -p INT TERM HUP)
+    trap 'interrupted=1; [[ -z "${!-}" ]] || kill -TERM "$!" 2>/dev/null || true' INT TERM HUP
+    "$worker_dir/worker_quota.sh" "$1" "$2" "$minimum" "${3:-}" &
+    gate=$!
+    ((!interrupted)) || kill -TERM "$gate" 2>/dev/null || true
+    while :; do
+        code=0
+        wait "$gate" || code=$?
+        # A trapped signal ends wait early: wait again until the gate is gone.
+        kill -0 "$gate" 2>/dev/null || break
+    done
+    trap - INT TERM HUP
+    eval "$traps"
+    ((!interrupted)) || fail "quota check interrupted"
     case "$code" in
+        129 | 130 | 143) fail "quota check interrupted" ;;
         0) ;;
         3) fail "Quota is $minimum% or less: not starting; retry after the reset above, or use a stand-in tool" ;;
         *) worker_message "quota unknown, running anyway" ;;

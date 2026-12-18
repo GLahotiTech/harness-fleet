@@ -11,6 +11,7 @@ prefix_rule(
             "scripts/doctor.sh",
             "scripts/project.sh",
             "scripts/worker_box.sh",
+            "scripts/worker_quota.sh",
             "scripts/worktree.sh",
             "templates/hooks/portable-edit-guard.sh",
         ],
