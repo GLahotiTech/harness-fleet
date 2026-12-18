@@ -233,6 +233,21 @@ class Refusals(InstallHooksCase):
                 self.assert_refused(".codex/hooks.json")
                 self.assertEqual(path.read_bytes(), body)
 
+    def test_jq_that_rounds_large_numbers_or_is_missing(self):
+        self.write(".codex/hooks.json", "{}")
+        fake = self.repo.parent / "old jq"
+        fake.mkdir()
+        for body in ("#!/bin/sh\necho '[12345678901234567000]'\n", "#!/bin/sh\nexit 127\n"):
+            with self.subTest(body=body):
+                (fake / "jq").write_text(body)
+                (fake / "jq").chmod(0o755)
+                path = self.env["PATH"]
+                self.env["PATH"] = f"{fake}:{path}"
+                try:
+                    self.assert_refused("jq 1.8.1 or newer is required")
+                finally:
+                    self.env["PATH"] = path
+
     def test_duplicate_keys_at_any_depth(self):
         cases = [
             '{"a": 1, "a": 2}',

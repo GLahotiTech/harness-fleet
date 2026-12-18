@@ -114,6 +114,9 @@ trap 'interrupted 130' INT
 trap 'interrupted 143' TERM
 trap 'interrupted 129' HUP
 
+# An old jq rounds large numbers, which would change a user's settings.
+[[ $(jq -nc '[12345678901234567891]' 2>/dev/null) == '[12345678901234567891]' ]] || die "jq 1.8.1 or newer is required"
+
 scratch=$(mktemp -d) || die "no temporary directory"
 printf '{}' >"$scratch/empty.json" || die "cannot write to $scratch"
 

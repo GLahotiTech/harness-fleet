@@ -22,6 +22,8 @@
 # also refuses: a malformed payload, an unknown tool or argument, a failed tool, a target with a
 # control character, a target starting with ~, or a path under /proc or /dev/fd.
 # Reasons are fixed sentences without the path.
+# jq reads the payload. It accepts some malformed values, such as 01 or text that is not UTF-8. In a
+# target such text is refused; in other fields it is ignored, because only the targets decide.
 #
 # Installed into a project by scripts/install-hooks.sh, which copies this file unchanged and
 # registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
