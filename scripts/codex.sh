@@ -80,47 +80,33 @@ fi
 check_worker_quota codex "$codex_bin"
 init_worker_run
 
-auth_file=$HOME/.codex/auth.json
-[[ -e "$auth_file" ]] || fail "codex is not logged in: $auth_file is missing"
-mkdir -m 700 "$run/codex"
-python3 -I - "$auth_file" "$run/codex/auth.json" "$timeout_secs" <<'PY' || exit 2
-import base64
-import json
-import math
-import os
-import re
-import sys
-from datetime import datetime, timezone
+# Write the login copy, or refuse. Anything unexpected in the login is a refusal.
+# No token text is printed: jq's errors are dropped.
+copy_codex_login() {
+    (
+        umask 077
+        set -o noclobber
+        mkdir -m 700 "$run/codex" &&
+        jq -s --argjson timeout "$timeout_secs" '
+            def part: gsub("-"; "+") | gsub("_"; "/")
+                | . + ([range((4 - length % 4) % 4) | "="] | join("")) | @base64d | fromjson;
+            if length == 1 and (.[0] | type) == "object" and (.[0].tokens | type) == "object"
+                    and (.[0].tokens.access_token | type) == "string"
+            then .[0] else error("login") end
+            | (.tokens.access_token | split(".")) as $parts
+            | if ($parts | length) == 3
+                    and all($parts[]; test("\\A[A-Za-z0-9_-]+\\z"))
+                    and ($parts[0] | part | type) == "object"
+                    and ($parts[1] | part | .exp | type) == "number"
+                    and ($parts[1] | part | .exp) >= now + $timeout + 600
+                    and ($parts[1] | part | .exp) < 1e11
+              then .tokens.refresh_token = "" | .last_refresh = (now | floor | todate)
+              else error("login") end
+        ' "$HOME/.codex/auth.json" >"$run/codex/auth.json"
+    ) 2>/dev/null
+}
 
-source, destination, timeout_secs = sys.argv[1:]
-now = datetime.now(timezone.utc)
-try:
-    with open(source, encoding="utf-8") as auth:
-        data = json.load(auth)
-    tokens = data["tokens"]
-    header, payload, signature = tokens["access_token"].split(".")
-    if not all(re.fullmatch(r"[A-Za-z0-9_-]+", part) for part in (header, payload, signature)):
-        raise ValueError
-    header_json = json.loads(base64.urlsafe_b64decode(header + "=" * (-len(header) % 4)))
-    if not isinstance(header_json, dict):
-        raise ValueError
-    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    exp = claims["exp"]
-    if (
-        type(exp) not in (int, float)
-        or not math.isfinite(exp)
-        or exp < now.timestamp() + int(timeout_secs) + 600
-    ):
-        raise ValueError
-except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
-    sys.exit("codex.sh: run codex in a terminal once to refresh the login")
-
-tokens["refresh_token"] = ""
-data["last_refresh"] = now.isoformat().replace("+00:00", "Z")
-flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-with os.fdopen(os.open(destination, flags, 0o600), "w", encoding="utf-8") as auth:
-    json.dump(data, auth)
-PY
+copy_codex_login || fail "run codex in a terminal once to refresh the login"
 
 cat >"$run/codex/config.toml" <<EOF
 model = "$model"
@@ -172,75 +158,53 @@ run_worker_box "$timeout_spec" "$codex_bin" exec \
     --dangerously-bypass-approvals-and-sandbox --ephemeral --strict-config --json \
     "${args[@]}" <"$input" >"$run/result" || status=$?
 
+# Print the final answer of the last completed turn, or the reason the run failed. Any failure,
+# jq's included, fails the run; the patch still goes through the gate.
+codex_result() {
+    if (( status == 124 )); then
+        worker_message "timed out after $timeout_spec"
+    elif (( status == 137 )); then
+        worker_message "timed out or killed by the memory budget"
+    fi
+    jq -nrR --argjson status "$status" --arg mode "$mode" '
+        def message($kind): if type == "string" and length > 0 then . else $kind end;
+        reduce inputs as $line (
+            {n: 0, last: null, failed: false, response: "", pending: "", errors: [], done: 0};
+            .n += 1
+            | ([$line | try fromjson catch empty] | .[0]) as $event
+            | if ($event | type) == "object" and ($event.type | type) == "string" then
+                $event.type as $kind
+                | (if ($kind | startswith("turn.")) then .last = $kind else . end)
+                | if $kind == "turn.started" then .pending = ""
+                  elif $kind == "turn.completed" then .done = .n | .response = .pending | .pending = ""
+                  elif $kind == "turn.failed" then
+                      .failed = true
+                      | .errors += [{kind: $kind, n: .n,
+                          message: ($event.error | if type == "object" then .message else . end | message($kind))}]
+                  elif $kind == "error" then
+                      .errors += [{kind: $kind, n: .n, message: ($event.message | message($kind))}]
+                  elif $kind == "item.completed" and ($event.item | type) == "object"
+                          and $event.item.type == "agent_message"
+                          and ($event.item.phase == null or $event.item.phase == "final_answer")
+                  then .pending = $event.item.text
+                  else . end
+              else . end)
+        | . as $s
+        | ($s.errors[]
+            | "codex.sh: \(if .kind == "error" and .n < $s.done then "warning" else .kind end): \(.message)\n"
+            | stderr | empty),
+          (if $mode == "review" and ($s.response | type) == "string" and ($s.response == "Review was interrupted. Please re-run /review and wait for it to complete." or $s.response == "Reviewer failed to output a response.")
+           then "codex.sh: \($s.response)\n" | halt_error(1)
+           elif $status != 0 or $s.last != "turn.completed" or $s.failed
+                or any($s.errors[]; .n > $s.done)
+                or ($s.response | type) != "string" or ($s.response | test("\\S") | not)
+           then "codex.sh: run failed (exit \($status), last turn event: \($s.last // "none"))\n" | halt_error(1)
+           else $s.response end)
+    ' "$run/result"
+}
+
 failed=0
-python3 -I - "$run/result" "$status" "$timeout_spec" "$mode" <<'PY' || failed=1
-import json
-import sys
-
-result_path, status_str, timeout_spec, mode = sys.argv[1:]
-status = int(status_str)
-if status == 124:
-    print(f"codex.sh: timed out after {timeout_spec}", file=sys.stderr)
-elif status == 137:
-    print("codex.sh: timed out or killed by the memory budget", file=sys.stderr)
-
-last_turn = None
-turn_failed = False
-response = ""
-pending_response = ""
-errors = []
-completed_at = 0
-with open(result_path, encoding="utf-8", errors="replace") as result:
-    for line_number, line in enumerate(result, 1):
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(event, dict) or not isinstance(kind := event.get("type"), str):
-            continue
-        if kind.startswith("turn."):
-            last_turn = kind
-        if kind == "turn.started":
-            pending_response = ""
-        elif kind == "turn.completed":
-            completed_at = line_number
-            response, pending_response = pending_response, ""
-        elif kind == "turn.failed":
-            turn_failed = True
-            detail = event.get("error")
-            message = detail.get("message") if isinstance(detail, dict) else detail
-            errors.append((kind, line_number, message))
-        elif kind == "error":
-            errors.append((kind, line_number, event.get("message")))
-        elif kind == "item.completed":
-            item = event.get("item")
-            if (
-                isinstance(item, dict)
-                and item.get("type") == "agent_message"
-                and item.get("phase") in (None, "final_answer")
-            ):
-                pending_response = item.get("text")
-
-for kind, line_number, message in errors:
-    label = "warning" if kind == "error" and line_number < completed_at else kind
-    print(f"codex.sh: {label}: {message or kind}", file=sys.stderr)
-
-# Native reviews emit these as ordinary, unphased agent messages in Codex 0.178.0.
-if mode == "review" and response in (
-    "Review was interrupted. Please re-run /review and wait for it to complete.",
-    "Reviewer failed to output a response.",
-):
-    sys.exit(f"codex.sh: {response}")
-
-if (
-    status or any(line_number > completed_at for _, line_number, _ in errors)
-    or last_turn != "turn.completed" or turn_failed
-    or not isinstance(response, str) or not response.strip()
-):
-    sys.exit(f"codex.sh: run failed (exit {status}, last turn event: {last_turn})")
-
-print(response)
-PY
+codex_result || failed=1
 
 return_worker_patch
 exit "$failed"
