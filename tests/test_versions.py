@@ -27,7 +27,7 @@ class VersionAtLeast(unittest.TestCase):
             self.assertFalse(at_least(version, "1.8.1"), version)
 
     def test_malformed_version_is_refused(self):
-        for version in ("", "x.y", "1.8.1rc1", "-1.9"):
+        for version in ("", "x.y", "1.8.1rc1", "-1.9", "2.0rc1", "1.8.1.invalid", "1..9", "jq-1.8.1"):
             self.assertFalse(at_least(version, "1.8.1"), version)
 
     def test_doctor_reports_bash(self):
