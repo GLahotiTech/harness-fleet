@@ -440,7 +440,11 @@ exit $code
         for fail in ("hash-object", "after-apply", "stat"):
             with self.subTest(fail=fail):
                 if fail == "stat":
-                    (self.bin / "stat").write_text("#!/bin/sh\nexit 1\n")
+                    # Only after the apply: the fingerprint before the worker starts needs stat too.
+                    (self.bin / "stat").write_text(
+                        f'#!/bin/sh\n[ ! -e "{self.home}/git state/applied" ] || exit 1\n'
+                        'exec /usr/bin/stat "$@"\n'
+                    )
                     (self.bin / "stat").chmod(0o755)
                 result, kept = self.apply_run(fail=fail)
                 self.assertEqual(result.returncode, 1, result.stderr)

@@ -223,50 +223,93 @@ capture_task_files() {
     fi
 }
 
-task_fingerprint() {
-    local branch path status=0
-    branch=$(git -C "$worktree" symbolic-ref -q HEAD) || status=$?
-    case "$status" in
-        0) ;;
-        1) branch=detached ;;
-        *) return 1 ;;
-    esac
-    printf '%s\n' "$1" "$branch" || return 1
-    sha256sum <"$run/changed" || return 1
-    sha256sum <"$run/uncommitted.patch" || return 1
-    # Secret-like paths contribute only their names and modes.
-    while IFS= read -r -d '' path; do
-        if secret_like_path "$path"; then
-            printf '%s\0' "$path" || return 1
-        fi
-    done <"$run/new" >"$run/new-secret" || return 1
-    # Never follow an untracked symlink.
-    python3 -I - "$worktree" "$run/new" "$run/new-secret" <<'PY'
-import hashlib
-import os
-import stat
-import sys
-from pathlib import Path
+# Print the number of NUL bytes in a file.
+nul_count() {
+    tr -cd '\0' <"$1" >"$1.nul" || return 1
+    wc -c <"$1.nul"
+}
 
-os.chdir(sys.argv[1])
-paths = Path(sys.argv[2]).read_bytes()
-secret_paths = set(Path(sys.argv[3]).read_bytes().split(b"\0"))
-digest = hashlib.sha256(paths)
-for path in paths.split(b"\0")[:-1]:
-    mode = os.lstat(path).st_mode
-    digest.update(mode.to_bytes(4, "big"))
-    if path in secret_paths:
-        continue
-    if stat.S_ISLNK(mode):
-        digest.update(hashlib.sha256(os.readlink(path)).digest())
-    elif stat.S_ISREG(mode):
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as file:
-            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                sys.exit(1)
-            digest.update(hashlib.file_digest(file, "sha256").digest())
-print(digest.hexdigest())
-PY
+# run_batches <paths> <out> <command...>: run the command on NUL-separated paths in batches; output goes
+# to <out>. With batch_seconds set, xargs runs under that time limit (timeout itself is not given
+# the paths: uutils timeout refuses arguments that are not UTF-8).
+run_batches() {
+    local list=$1 out=$2
+    shift 2
+    if [[ -n "${batch_seconds:-}" ]]; then
+        timeout -k 2 "$batch_seconds" xargs -0 -r "$@" <"$list" >"$out"
+    else
+        xargs -0 -r "$@" <"$list" >"$out"
+    fi
+}
+
+# Print one SHA-256 over the state that a task may not change. Only the digest goes to stdout.
+# Reads $run/changed, $run/uncommitted.patch and $run/new. WORKER_FINGERPRINT_SECONDS (1-9999, default
+# 300) limits all file hashes together; it is a hook for the tests.
+task_fingerprint() {
+    local head=$1 limit=${WORKER_FINGERPRINT_SECONDS:-300} digest=
+    [[ "$limit" =~ ^[1-9][0-9]{0,3}$ ]] || return 1
+    (
+        local branch path mode kind total=0 seen=0 regular_count=0 link_count=0 status=0 f=$run/fp
+        export LC_ALL=C
+        unset batch_seconds
+        rm -f -- "$f"-* || exit 1
+        cd -P -- "$worktree" || exit 1
+        branch=$(git symbolic-ref -q HEAD) || status=$?
+        case "$status" in
+            0) ;;
+            1) branch=detached ;;
+            *) exit 1 ;;
+        esac
+        printf '%s\n' "$head" "$branch" >"$f-all" || exit 1
+        sha256sum <"$run/changed" >>"$f-all" || exit 1
+        sha256sum <"$run/uncommitted.patch" >>"$f-all" || exit 1
+        sha256sum <"$run/new" >>"$f-all" || exit 1
+        total=$(nul_count "$run/new") || exit 1
+        if (( total > 0 )); then
+            # A nested repository is listed as dir/. Its link, if it is one, is not followed.
+            while IFS= read -r -d '' path; do
+                printf './%s\0' "${path%/}" || exit 1
+            done <"$run/new" >"$f-list" || exit 1
+            [[ $(nul_count "$f-list") == "$total" ]] || exit 1
+            run_batches "$f-list" "$f-modes" stat --printf='%f\0' -- || exit 1
+            [[ $(nul_count "$f-modes") == "$total" ]] || exit 1
+            sha256sum <"$f-modes" >>"$f-all" || exit 1
+            exec 5>"$f-regular" 6>"$f-links" || exit 1
+            while IFS= read -r -d '' path <&3 && IFS= read -r -d '' mode <&4; do
+                [[ "$mode" =~ ^[0-9a-f]{1,8}$ ]] || exit 1
+                kind=$(( 16#$mode & 16#f000 ))
+                if [[ "$path" == */ ]]; then
+                    (( kind == 16#4000 )) || { worker_message "not a directory: $path"; exit 1; }
+                elif secret_like_path "$path"; then
+                    :
+                else
+                    case "$kind" in
+                        $((16#8000))) printf './%s\0' "$path" >&5 || exit 1
+                                      regular_count=$((regular_count + 1)) ;;
+                        $((16#a000))) printf './%s\0' "$path" >&6 || exit 1
+                                      link_count=$((link_count + 1)) ;;
+                        $((16#1000)) | $((16#c000)) | $((16#2000)) | $((16#6000)))
+                            worker_message "not a regular file or symlink, it cannot be copied: $path"
+                            exit 1 ;;
+                        *) worker_message "unexpected file type: $path"; exit 1 ;;
+                    esac
+                fi
+                seen=$((seen + 1))
+            done 3<"$run/new" 4<"$f-modes"
+            (( seen == total )) || exit 1
+            exec 5>&- 6>&- || exit 1
+            batch_seconds=$limit run_batches "$f-regular" "$f-sums" sha256sum -z -- || exit 1
+            [[ $(nul_count "$f-sums") == "$regular_count" ]] || exit 1
+            sha256sum <"$f-sums" >>"$f-all" || exit 1
+            run_batches "$f-links" "$f-targets" readlink -z -- || exit 1
+            [[ $(nul_count "$f-targets") == "$link_count" ]] || exit 1
+            sha256sum <"$f-targets" >>"$f-all" || exit 1
+        fi
+        sha256sum <"$f-all" >"$f-digest" || exit 1
+    ) || return 1
+    IFS=' ' read -r digest _ <"$run/fp-digest" || return 1
+    [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s\n' "$digest"
 }
 
 # current_fingerprint [outside]
