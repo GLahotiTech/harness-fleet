@@ -132,9 +132,9 @@ AGY_MODEL=gemini-4-hydrogen-medium ./scripts/agy.sh review "$tree" --base "$base
 AGY_MODEL=gemini-4-neon-medium ./scripts/agy.sh review "$tree" --base "$base"
 ```
 
-Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round.
+Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and let the next round check them.
 
-Do at most three review rounds per pull request. Every review run counts, repeats included, so the full sequence uses all three. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide.
+Do at most three review rounds per pull request. Every review run counts, repeats included. In the full review sequence, do not repeat a standard review: the last round is the final review with the more capable model, and it covers the earlier fixes too. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide. Open an issue for each one the maintainer wants done later.
 
 When the review is clear or the limit is reached, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify the affected part again, and review it again if rounds are left. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
 
