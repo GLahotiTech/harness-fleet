@@ -17,10 +17,10 @@ Use this skill after changing documentation or user-visible behavior and before 
 
 ## Verify
 
-Run the bundled checker against the target project after staging newly added docs. Pass an absolute path to the skill's checker when running from another project. For a Harness Fleet checkout, run from its root.
+Run the bundled checker against the target project after staging newly added docs. The checker needs Bash, Git and jq. Pass an absolute path to the skill's checker when running from another project. For a Harness Fleet checkout, run from its root.
 
 ```bash
-python3 .agents/skills/doc-update/check_refs.py .
+bash .agents/skills/doc-update/check_refs.sh .
 ```
 
 Fix broken local links and anchors. Review dates, counts, and time-sensitive wording in the advisory output. Verify facts that affect the change, give them a clear as-of date when appropriate, and remove stale claims. Check path references in code spans and examples against the target project. Follow redirects and verify external references where the change depends on them.
