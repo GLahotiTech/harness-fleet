@@ -8,11 +8,11 @@ Harness Fleet is being reshaped into a single `fleet` command that your agent ca
 
 ## Install on Linux
 
-You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, jq 1.8.1 or newer, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
+You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, jq 1.8.1 or newer, and bubblewrap with user namespaces available. Only the tests need Python (3.11 or newer; CI uses 3.14). Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
 
 ```sh
 sudo apt-get update
-sudo apt-get install git bash coreutils jq python3 bubblewrap
+sudo apt-get install git bash coreutils jq bubblewrap
 printf 'Repository clone URL: '
 read -r repo_url
 git clone "$repo_url" harness-fleet
@@ -61,10 +61,10 @@ Use `--base <ref>` to choose the comparison base. The default is the remote defa
 ## Add interactive edit guards
 
 ```bash
-./scripts/install-hooks.py "$project"
+./scripts/install-hooks.sh "$project"
 ```
 
-Pass the target's primary checkout. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards refuse edits to secret-like paths and to the primary checkout outside its `.trees/` worktrees. The exception is Markdown notes that Git ignores, directly in `.trees/` or under `.trees/briefs/`. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
+Pass the target's primary checkout. To undo it, run `./scripts/install-hooks.sh --remove "$project"`. It removes the entries and the guard, refuses a guard you edited, and leaves your other settings. `--help` lists its limits. Inspect and commit the generated settings before creating a task worktree. Trust the project hooks in the CLI if it prompts. The guards refuse edits to secret-like paths and to the primary checkout outside its `.trees/` worktrees. The exception is Markdown notes that Git ignores, directly in `.trees/` or under `.trees/briefs/`. The guards check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions.
 
 ### Interactive project permissions
 

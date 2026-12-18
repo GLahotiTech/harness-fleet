@@ -19,6 +19,66 @@ usage() {
 if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
     usage 0
 fi
+
+# Refuse a login that expires before the run could end, plus 10 minutes. Anything odd is refused.
+# jq's own errors are dropped: they can quote the file.
+check_claude_login() {
+    local need=$((timeout_secs + 600)) verdict
+    verdict=$(jq -s -r --argjson need "$need" '
+        if length != 1 or (.[0] | type) != "object" then "invalid"
+        else
+            .[0] as $d
+            | (if ($d.claudeAiOauth | type) == "object" then $d.claudeAiOauth.expiresAt else null end) as $nested
+            | (if $nested == null then $d.expiresAt else $nested end) as $e
+            | if ($d.claudeAiOauth | type) != "object" and $d.claudeAiOauth != null then "badexp"
+              elif $e == null then "ok"
+              elif ($e | type) != "number" or ($e | isnan or isinfinite) then "badexp"
+              else
+                  (if $e > 1e12 then $e / 1000 else $e end) - now as $left
+                  | if $left < $need then "short \([($left / 60 | floor), 0] | max)" else "ok" end
+              end
+        end' "$1" 2>/dev/null) || verdict=invalid
+    case "$verdict" in
+        ok) ;;
+        "short "*) fail "OAuth credentials expire in ${verdict#short }m (need $(((need + 59) / 60))m); run 'claude auth login' or set a long-lived token" ;;
+        badexp) fail "unexpected expiresAt in $2" ;;
+        *) fail "invalid credentials JSON in $2" ;;
+    esac
+}
+
+# Is $1 exactly one JSON document, and an object?
+is_json_object() {
+    jq -e -s 'length == 1 and (.[0] | type) == "object"' "$1" >/dev/null 2>&1
+}
+
+# Print the response and check the run. Returns 1 for a failed run, whatever fails inside.
+check_claude_result() {
+    local source=$run/result
+    if ((status == 124 || status == 137)); then
+        worker_message "timed out after $timeout_spec (exit $status)"
+    fi
+    if ! is_json_object "$source"; then
+        source=$run/last-line
+        { LC_ALL=C grep -av '^[[:space:]]*$' "$run/result" || (($? == 1)); } | tail -n 1 >"$source" || return 1
+        is_json_object "$source" || {
+            worker_message "claude gave no JSON object result (exit $status)"
+            return 1
+        }
+    fi
+    jq -r 'if (.result | type) == "string" and .result != "" then .result else empty end' "$source" || return 1
+    if ((status == 0)) && jq -e '
+        .type == "result" and .subtype == "success" and .is_error == false
+        and .api_error_status == null and (.permission_denials == null or .permission_denials == [])
+        and (.result | type) == "string" and (.result | test("\\S"))' "$source" >/dev/null 2>&1; then
+        return 0
+    fi
+    jq -r --argjson status "$status" --arg name "$worker_name" '
+        "\($name): run failed: exit=\($status), subtype=\(.subtype | tojson), is_error=\(.is_error | tojson), "
+        + "api_error_status=\(.api_error_status | tojson), terminal_reason=\(.terminal_reason | tojson), "
+        + "permission_denials=\(.permission_denials | tojson)"' "$source" >&2 || true
+    return 1
+}
+
 parse_worker_args "$@"
 
 model=${CLAUDE_MODEL:-}
@@ -81,71 +141,23 @@ if [[ -n "$token_file" ]]; then
 else
     creds=$HOME/.claude/.credentials.json
     [[ -f "$creds" ]] || fail "claude is not logged in: $creds is missing"
-    python3 -I - "$creds" "$timeout_secs" <<'PY' || exit 2
-import json
-import sys
-from datetime import datetime, timezone
+fi
 
-creds_path, timeout_secs = sys.argv[1], int(sys.argv[2])
-try:
-    with open(creds_path, encoding="utf-8") as f:
-        data = json.load(f)
-except (OSError, ValueError):
-    sys.exit(f"claude.sh: invalid credentials JSON in {creds_path}")
-
-if not isinstance(data, dict):
-    sys.exit(f"claude.sh: credentials JSON must be an object in {creds_path}")
-
-oauth = data.get("claudeAiOauth")
-exp = oauth.get("expiresAt") if isinstance(oauth, dict) else None
-if exp is None:
-    exp = data.get("expiresAt")
-
-if exp is not None:
-    exp_ts = None
-    if isinstance(exp, (int, float)) and not isinstance(exp, bool):
-        exp_ts = exp / 1000.0 if exp > 1e12 else float(exp)
-    elif isinstance(exp, str):
-        try:
-            num = float(exp)
-        except ValueError:
-            try:
-                dt = datetime.fromisoformat(exp.replace("Z", "+00:00"))
-            except ValueError:
-                sys.exit(f"claude.sh: unparseable expiresAt in {creds_path}")
-            if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
-            exp_ts = dt.timestamp()
-        else:
-            exp_ts = num / 1000.0 if num > 1e12 else num
-    else:
-        sys.exit(f"claude.sh: invalid expiresAt type in {creds_path}")
-
-    remaining = exp_ts - datetime.now(timezone.utc).timestamp()
-    needed = timeout_secs + 600
-    if remaining < needed:
-        rem_mins = max(0, int(remaining // 60))
-        need_mins = int((needed + 59) // 60)
-        sys.exit(
-            f"claude.sh: OAuth credentials expire in {rem_mins}m (need {need_mins}m); "
-            "run 'claude auth login' or set a long-lived token"
-        )
-PY
+init_worker_run
+mkdir -p "$run/claude"
+chmod 700 "$run/claude"
+if [[ -n "$creds" ]]; then
+    # Check the copy: the file that was checked is the file the box gets.
+    cp -- "$creds" "$run/claude/.credentials.json"
+    check_claude_login "$run/claude/.credentials.json" "$creds"
+else
+    (umask 077; printf '%s' "$oauth_token" >"$run/claude/worker-oauth-token")
 fi
 
 if [[ -n "$oauth_token" ]]; then
     CLAUDE_CODE_OAUTH_TOKEN=$oauth_token check_worker_quota claude "$claude_bin" "$model"
 else
     check_worker_quota claude "$claude_bin" "$model"
-fi
-init_worker_run
-
-mkdir -p "$run/claude"
-chmod 700 "$run/claude"
-if [[ -n "$creds" ]]; then
-    cp -- "$creds" "$run/claude/.credentials.json"
-else
-    (umask 077; printf '%s' "$oauth_token" >"$run/claude/worker-oauth-token")
 fi
 
 copy_worker_tree
@@ -195,59 +207,7 @@ run_worker_box "$timeout_spec" "${command[@]}" -p \
     <"$run/prompt" >"$run/result" || status=$?
 
 failed=0
-python3 -I - "$run/result" "$status" "$timeout_spec" <<'PY' || failed=1
-import json
-import sys
-
-result_path, status_str, timeout_spec = sys.argv[1], sys.argv[2], sys.argv[3]
-status = int(status_str)
-
-if status in (124, 137):
-    print(f"claude.sh: timed out after {timeout_spec} (exit {status})", file=sys.stderr)
-
-try:
-    with open(result_path, encoding="utf-8") as file:
-        raw = file.read()
-except OSError as exc:
-    sys.exit(f"claude.sh: failed to read result ({exc}, exit {status})")
-
-result = None
-try:
-    result = json.loads(raw)
-except ValueError:
-    lines = [line for line in raw.splitlines() if line.strip()]
-    if lines:
-        try:
-            result = json.loads(lines[-1])
-        except ValueError:
-            result = None
-
-if not isinstance(result, dict):
-    sys.exit(f"claude.sh: claude gave no JSON object result (exit {status})")
-
-response = result.get("result") if isinstance(result.get("result"), str) else ""
-if response:
-    print(response)
-
-ok = (
-    status == 0
-    and result.get("type") == "result"
-    and result.get("subtype") == "success"
-    and result.get("is_error") is False
-    and result.get("api_error_status") is None
-    and not result.get("permission_denials")
-    and bool(response.strip())
-)
-
-if not ok:
-    sys.exit(
-        "claude.sh: run failed: "
-        f"exit={status}, subtype={result.get('subtype')}, "
-        f"is_error={result.get('is_error')}, api_error_status={result.get('api_error_status')}, "
-        f"terminal_reason={result.get('terminal_reason')}, "
-        f"permission_denials={result.get('permission_denials')}"
-    )
-PY
+check_claude_result || failed=1
 
 return_worker_patch
 exit "$failed"

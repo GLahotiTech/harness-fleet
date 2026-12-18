@@ -28,7 +28,7 @@ else
     printf 'jq: missing, need 1.8.1 or newer\n' >&2
     missing=1
 fi
-for command in git python3 timeout bwrap; do
+for command in git timeout bwrap; do
     if command -v "$command" >/dev/null; then
         printf '%s: %s\n' "$command" "$(command -v "$command")"
     else

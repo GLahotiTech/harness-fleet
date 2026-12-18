@@ -407,7 +407,7 @@ class Requirements(QuotaCase):
     def test_launchers_require_jq(self):
         only = self.scratch / "path"
         only.mkdir()
-        for name in ("bash", "realpath", "bwrap", "git", "python3", "timeout"):
+        for name in ("bash", "realpath", "bwrap", "git", "timeout"):
             if found := shutil.which(name):
                 (only / name).symlink_to(found)
         if not (only / "bwrap").exists():

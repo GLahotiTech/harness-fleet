@@ -17,7 +17,7 @@ stateDiagram-v2
     Verification --> Implementation: a check fails
     Verification --> Review: checks pass and changes are committed
     Review --> Implementation: fix findings and verify again
-    Review --> ReviewQuestions: review rounds clear
+    Review --> ReviewQuestions: review clear or three rounds done
     ReviewQuestions --> Implementation: maintainer asks for changes
     ReviewQuestions --> PullRequest: questions answered
     PullRequest --> [*]
@@ -25,7 +25,7 @@ stateDiagram-v2
 
 ## Maintainer decisions and the primary checkout
 
-Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. There are two exceptions. Run `scripts/install-hooks.py` to install guards in a project, which takes that project's primary checkout path. Keep orchestrator notes as Markdown files directly in `.trees/`, and briefs as Markdown files under `.trees/briefs/`. The edit guard allows these when Git ignores them, so `briefs` is not a valid task name. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
+Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. There are two exceptions. Run `scripts/install-hooks.sh` to install guards in a project, or `scripts/install-hooks.sh --remove` to remove them. Both take that project's primary checkout path. Keep orchestrator notes as Markdown files directly in `.trees/`, and briefs as Markdown files under `.trees/briefs/`. The edit guard allows these when Git ignores them, so `briefs` is not a valid task name. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
 
 These need the maintainer: approving the plan, confirming the scenarios, answering the review-round questions, merging, work outside the approved plan, and anything irreversible or outward-facing other than pushing task branches, opening pull requests and issues, and commenting on them.
 
@@ -132,7 +132,11 @@ AGY_MODEL=gemini-4-hydrogen-medium ./scripts/agy.sh review "$tree" --base "$base
 AGY_MODEL=gemini-4-neon-medium ./scripts/agy.sh review "$tree" --base "$base"
 ```
 
-Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and repeat the affected review round. When the review is clear, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify and review the affected part again. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
+Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and let the next round check them.
+
+Do at most three review rounds per pull request. Every review run counts, repeats included. In the full review sequence, do not repeat a standard review: the last round is the final review with the more capable model, and it covers the earlier fixes too. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide. Open an issue for each one the maintainer wants done later.
+
+When the review is clear or the limit is reached, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify the affected part again, and review it again if rounds are left. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
 
 ## Hand off a step
 
