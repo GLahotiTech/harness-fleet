@@ -47,12 +47,15 @@ The user-level install holds the engine. A project install holds the parts you c
 ~/.local/bin/fleet                 entry point on PATH
 ~/.local/share/fleet/<version>/    engine: launchers, sandbox, patch gate, quota, templates
 ~/.local/share/fleet/current       symlink to the active version
+~/.local/share/fleet/.installed    record of the directories the install created
 ```
 
 How to install it:
 
 - **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
-- **Manual:** `git clone`, then `./install.sh`.
+- **Manual:** `git clone`, then `./install.sh`. From a clone it installs that clone's `HEAD`.
+
+`fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names, lists anything else, and does not look at projects.
 
 Installing and using Fleet does not need Python.
 
@@ -89,7 +92,7 @@ Installing and using Fleet does not need Python.
    - only `AGENTS.md`: append to it, and link `CLAUDE.md` to it;
    - one already links to the other: append to the real file;
    - both are separate files: append the same block to each, and say so.
-   The block is a fixed template of about eight lines. It points to the skill and says to critique plans, review with another family before a pull request, choose tiers, and hand off on quota. Running init again leaves it unchanged, and `fleet uninstall` removes it.
+   The block is a fixed template of about eight lines. It points to the skill and says to critique plans, review with another family before a pull request, choose tiers, and hand off on quota. Running init again leaves it unchanged, and `fleet uninstall --project` removes it.
 4. **Permissions and hooks.** Fleet allows `fleet *` in `.claude/settings.json` and in the Codex and `agy` rules, so the orchestrator's own sandbox does not block the nested worker sandbox. It also installs the edit guard hooks.
 5. **Optional: `--suggest`.** A Low-tier read-only worker proposes project facts: the test command, likely critical paths, and pitfalls worth recording. These come back as a patch for you to review.
 
@@ -115,7 +118,7 @@ fleet task <cli> <brief.md> [--tier T] [--read-only] [--data PATH]
 fleet handoff <cli>                    rerun the last step's brief and base on another CLI
 fleet tree new|ls|clean                task worktrees under .trees/
 fleet config critical add|rm|ls GLOB   opt-in strict review paths
-fleet update [--project] | fleet uninstall
+fleet update [--project] | fleet uninstall [--project]
 ```
 
 The `<cli>` argument is `claude`, `codex`, or `agy`. Commands run from the current directory. Read-only reviews do not need a `.trees/` worktree.

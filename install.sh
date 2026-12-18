@@ -1,0 +1,383 @@
+#!/usr/bin/env bash
+# Installs Fleet for the current user, or removes it with --uninstall.
+#   ~/.local/bin/fleet -> ~/.local/share/fleet/current/bin/fleet
+#   ~/.local/share/fleet/current -> <version>, next to the other version directories and the
+#   record `.installed`, which names every directory this install created.
+# Run from a clone it installs that clone's HEAD. Otherwise it installs the latest release.
+# Everything is in functions and `main` is the last line, so a cut-off download runs nothing.
+set -euo pipefail
+
+# FLEET_REPO_URL is for the tests.
+REPO_URL=${FLEET_REPO_URL:-https://github.com/GLahotiTech/harness-fleet.git}
+VERSION_RE='^(v[0-9]+\.[0-9]+\.[0-9]+|git-[0-9a-f]{12})$'
+
+die() {
+    printf 'install.sh: %s\n' "$*" >&2
+    exit 1
+}
+
+usage() {
+    printf 'Usage: install.sh [--uninstall]\n'
+}
+
+# Children must not keep the lock open after this script ends.
+nolock() {
+    "$@" {lock_fd}<&-
+}
+
+init_state() {
+    stage='' tmplink='' version='' commit='' old_current=''
+    link_created=0 version_created=0 record_created=0 record_touched=0
+    created_dirs=() rec_versions=() rec_dirs=() saved_versions=() saved_dirs=()
+}
+
+setup_env() {
+    [[ ${HOME-} == /* && -d $HOME ]] || die 'HOME must be the absolute path of a directory'
+    command -v git >/dev/null || die 'git is required'
+    command -v flock >/dev/null || die 'flock is required'
+    bindir=$HOME/.local/bin
+    base=$HOME/.local/share/fleet
+    link=$bindir/fleet
+    record=$base/.installed
+    link_target=$base/current/bin/fleet
+    export GIT_TERMINAL_PROMPT=0
+    local v
+    for v in $(git rev-parse --local-env-vars); do
+        unset "$v"
+    done
+}
+
+take_lock() {
+    exec {lock_fd}<"$HOME" || die "cannot open $HOME"
+    flock -n "$lock_fd" || die 'another Fleet install, update or uninstall is running'
+}
+
+# Fills rec_versions and rec_dirs. Fails on anything the install would not have written.
+read_record() {
+    rec_versions=() rec_dirs=()
+    local line first=1
+    while IFS= read -r line || [[ -n $line ]]; do
+        if ((first)); then
+            [[ $line == 'fleet-install 1' ]] || return 1
+            first=0
+            continue
+        fi
+        case $line in
+            'version '*)
+                [[ ${line#version } =~ $VERSION_RE ]] || return 1
+                rec_versions+=("${line#version }")
+                ;;
+            'dir '*)
+                case ${line#dir } in
+                    .local | .local/bin | .local/share | .local/share/fleet) rec_dirs+=("${line#dir }") ;;
+                    *) return 1 ;;
+                esac
+                ;;
+            *) return 1 ;;
+        esac
+    done <"$record"
+    ((first == 0))
+}
+
+write_record() {
+    local tmp=$base/.installed.tmp item
+    {
+        echo 'fleet-install 1'
+        for item in "${rec_dirs[@]}"; do echo "dir $item"; done
+        for item in "${rec_versions[@]}"; do echo "version $item"; done
+    } >"$tmp"
+    mv -f -- "$tmp" "$record"
+}
+
+is_recorded() {
+    local item
+    for item in "${rec_versions[@]}"; do
+        [[ $item != "$1" ]] || return 0
+    done
+    return 1
+}
+
+link_is_ours() {
+    [[ -L $link && $(readlink -- "$link") == "$link_target" ]]
+}
+
+# Refuses, before any download or write, anything that is not absent or ours.
+check_state() {
+    local p
+    for p in .local .local/bin .local/share; do
+        if [[ -L $HOME/$p && ! -e $HOME/$p ]]; then die "$HOME/$p is a dangling link; leaving it alone"; fi
+        [[ ! -e $HOME/$p || -d $HOME/$p ]] || die "$HOME/$p is not a directory; leaving it alone"
+    done
+    if [[ -L $base ]]; then die "$base is a link; leaving it alone"; fi
+    [[ ! -e $base || -d $base ]] || die "$base is not a directory; leaving it alone"
+    # An install that was killed early can leave the directory empty.
+    if [[ -d $base && -n $(ls -A -- "$base") ]]; then
+        [[ -f $record && ! -L $record ]] || die "$base exists and is not a Fleet install; leaving it alone"
+        read_record || die "the record $record is damaged; leaving everything alone"
+        if [[ -L $base/current ]]; then
+            old_current=$(readlink -- "$base/current")
+            { [[ $old_current =~ $VERSION_RE ]] && is_recorded "$old_current"; } ||
+                die "$base/current is not one of ours; leaving it alone"
+        elif [[ -e $base/current ]]; then
+            die "$base/current is not a link; leaving it alone"
+        fi
+    fi
+    if [[ -L $link ]]; then
+        link_is_ours || die "$link is a different link; leaving it alone"
+    elif [[ -e $link ]]; then
+        die "$link already exists; leaving it alone"
+    fi
+}
+
+# Sets clone_dir when this script is the one in a Git clone that tracks it.
+find_clone() {
+    clone_dir=
+    local src=${BASH_SOURCE[0]-} dir top
+    [[ -n $src && -f $src ]] || return 0
+    dir=$(cd -- "$(dirname -- "$src")" && pwd -P) || return 0
+    top=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null) || return 0
+    [[ $top == "$dir" ]] || return 0
+    git -C "$dir" ls-files --error-unmatch -- install.sh bin/fleet >/dev/null 2>&1 || return 0
+    clone_dir=$dir
+}
+
+# Sets ref to the highest vX.Y.Z tag, or main if there is none. A failed listing is an error.
+resolve_release() {
+    local out
+    out=$(nolock git ls-remote --tags --refs -- "$REPO_URL") || die "cannot list the releases of $REPO_URL"
+    ref=$(printf '%s\n' "$out" |
+        sed -n 's|.*[[:space:]]refs/tags/\(v[0-9]\+\.[0-9]\+\.[0-9]\+\)$|\1|p' |
+        LC_ALL=C sort -V | tail -n 1)
+    [[ -n $ref ]] || ref=main
+}
+
+make_dirs() {
+    local p
+    for p in .local .local/bin .local/share .local/share/fleet; do
+        [[ -d $HOME/$p ]] && continue
+        mkdir -- "$HOME/$p"
+        created_dirs+=("$p")
+    done
+    saved_versions=("${rec_versions[@]}")
+    saved_dirs=("${rec_dirs[@]}")
+    if [[ -f $record ]]; then
+        ((${#created_dirs[@]})) || return 0
+    else
+        record_created=1
+    fi
+    record_touched=1
+    rec_dirs+=("${created_dirs[@]}")
+    write_record
+}
+
+# Leftovers of a killed run. We hold the lock and the record marks the base as ours.
+remove_leftovers() {
+    rm -rf -- "${base:?}/.stage"
+    rm -f -- "$base/.current.tmp" "$base/.installed.tmp"
+}
+
+make_stage() {
+    remove_leftovers
+    stage=$base/.stage
+    mkdir -- "$stage"
+}
+
+stage_clone() {
+    commit=$(git -C "$clone_dir" rev-parse HEAD) || die "no commit in $clone_dir"
+    version=$(git -C "$clone_dir" tag --points-at HEAD | { grep -E -- "$VERSION_RE" || true; } | LC_ALL=C sort -V | tail -n 1)
+    [[ $version =~ $VERSION_RE ]] || version=git-${commit:0:12}
+    if [[ -n $(git -C "$clone_dir" status --porcelain --untracked-files=no) ]]; then
+        echo "Note: uncommitted changes in $clone_dir are not installed; only its HEAD is."
+    fi
+    nolock git -C "$clone_dir" archive --format=tar HEAD | tar -x -C "$stage"
+}
+
+stage_release() {
+    nolock git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$ref" -- "$REPO_URL" "$stage"
+    commit=$(git -C "$stage" rev-parse HEAD)
+    rm -rf -- "${stage:?}/.git"
+    if [[ $ref == main ]]; then version=git-${commit:0:12}; else version=$ref; fi
+}
+
+verify_stage() {
+    local out
+    printf '%s\n%s\n' "$version" "$commit" >"$stage/VERSION"
+    chmod 755 "$stage"
+    out=$(nolock "$stage/bin/fleet" --version) && [[ $out == "$version" ]] ||
+        die 'the downloaded copy failed its own version check'
+}
+
+# Moves the staged copy to <version>, or reuses an identical recorded one.
+place_version() {
+    local dest=$base/$version
+    if [[ -e $dest || -L $dest ]]; then
+        is_recorded "$version" && [[ -d $dest && ! -L $dest ]] && diff -r -q -- "$stage" "$dest" >/dev/null ||
+            die "$dest already exists with other files; run fleet uninstall first"
+        rm -rf -- "${stage:?}"
+        stage=
+        return 0
+    fi
+    is_recorded "$version" || rec_versions+=("$version")
+    record_touched=1
+    write_record
+    version_created=1
+    mv -T -- "$stage" "$dest"
+    stage=
+}
+
+make_link() {
+    link_is_ours && return 0
+    link_created=1
+    ln -s -- "$link_target" "$link"
+}
+
+# The commit point: after this the new version is the active one.
+switch_current() {
+    tmplink=$base/.current.tmp
+    rm -f -- "$tmplink"
+    ln -s -- "$version" "$tmplink"
+    mv -fT -- "$tmplink" "$base/current"
+    tmplink=
+}
+
+# Asks the disk, because a signal can arrive between the switch and the next command.
+switched() {
+    [[ -n $version && -L $base/current && $(readlink -- "$base/current") == "$version" ]]
+}
+
+# After the switch, failures are only warnings. Keeps the new version and the one before it.
+prune_old() {
+    local v kept=()
+    for v in "${rec_versions[@]}"; do
+        if [[ $v == "$version" || $v == "$old_current" ]]; then
+            kept+=("$v")
+        elif [[ -d $base/$v && ! -L $base/$v ]]; then
+            rm -rf -- "${base:?}/$v" || { echo "Warning: could not remove $base/$v" >&2; kept+=("$v"); }
+        elif [[ -e $base/$v || -L $base/$v ]]; then
+            echo "Warning: $base/$v is not a directory; left alone" >&2
+            kept+=("$v")
+        fi
+    done
+    rec_versions=("${kept[@]}")
+    write_record || echo "Warning: could not update $record" >&2
+}
+
+# Undoes what this run created, before the switch.
+rollback() {
+    set +e
+    [[ -z $stage ]] || rm -rf -- "$stage"
+    [[ -z $tmplink ]] || rm -f -- "$tmplink"
+    if ((link_created)) && link_is_ours; then rm -f -- "$link"; fi
+    if ((version_created)); then rm -rf -- "${base:?}/$version"; fi
+    if ((record_created)); then
+        rm -f -- "$record" "$base/.installed.tmp"
+    elif ((record_touched)); then
+        rec_versions=("${saved_versions[@]}")
+        rec_dirs=("${saved_dirs[@]}")
+        write_record
+    fi
+    local i
+    for ((i = ${#created_dirs[@]} - 1; i >= 0; i--)); do
+        rmdir -- "$HOME/${created_dirs[i]}" 2>/dev/null
+    done
+}
+
+on_exit() {
+    local rc=$?
+    trap - EXIT
+    if ((rc != 0)) && { [[ $version == "$old_current" ]] || ! switched; }; then rollback; fi
+    exit "$rc"
+}
+
+report() {
+    echo "Installed fleet $version."
+    echo 'Next: fleet doctor'
+    case ":$PATH:" in
+        *":$bindir:"*) ;;
+        *)
+            echo "$bindir is not on your PATH. Ubuntu adds it at your next login."
+            echo "For this shell: export PATH=\"$bindir:\$PATH\""
+            ;;
+    esac
+}
+
+do_install() {
+    check_state
+    find_clone
+    if [[ -n $clone_dir ]]; then
+        echo "Installing HEAD of the clone at $clone_dir."
+    else
+        resolve_release
+        echo "Installing $ref from $REPO_URL."
+    fi
+    make_dirs
+    make_stage
+    if [[ -n $clone_dir ]]; then stage_clone; else stage_release; fi
+    verify_stage
+    place_version
+    make_link
+    switch_current
+    [[ $version == "$old_current" ]] || prune_old
+    report
+}
+
+do_uninstall() {
+    local left=() removed=0 v d i e
+    if [[ -L $base || (-e $base && ! -d $base) ]]; then die "$base is not a Fleet install; leaving it alone"; fi
+    if [[ -d $base ]]; then
+        [[ -f $record && ! -L $record ]] || die "$base has no install record; leaving it alone"
+        read_record || die "the record $record is damaged; leaving everything alone"
+    fi
+    if link_is_ours; then
+        rm -f -- "$link"
+        removed=1
+    elif [[ -e $link || -L $link ]]; then
+        left+=("$link (not ours)")
+    fi
+    if [[ -d $base ]]; then
+        removed=1
+        if [[ -L $base/current ]]; then
+            v=$(readlink -- "$base/current")
+            if [[ $v =~ $VERSION_RE ]] && is_recorded "$v"; then rm -f -- "$base/current"; fi
+        fi
+        remove_leftovers
+        for v in "${rec_versions[@]}"; do
+            d=$base/$v
+            if [[ -d $d && ! -L $d ]]; then rm -rf -- "${base:?}/$v"; fi
+        done
+        rm -f -- "$record"
+        for ((i = ${#rec_dirs[@]} - 1; i >= 0; i--)); do
+            rmdir -- "$HOME/${rec_dirs[i]}" 2>/dev/null || true
+        done
+        if [[ -d $base ]]; then
+            while IFS= read -r e; do left+=("$base/$e"); done < <(ls -A -- "$base")
+        fi
+    fi
+    if ((removed)); then echo 'Removed Fleet.'; else echo 'Fleet is not installed.'; fi
+    if ((${#left[@]})); then
+        echo 'Left in place:'
+        printf '  %s\n' "${left[@]}"
+    fi
+    echo 'Projects keep any hooks added with install-hooks.sh; this did not touch them.'
+}
+
+main() {
+    local mode=install
+    case ${1-} in
+        '') ;;
+        --uninstall) mode=uninstall; shift ;;
+        -h | --help) usage; return 0 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+    (($# == 0)) || { usage >&2; exit 2; }
+    init_state
+    setup_env
+    take_lock
+    trap on_exit EXIT
+    trap 'exit 143' TERM
+    trap 'exit 130' INT
+    trap 'exit 129' HUP
+    if [[ $mode == install ]]; then do_install; else do_uninstall; fi
+}
+
+main "$@"; exit

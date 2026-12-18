@@ -816,6 +816,7 @@ class OwnPermissions(unittest.TestCase):
             for script in sorted((SETUP / script_dir).glob("*.sh")):
                 self.assertIn(str(script.relative_to(SETUP)), repo_text)
         self.assertIn("bin/fleet", repo_text)
+        self.assertIn("install.sh", repo_text)
         self.assertIn("bash -n bin/fleet", (SETUP / ".claude/settings.json").read_text(encoding="utf-8"))
 
     def test_no_machine_specific_strings(self):
