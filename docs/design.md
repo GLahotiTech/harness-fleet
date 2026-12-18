@@ -51,7 +51,7 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`.
 
 Installing and using Fleet does not need Python.
@@ -95,9 +95,10 @@ Installing and using Fleet does not need Python.
 
 ## Credentials
 
-Fleet does not copy login tokens.
+Runs of the same CLI can overlap, from any project, terminal, or orchestrator, and no run may log the user out.
 
-- The box binds the CLI's own login file from your home directory, so the worker uses and refreshes the same login as your interactive CLI. Fleet runs at most one worker per CLI at a time, so two runs never race to refresh the same token.
+- Two programs that renew the same login at the same moment can invalidate each other's token. So a worker never renews the login; only your interactive CLI does.
+- How a run gets its login is an open question in the [Launch plan](plan.md#open-questions). The recommendation is a private copy for each run, without the refresh token.
 - A worker can read the login it runs with. The trust boundary in the README still applies: run workers only on repositories and tasks you trust.
 
 ## Commands
