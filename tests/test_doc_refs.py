@@ -139,6 +139,15 @@ class DocReferences(unittest.TestCase):
         self.write("README.md", "[Alias](alias.md#anything)\n")
         self.passes()
 
+    def test_documents_behind_a_symlinked_directory_are_not_read(self):
+        self.write("docs/guide.md", "# Guide\n")
+        (self.repo / "docs").rename(self.tmp / "old")
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "guide.md").write_text("[x](missing.md)\nAs of 2026-01-01 outside text\n")
+        (self.repo / "docs").symlink_to(outside)
+        self.assertNotIn("outside text", self.passes().stdout)
+
     def test_valid_links_pass(self):
         self.write("docs/a b.md", "# Ünïcode Ärger\n\n# Über\n\n## `code` and [link](a%20b.md) ##\n")
         self.write("docs/ü.md", "# Ü\n")

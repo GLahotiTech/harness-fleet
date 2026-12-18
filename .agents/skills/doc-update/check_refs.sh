@@ -88,6 +88,16 @@ mapfile -d '' -t tracked <"$tmp/sorted"
 declare -A is_tracked=() is_dir=([.]=1) is_doc=() anchor=() symlinked=()
 docs=()
 broken=()
+
+# Is project-relative $1, or a directory on the way to it, a symlink?
+through_symlink() {
+    local at=$1
+    while [[ ! -L "$root/$at" ]]; do
+        [[ $at == */* ]] || return 1
+        at=${at%/*}
+    done
+}
+
 for path in "${tracked[@]}"; do
     is_tracked[$path]=1
     dir=$path
@@ -97,7 +107,7 @@ for path in "${tracked[@]}"; do
         is_dir[$dir]=1
     done
     [[ ${path,,} == *.md ]] || continue
-    [[ ! -L "$root/$path" ]] || continue
+    ! through_symlink "$path" || continue
     if [[ -f "$root/$path" ]]; then
         docs+=("$path")
         is_doc[$path]=1

@@ -384,6 +384,28 @@ class Remove(InstallHooksCase):
         self.assertIn("existing guard differs", result.stderr)
         self.assertEqual(self.snapshot(), before)
 
+    def test_remove_refuses_a_changed_entry_that_uses_the_guard(self):
+        for relative in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
+            with self.subTest(relative=relative):
+                self.install()
+                path = self.repo / relative
+                original = path.read_text(encoding="utf-8")
+                data = json.loads(original)
+                key = "portable-edit-guard" if relative.startswith(".agents") else "hooks"
+                data[key]["PreToolUse"][0]["hooks"][0]["timeout"] = 30
+                for entries in (1, 2):  # alone, and beside the entry that install adds
+                    if entries == 2:
+                        data[key]["PreToolUse"] += json.loads(original)[key]["PreToolUse"]
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                    before = self.snapshot()
+                    result = self.remove(check=False)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIn("changed entry that uses the guard", result.stderr)
+                    self.assertEqual(self.snapshot(), before)
+                path.write_text(original, encoding="utf-8")
+                self.remove()
+                self.assertFalse((self.repo / GUARD).exists())
+
     def test_remove_with_nothing_installed_succeeds_and_changes_nothing(self):
         self.write(".claude/settings.json", OTHER)
         (self.repo / ".agents").mkdir()

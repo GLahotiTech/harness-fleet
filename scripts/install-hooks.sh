@@ -15,7 +15,8 @@ changes nothing, except that a guard that lost its execute bit gets it back.
 
 --remove deletes those entries, then a PreToolUse list, key object or settings file that this
 leaves empty, then the guard, then .claude/hooks, .claude, .codex and .agents if they are empty.
-It refuses a guard that differs from the template. Settings files with other content stay.
+It refuses a guard that differs from the template, and an entry that was changed but still uses the
+guard. Settings files with other content stay.
 Removing when nothing is installed succeeds and changes nothing.
 
 Refused with exit 2 and no change: a path that is not the primary checkout, a symlink or an
@@ -215,6 +216,13 @@ for i in "${!files[@]}"; do
     out=$(jq -n --argjson events "$events" --argjson remove "$( ((remove)) && echo true || echo false)" \
         --arg key "${keys[i]}" --arg matcher "${matchers[i]}" --arg command "${commands[i]}" \
         "$program" -- "$src" 2>"$scratch/err") || die "$path: $(head -n 1 "$scratch/err")"
+    # An entry that was changed after installing is not removed. It would call a missing guard.
+    if ((remove && guard_exists)); then
+        uses=$(jq -n --arg out "$out" '(if $out == "" then input else $out | fromjson end)
+            | any(.. | strings; contains("portable-edit-guard.sh"))' -- "$src" 2>"$scratch/err") ||
+            die "$path: $(head -n 1 "$scratch/err")"
+        [[ "$uses" == false ]] || die "$path has a changed entry that uses the guard: remove it by hand first"
+    fi
     if [[ -z "$out" ]]; then
         continue
     elif [[ "$out" == null ]]; then

@@ -59,7 +59,7 @@ check_claude_result() {
     fi
     if ! is_json_object "$source"; then
         source=$run/last-line
-        { LC_ALL=C grep -av '^[[:space:]]*$' "$run/result" || true; } | tail -n 1 >"$source" || return 1
+        { LC_ALL=C grep -av '^[[:space:]]*$' "$run/result" || (($? == 1)); } | tail -n 1 >"$source" || return 1
         is_json_object "$source" || {
             worker_message "claude gave no JSON object result (exit $status)"
             return 1

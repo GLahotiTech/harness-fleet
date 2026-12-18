@@ -287,6 +287,15 @@ class ClaudeLauncher(unittest.TestCase):
             'permission_denials=[{"a":1}]',
         )
 
+    def test_read_error_after_a_good_line_fails_the_run(self):
+        self.install("grep", """#!/bin/bash
+[[ "$1" != -av ]] || { /usr/bin/grep "$@"; exit 2; }
+exec /usr/bin/grep "$@"
+""")
+        out = self.launch("warning\n" + json.dumps(success()))
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(out.stdout, "")
+
     # 6
     def test_timeout_prints_its_line(self):
         for status in (124, 137):
