@@ -9,8 +9,8 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 - Installing and using Fleet needs Bash 5.2 or newer, Git, jq 1.8.1 or newer, and bubblewrap, but no Python. Only the tests use Python.
 - The engine is installed at user level. Customizable parts live in the project's `.fleet/`, and skills are linked from there.
 - Install with an install script or a manual clone. A Homebrew tap comes with macOS.
-- Runs of the same CLI work in parallel, from any project, terminal, or orchestrator. No run may log the user out. How a run gets its login is an [open question](#open-questions).
-- `fleet init` runs missing vendor logins with each CLI's own login command.
+- Runs of the same CLI work in parallel, from any project, terminal, or orchestrator. There is no limit of one run per CLI.
+- Fleet uses the login that each CLI already has. If a CLI is logged out, Fleet says so and gives its login command. `fleet init` can run that command.
 - `fleet` calls the current launcher scripts. They stay as internal parts, and the docs show only `fleet`.
 - Instruction file: `CLAUDE.md` by default. Fleet detects the existing setup, appends one marked block, and links the other file to it.
 - Strict review on critical paths is opt-in.
@@ -23,7 +23,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 2. **`fleet` entry point and install.** Add `install.sh` (the latest tag, or main until the first tag exists), the user-level layout, `fleet doctor --fix`, `fleet update`, and the removal of everything the install adds.
 3. **Project integration.** Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates, skill links, permissions, hooks), `fleet uninstall`, and `fleet update --project`.
 4. **Tiers and review commands.** Add the `.fleet/tiers` registry in place of the hardcoded model lists, `--tier`, `fleet models`, `fleet quota`, `fleet critique`, `fleet review` from the current directory, opt-in `--strict` with critical paths, and `fleet handoff`.
-5. **Credentials and parallel runs.** Give every run a login that it cannot renew or damage, so that runs of the same CLI can overlap.
+5. **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command. Keep runs of the same CLI parallel.
 6. **macOS, paused.** See [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Phase 7 does not wait for it.
 7. **Launch.** Rewrite the README around the value proposition and record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
 
@@ -66,4 +66,3 @@ Effort follows the workflow rules. Expect `high` mainly on steps at the trust bo
 
 - Verify that Claude Code, Codex, and `agy` follow symlinked skill directories and a symlinked `AGENTS.md` or `CLAUDE.md`. Check which instruction file `agy` reads.
 - Find the login-status and login commands for each CLI, and the Codex and `agy` permission-rule formats that let `fleet *` run.
-- How does a parallel run get its login? Recommendation: a private copy for each run, with the access token only and deleted afterwards, as `scripts/codex.sh` does today. A run then cannot renew the login, so it needs an access token that outlasts its time limit. Verify that Claude Code and `agy` work without the refresh token.

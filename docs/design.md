@@ -95,10 +95,10 @@ Installing and using Fleet does not need Python.
 
 ## Credentials
 
-Runs of the same CLI can overlap, from any project, terminal, or orchestrator, and no run may log the user out.
+Fleet uses the login that each CLI already has.
 
-- Two programs that renew the same login at the same moment can invalidate each other's token. So a worker never renews the login; only your interactive CLI does.
-- How a run gets its login is an open question in the [Launch plan](plan.md#open-questions). The recommendation is a private copy for each run, without the refresh token.
+- If a CLI is logged out, Fleet says so and gives that CLI's login command.
+- Each run works on its own private copy of the login, which is deleted afterwards. Runs of the same CLI can overlap, from any project, terminal, or orchestrator.
 - A worker can read the login it runs with. The trust boundary in the README still applies: run workers only on repositories and tasks you trust.
 
 ## Commands
