@@ -25,7 +25,7 @@ Install and sign in to at least one native agent CLI. Use the provider's setup g
 ./scripts/doctor.sh
 ```
 
-The doctor checks the host and discovers CLI binaries. It reports unavailable CLIs individually. The launchers use `PATH` and fall back to `~/.local/bin`. Set `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, or `UV_BIN` to override discovery.
+The doctor checks the host and discovers CLI binaries. It reports unavailable CLIs individually. Run `./scripts/doctor.sh --fix` (or `fleet doctor --fix`) to also print the commands that would fix what it found. It never runs them. The launchers use `PATH` and fall back to `~/.local/bin`. Set `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, or `UV_BIN` to override discovery.
 
 | CLI | File-based login used by the worker |
 | --- | --- |
@@ -69,7 +69,7 @@ cd .trees/docs-example
 fleet task claude brief.md
 fleet review codex
 fleet attack agy -- 'Check failure and retry behavior'
-fleet doctor
+fleet doctor [--fix]
 ```
 
 `fleet help` lists the commands. The `scripts/` examples above keep working.
