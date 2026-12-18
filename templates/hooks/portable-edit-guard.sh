@@ -22,7 +22,7 @@
 # inside a linked worktree of this repository, Claude Code gets an "allow" decision so the user
 # is not prompted again for it.
 #
-# Installed into a project by scripts/install-hooks.py, which copies this file unchanged and
+# Installed into a project by scripts/install-hooks.sh, which copies this file unchanged and
 # registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
 agy_mode=0
 for arg in "$@"; do

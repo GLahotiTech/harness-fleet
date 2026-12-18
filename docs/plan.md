@@ -17,7 +17,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 ## Phases
 
-1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)). Port `worker_quota.py`, `install-hooks.py`, the JSON handling in each launcher, the edit guard, and the doc checker to Bash and jq. Require Bash 5.2 or newer and jq 1.8.1 or newer, and check both in the doctor. Add a `timeout` fallback and replace GNU-only options. Move the tests to bats-core. Behaviour stays the same.
+1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)). Port `worker_quota.py`, `install-hooks.py` (now `install-hooks.sh`, with `--remove`), the JSON handling in each launcher, the edit guard, and the doc checker to Bash and jq. Require Bash 5.2 or newer and jq 1.8.1 or newer, and check both in the doctor. Add a `timeout` fallback and replace GNU-only options. Move the tests to bats-core. Behaviour stays the same.
 2. **`fleet` entry point and install.** Add `install.sh`, the user-level layout, `fleet doctor --fix`, `fleet update`, and a Homebrew tap.
 3. **Project integration.** Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates, skill links, permissions, hooks), `fleet uninstall`, and `fleet update --project`.
 4. **Tiers and review commands.** Add the `.fleet/tiers` registry in place of the hardcoded model lists, `--tier`, `fleet models`, `fleet quota`, `fleet critique`, `fleet review` from the current directory, opt-in `--strict` with critical paths, and `fleet handoff`.
@@ -32,6 +32,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 - Follow the phase order. Start a feature only after everything it depends on has merged to main.
 - While a pull request waits for the maintainer, plan and critique the next independent feature.
 - Do not stack a branch on an unmerged one unless the maintainer agrees.
+- A feature that writes to a project or a home directory ships with its removal ([#34](https://github.com/GLahotiTech/harness-fleet/issues/34)).
 
 ## Model tiers for this project's work
 
