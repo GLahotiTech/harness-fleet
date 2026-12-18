@@ -81,12 +81,13 @@ read_record() {
     ((first == 0))
 }
 
-# Some callers run without errexit, so a failed write must not reach the mv.
+# Some callers run without errexit, so a failed write must not reach the mv. The temporary file is
+# removed first, so that a link with its name is not followed.
 write_record() {
     local tmp=$base/.installed.tmp item text='fleet-install 1'
     for item in "${rec_dirs[@]}"; do text+=$'\n'"dir $item"; done
     for item in "${rec_versions[@]}"; do text+=$'\n'"version $item"; done
-    printf '%s\n' "$text" >"$tmp" && mv -f -- "$tmp" "$record"
+    rm -f -- "$tmp" && printf '%s\n' "$text" >"$tmp" && mv -f -- "$tmp" "$record"
 }
 
 is_recorded() {
@@ -101,6 +102,13 @@ link_is_ours() {
     [[ -L $link && $(readlink -- "$link") == "$link_target" ]]
 }
 
+# Is there nothing in the base, or only the first record of an install that was killed writing it?
+base_is_unused() {
+    local entries
+    entries=$(ls -A -- "$base") || return 1
+    [[ -z $entries || ($entries == .installed.tmp && -f $base/.installed.tmp && ! -L $base/.installed.tmp) ]]
+}
+
 # Refuses, before any download or write, anything that is not absent or ours.
 check_state() {
     local p
@@ -110,8 +118,7 @@ check_state() {
     done
     if [[ -L $base ]]; then die "$base is a link; leaving it alone"; fi
     [[ ! -e $base || -d $base ]] || die "$base is not a directory; leaving it alone"
-    # An install that was killed early can leave the directory empty.
-    if [[ -d $base && -n $(ls -A -- "$base") ]]; then
+    if [[ -d $base ]] && ! base_is_unused; then
         [[ -f $record && ! -L $record ]] || die "$base exists and is not a Fleet install; leaving it alone"
         read_record || die "the record $record is damaged; leaving everything alone"
         if [[ -L $base/current ]]; then
@@ -226,11 +233,18 @@ verify_stage() {
         die 'the downloaded copy failed its own version check'
 }
 
+# Same files with the same contents and executable bits?
+same_tree() {
+    diff -r -q -- "$1" "$2" >/dev/null &&
+        [[ $(cd -- "$1" && find . -type f -perm -u+x | LC_ALL=C sort) == \
+            "$(cd -- "$2" && find . -type f -perm -u+x | LC_ALL=C sort)" ]]
+}
+
 # Moves the staged copy to <version>, or reuses an identical recorded one.
 place_version() {
     local dest=$base/$version
     if [[ -e $dest || -L $dest ]]; then
-        is_recorded "$version" && [[ -d $dest && ! -L $dest ]] && diff -r -q -- "$stage" "$dest" >/dev/null ||
+        is_recorded "$version" && [[ -d $dest && ! -L $dest ]] && same_tree "$stage" "$dest" ||
             die "$dest already exists with other files; run 'fleet uninstall' or 'install.sh --uninstall' first"
         rm -rf -- "${stage:?}"
         stage=
@@ -344,7 +358,7 @@ do_install() {
 do_uninstall() {
     local left=() removed=0 installed=0 v d i e
     if [[ -L $base || (-e $base && ! -d $base) ]]; then die "$base is not a Fleet install; leaving it alone"; fi
-    if [[ -d $base && -n $(ls -A -- "$base") ]]; then
+    if [[ -d $base ]] && ! base_is_unused; then
         installed=1
         [[ -f $record && ! -L $record ]] || die "$base has no install record; leaving it alone"
         read_record || die "the record $record is damaged; leaving everything alone"

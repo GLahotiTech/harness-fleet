@@ -246,6 +246,11 @@ class InstallRefusals(InstallBase):
         (self.base / name / "note.txt").write_text("changed")
         self.assert_refused("install.sh --uninstall")
 
+    def test_version_directory_that_lost_an_executable_bit(self):
+        self.assertEqual(self.pipe().returncode, 0)
+        (self.base / self.installed() / "bin/fleet").chmod(0o644)
+        self.assert_refused("install.sh --uninstall")
+
     def test_unrecorded_version_directory(self):
         self.assertEqual(self.pipe().returncode, 0)
         name = self.installed()
@@ -368,13 +373,33 @@ class InstallFailures(InstallBase):
         state = self.tmp / "state"
         state.mkdir()
         (state / ".installed").write_text("good\n")
-        (state / ".installed.tmp").symlink_to("/dev/full")
         r = subprocess.run(
-            ["bash", "-c", functions + f'set +e; init_state; base="{state}"; record=$base/.installed; write_record'],
+            ["bash", "-c", functions + f'set +e; init_state; base="{state}"; record=$base/.installed; printf() {{ return 1; }}; write_record'],
             env=self.env(), capture_output=True, text=True,
         )
         self.assertNotEqual(r.returncode, 0)
         self.assertEqual((state / ".installed").read_text(), "good\n")
+
+    def test_temporary_record_link_is_not_followed(self):
+        self.assertEqual(self.pipe().returncode, 0)
+        precious = self.tmp / "precious"
+        precious.write_text("mine")
+        shutil.rmtree(self.home / ".local/bin")
+        (self.base / ".installed.tmp").symlink_to(precious)
+        r = self.pipe()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(precious.read_text(), "mine")
+        self.assertFalse((self.base / ".installed").is_symlink())
+
+    def test_install_killed_at_the_first_record_can_be_repeated(self):
+        d, real = self.fake_dir("kill-mv", "mv", '#!/usr/bin/env bash\nkill -KILL "$PPID"\n')
+        for args in ((), ("--uninstall",)):
+            r = self.pipe(PATH=f"{d}:{os.environ['PATH']}")
+            self.assertEqual(r.returncode, -signal.SIGKILL)
+            self.assertEqual(os.listdir(self.base), [".installed.tmp"])
+            r = self.pipe(args=args)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            shutil.rmtree(self.home / ".local")
 
     def test_term_right_after_the_switch_keeps_the_new_version(self):
         self.assertEqual(self.pipe().returncode, 0)
