@@ -35,3 +35,17 @@ worker_binary() {
     [[ -f "$candidate" && -x "$candidate" ]] || return 1
     printf '%s\n' "$candidate"
 }
+
+# version_at_least <version> <minimum>: compare dotted numeric versions, e.g. 5.3.3 and 5.2.
+version_at_least() {
+    local -a have need
+    local i
+    [[ "$1" =~ ^[0-9]+(\.[0-9]+)*$ && "$2" =~ ^[0-9]+(\.[0-9]+)*$ ]] || return 1
+    IFS=. read -r -a have <<<"$1"
+    IFS=. read -r -a need <<<"$2"
+    for i in "${!need[@]}"; do
+        ((10#${have[i]:-0} > 10#${need[i]})) && return 0
+        ((10#${have[i]:-0} < 10#${need[i]})) && return 1
+    done
+    return 0
+}

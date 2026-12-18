@@ -6,7 +6,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 - Name: Harness Fleet, with the `fleet` command.
 - macOS sandbox: Seatbelt, with a Lima VM as the fallback.
-- No Python. Bash 3.2 or newer, Git, and jq. Tests use bats-core.
+- No Python. Bash 5.2 or newer, Git, and jq 1.8.1 or newer, on the latest Ubuntu LTS and the latest macOS. Tests use bats-core.
 - The engine is installed at user level. Customizable parts live in the project's `.fleet/`, and skills are linked from there.
 - Install with an install script, Homebrew, or a manual clone.
 - No token copies. `fleet init` runs missing vendor logins with each CLI's own login command.
@@ -17,7 +17,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 ## Phases
 
-1. **Remove Python.** Port `worker_quota.py`, `install-hooks.py`, the JSON handling in each launcher, the edit guard, and the doc checker to Bash and jq. Make the scripts Bash 3.2 compatible: no case-conversion expansions, `coproc`, or `[[ -v ]]`. Add a `timeout` fallback and replace GNU-only options. Move the tests to bats-core. Behaviour stays the same.
+1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)). Port `worker_quota.py`, `install-hooks.py`, the JSON handling in each launcher, the edit guard, and the doc checker to Bash and jq. Require Bash 5.2 or newer and jq 1.8.1 or newer, and check both in the doctor. Add a `timeout` fallback and replace GNU-only options. Move the tests to bats-core. Behaviour stays the same.
 2. **`fleet` entry point and install.** Add `install.sh`, the user-level layout, `fleet doctor --fix`, `fleet update`, and a Homebrew tap.
 3. **Project integration.** Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates, skill links, permissions, hooks), `fleet uninstall`, and `fleet update --project`.
 4. **Tiers and review commands.** Add the `.fleet/tiers` registry in place of the hardcoded model lists, `--tier`, `fleet models`, `fleet quota`, `fleet critique`, `fleet review` from the current directory, opt-in `--strict` with critical paths, and `fleet handoff`.
