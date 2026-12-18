@@ -94,17 +94,15 @@ run_cli() {
     exec_cli "$@" </dev/null >"$dir/out" &
     wait "$!"
     code=$?
-    if ((code == 124 || code == 137)); then
-        kill -KILL -- "-$!"
-        reaped=1
-        unreadable "the CLI did not finish in time"
-    fi
+    # Whether it finished or ran out of time, leave none of its children behind.
+    kill -KILL -- "-$!"
     reaped=1
+    ((code != 124 && code != 137)) || unreadable "the CLI did not finish in time"
     ((code == 0)) || unreadable "the CLI exited $code"
 }
 
 # The readers set $windows to JSON objects {name, left, reset}, one per line. A left that is not a
-# number makes the result unknown.
+# number makes the result unknown, unless another window is already too low.
 number='def number: type == "number" and isfinite and (isnan | not);'
 
 agy_windows() {
@@ -200,14 +198,17 @@ codex_windows() {
 
 "${tool}_windows"
 
-# Round away float noise, so that a window exactly at the minimum counts as low.
+# Round away float noise, so that a window exactly at the minimum counts as low. A low window refuses
+# the run even if another one could not be read.
 result=$(jq -rs --arg tool "$tool" --argjson minimum "$minimum" '
-    if length == 0 then "4 \($tool) quota unreadable: no window applies"
-    elif any(.[]; .left | type != "number")
+    length as $count
+    | map(select(.left | type == "number") | .left |= (. * 1000000 | round) / 1000000)
+    | length as $read
+    | min_by(.left)
+    | if $count == 0 then "4 \($tool) quota unreadable: no window applies"
+    elif $read < $count and (. == null or .left > $minimum)
     then "4 \($tool) quota unreadable: a value is not a number"
-    else map(.left |= (. * 1000000 | round) / 1000000)
-        | min_by(.left)
-        | "\(if .left > $minimum then 0 else 3 end) \($tool) quota: \(.left | round)% left"
+    else "\(if .left > $minimum then 0 else 3 end) \($tool) quota: \(.left | round)% left"
           + " in the tightest window (\(.name)), resets "
           + (.reset | if . == null or . == "" then "unknown" else tostring end)
     end

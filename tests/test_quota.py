@@ -183,6 +183,36 @@ class GateReaders(QuotaCase):
             with self.subTest(tool):
                 self.assert_gate(self.gate(tool, "", binary=missing), 4, "unreadable")
 
+    def test_a_low_window_refuses_even_if_another_is_unreadable(self):
+        session = "Current session: n/a% used\nCurrent week (all models): "
+        low = codex_reply(99)
+        low["result"]["rateLimits"]["secondary"] = {}
+        denied = codex_reply(None, ordinaryUsageAllowed=False)
+        cases = (
+            ("claude", emit(session + "100% used"), 3, "0% left"),
+            ("claude", emit(session + "50% used"), 4, "not a number"),
+            ("agy", emit(agy_reply(bucket("x", "5h"), bucket(0.01))), 3, "1% left"),
+            ("codex", self.server(low), 3, "1% left"),
+            ("codex", self.server(denied), 3, "(codex usage not allowed)"),
+        )
+        for tool, body, code, text in cases:
+            with self.subTest(tool=tool, text=text):
+                self.assert_gate(self.gate(tool, body), code, text)
+
+    def test_a_cli_that_exits_leaves_no_child(self):
+        # The child records itself before the CLI answers, and keeps running in the background.
+        child = f"bash -c 'echo $$ >>\"$1\"; exec sleep 30' sh '{self.pids}' >/dev/null &\n"
+        child += f"until (($(wc -l <'{self.pids}') > 1)); do sleep 0.01; done\n"
+        for tool, answer in (
+            ("agy", emit(agy_reply(bucket(0.5)))),
+            ("claude", emit("Current session: 50% used")),
+            ("codex", self.server(codex_reply(50))),
+        ):
+            with self.subTest(tool):
+                self.pids.unlink(missing_ok=True)
+                self.assert_gate(self.gate(tool, child + answer), 0, "50% left")
+                self.assertEqual(len(self.recorded()), 2)
+
     def test_wrong_usage(self):
         for args in ((), ("other", "x", "3"), ("agy", "x", "many"), ("agy", "x")):
             result = self.run_command(self.setup / "scripts/worker_quota.sh", *args, check=False)
