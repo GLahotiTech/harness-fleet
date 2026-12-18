@@ -513,19 +513,19 @@ exit $code
 
     def test_hook_conflicts_fail_before_installing_any_file(self):
         self.create_worktree()
-        rejected = self.script("install-hooks.py", self.tree, check=False)
+        rejected = self.script("install-hooks.sh", self.tree, check=False)
         self.assertEqual(rejected.returncode, 2)
         self.assertFalse((self.tree / ".claude").exists())
         config = self.repo / ".codex/hooks.json"
         config.parent.mkdir()
         config.write_text('{"hooks":null}')
-        rejected = self.script("install-hooks.py", self.repo, check=False)
+        rejected = self.script("install-hooks.sh", self.repo, check=False)
         self.assertEqual(rejected.returncode, 2)
         self.assertEqual(config.read_text(), '{"hooks":null}')
         self.assertFalse((self.repo / ".claude").exists())
 
     def test_hook_locates_primary_checkout_from_the_worktree_copy(self):
-        self.script("install-hooks.py", self.repo)
+        self.script("install-hooks.sh", self.repo)
         self.git("add", ".")
         self.git("commit", "-qm", "Enable edit guards")
         self.create_worktree()
@@ -550,9 +550,9 @@ exit $code
         claude = self.repo / ".claude/settings.json"
         claude.parent.mkdir()
         claude.write_text('{"permissions":{"allow":["Read"]}}')
-        self.script("install-hooks.py", self.repo)
+        self.script("install-hooks.sh", self.repo)
         original = claude.read_bytes()
-        self.script("install-hooks.py", self.repo)
+        self.script("install-hooks.sh", self.repo)
         self.assertEqual(claude.read_bytes(), original)
         self.assertEqual(json.loads(original)["permissions"], {"allow": ["Read"]})
         self.assertTrue((self.repo / ".codex/hooks.json").is_file())
@@ -583,7 +583,7 @@ exit $code
 
     def test_guard_allows_orchestrator_notes_in_trees(self):
         self.create_worktree()
-        self.script("install-hooks.py", self.repo)
+        self.script("install-hooks.sh", self.repo)
         guard = self.repo / ".claude/hooks/portable-edit-guard.sh"
         copy = self.tree / ".claude/hooks/portable-edit-guard.sh"
         copy.parent.mkdir(parents=True)
@@ -683,7 +683,7 @@ class PortableSetupSha256(PortableSetup):
 
 class OwnInstall(unittest.TestCase):
     def test_installed_guard_matches_the_release_template(self):
-        # This repo's own guard is what scripts/install-hooks.py writes from the template.
+        # This repo's own guard is what scripts/install-hooks.sh writes from the template.
         template = SETUP / "templates/hooks/portable-edit-guard.sh"
         installed = SETUP / ".claude/hooks/portable-edit-guard.sh"
         self.assertEqual(installed.read_bytes(), template.read_bytes())
@@ -777,9 +777,9 @@ class OwnPermissions(unittest.TestCase):
             original_text = (SETUP / ".claude/settings.json").read_text(encoding="utf-8")
             settings_path.write_text(original_text, encoding="utf-8")
 
-            installer = SETUP / "scripts/install-hooks.py"
-            subprocess.run([sys.executable, str(installer), str(repo)], check=True, env=env)
-            subprocess.run([sys.executable, str(installer), str(repo)], check=True, env=env)
+            installer = SETUP / "scripts/install-hooks.sh"
+            subprocess.run([str(installer), str(repo)], check=True, env=env)
+            subprocess.run([str(installer), str(repo)], check=True, env=env)
             self.assertEqual(
                 load_strict_json(settings_path),
                 json.loads(original_text),

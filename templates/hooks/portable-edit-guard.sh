@@ -23,7 +23,7 @@
 # control character, a target starting with ~, or a path under /proc or /dev/fd.
 # Reasons are fixed sentences without the path.
 #
-# Installed into a project by scripts/install-hooks.py, which copies this file unchanged and
+# Installed into a project by scripts/install-hooks.sh, which copies this file unchanged and
 # registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
 set -u
 export LC_ALL=C

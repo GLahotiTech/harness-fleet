@@ -9,6 +9,7 @@ prefix_rule(
             "scripts/claude.sh",
             "scripts/codex.sh",
             "scripts/doctor.sh",
+            "scripts/install-hooks.sh",
             "scripts/project.sh",
             "scripts/worker_box.sh",
             "scripts/worker_quota.sh",
