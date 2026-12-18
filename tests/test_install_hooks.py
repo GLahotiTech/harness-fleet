@@ -406,9 +406,21 @@ class Remove(InstallHooksCase):
                 self.remove()
                 self.assertFalse((self.repo / GUARD).exists())
 
+    def test_remove_refuses_a_renamed_hook_group_that_uses_the_guard(self):
+        self.install()
+        path = self.repo / ".agents/hooks.json"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({"mine": data["portable-edit-guard"]}), encoding="utf-8")
+        before = self.snapshot()
+        result = self.remove(check=False)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("changed entry that uses the guard", result.stderr)
+        self.assertEqual(self.snapshot(), before)
+
     def test_remove_ignores_the_guard_name_outside_hook_commands(self):
         rule = {"permissions": {"deny": ["Edit(.claude/hooks/portable-edit-guard.sh)"]}}
-        data = {**rule, "big": "x" * 200_000}
+        other = {"hooks": [{"type": "command", "command": "/opt/tools/portable-edit-guard.sh"}]}
+        data = {**rule, "big": "x" * 200_000, "hooks": {"PostToolUse": [other]}}
         self.write(".claude/settings.json", json.dumps(data))
         self.install()
         self.remove()

@@ -223,8 +223,8 @@ for i in "${!files[@]}"; do
             after=$scratch/after.json
             printf '%s\n' "$out" >"$after" || die "cannot write to $scratch"
         fi
-        uses=$(jq --arg key "${keys[i]}" 'any(.[$key]? | .. | objects | .command? | strings;
-            contains("portable-edit-guard.sh"))' -- "$after" 2>"$scratch/err") ||
+        uses=$(jq --arg guard "$guard_rel" 'any(.. | objects | .command? | strings; contains($guard))' \
+            -- "$after" 2>"$scratch/err") ||
             die "$path: $(head -n 1 "$scratch/err")"
         [[ "$uses" == false ]] || die "$path has a changed entry that uses the guard: remove it by hand first"
     fi
