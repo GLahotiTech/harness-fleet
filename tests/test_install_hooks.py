@@ -406,6 +406,15 @@ class Remove(InstallHooksCase):
                 self.remove()
                 self.assertFalse((self.repo / GUARD).exists())
 
+    def test_remove_ignores_the_guard_name_outside_hook_commands(self):
+        rule = {"permissions": {"deny": ["Edit(.claude/hooks/portable-edit-guard.sh)"]}}
+        data = {**rule, "big": "x" * 200_000}
+        self.write(".claude/settings.json", json.dumps(data))
+        self.install()
+        self.remove()
+        self.assertEqual(json.loads((self.repo / ".claude/settings.json").read_text()), data)
+        self.assertFalse((self.repo / GUARD).exists())
+
     def test_remove_with_nothing_installed_succeeds_and_changes_nothing(self):
         self.write(".claude/settings.json", OTHER)
         (self.repo / ".agents").mkdir()

@@ -218,8 +218,13 @@ for i in "${!files[@]}"; do
         "$program" -- "$src" 2>"$scratch/err") || die "$path: $(head -n 1 "$scratch/err")"
     # An entry that was changed after installing is not removed. It would call a missing guard.
     if ((remove && guard_exists)); then
-        uses=$(jq -n --arg out "$out" '(if $out == "" then input else $out | fromjson end)
-            | any(.. | strings; contains("portable-edit-guard.sh"))' -- "$src" 2>"$scratch/err") ||
+        after=$src
+        if [[ -n "$out" ]]; then
+            after=$scratch/after.json
+            printf '%s\n' "$out" >"$after" || die "cannot write to $scratch"
+        fi
+        uses=$(jq --arg key "${keys[i]}" 'any(.[$key]? | .. | objects | .command? | strings;
+            contains("portable-edit-guard.sh"))' -- "$after" 2>"$scratch/err") ||
             die "$path: $(head -n 1 "$scratch/err")"
         [[ "$uses" == false ]] || die "$path has a changed entry that uses the guard: remove it by hand first"
     fi
