@@ -51,9 +51,10 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
-- **Homebrew:** `brew install GLahotiTech/tap/fleet` on macOS and Linux.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`.
+
+Installing and using Fleet does not need Python.
 
 `fleet update` moves `current` to the newest tag. `fleet init` copies templates from the active version into the project.
 
@@ -80,7 +81,7 @@ How to install it:
 
 `fleet init [--suggest]` runs these steps, then shows the whole change as a diff. It never commits.
 
-1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces on Linux, Seatbelt on macOS. `fleet doctor --fix` prints the exact remedy for each missing piece.
+1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces. `fleet doctor --fix` prints the exact remedy for each missing piece.
 2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and offers to run it. At least one CLI is required, and two families make reviews independent.
 3. **Instruction file.** Fleet adds one marked block (`<!-- fleet:start -->` … `<!-- fleet:end -->`) to the project's own instruction file:
    - neither file exists: create `CLAUDE.md` with the block, and link `AGENTS.md` to it;
@@ -94,10 +95,10 @@ How to install it:
 
 ## Credentials
 
-Fleet does not copy login tokens.
+Fleet uses the login that each CLI already has.
 
-- **Linux:** the box binds the CLI's own login file from your home directory, so the worker uses and refreshes the same login as your interactive CLI. Fleet runs at most one worker per CLI at a time, so two runs never race to refresh the same token.
-- **macOS:** Seatbelt runs as your user, and the profile allows the CLI's normal Keychain or login-file access.
+- If a CLI is logged out, Fleet says so and gives that CLI's login command.
+- Each run works on its own private copy of the login, which is deleted afterwards. Runs of the same CLI can overlap, from any project, terminal, or orchestrator.
 - A worker can read the login it runs with. The trust boundary in the README still applies: run workers only on repositories and tasks you trust.
 
 ## Commands
@@ -144,7 +145,7 @@ Rules:
 
 ## Platforms and dependencies
 
-- **Systems:** the latest Ubuntu LTS and the latest macOS.
-- **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 5.2 or newer, found first on `PATH`. macOS ships Bash 3.2, so install a current Bash with Homebrew. Your login shell can be zsh, fish, or anything else. Fleet has no Python dependency and works on repositories in any language.
-- **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. It needs jq 1.8.1 or newer: Homebrew on macOS, the distribution package on Ubuntu.
-- **Sandbox:** bubblewrap on Linux, and Seatbelt (`sandbox-exec`) with APFS clones on macOS. Seatbelt is deprecated by Apple but is still the mechanism other agent CLIs use. A Lima VM is the fallback if it stops working.
+- **Systems:** Ubuntu 26.04. macOS is paused, and its design (Seatbelt sandbox, tools, Homebrew) is in [#40](https://github.com/GLahotiTech/harness-fleet/issues/40).
+- **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 5.2 or newer, found first on `PATH`. Your login shell can be zsh, fish, or anything else. Installing and using Fleet does not need Python; only its tests do. Fleet works on repositories in any language.
+- **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. It needs jq 1.8.1 or newer, from the distribution package.
+- **Sandbox:** bubblewrap with user namespaces.
