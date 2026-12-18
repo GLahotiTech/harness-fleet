@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# The fleet command: runs a worker launcher on the current worktree. Resolving our own path keeps one
+# run on one engine version while an install moves `current`.
+set -euo pipefail
+
+self=$(realpath -e -- "${BASH_SOURCE[0]}")
+engine=${self%/*/*}
+source "$engine/scripts/project.sh"
+
+usage_text='Usage:
+  fleet task <claude|codex|agy> <brief.md> [--read-only] [--sota]
+  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
+  fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
+  fleet tree new <name> [base]
+  fleet doctor
+  fleet version
+  fleet help
+Run task, review and attack from inside a task worktree under .trees/.'
+
+fail() {
+    printf 'fleet: %s\n%s\n' "$1" "$usage_text" >&2
+    exit 2
+}
+
+version() {
+    if [[ -f "$engine/VERSION" ]]; then
+        head -n 1 -- "$engine/VERSION"
+    elif [[ "$(git -C "$engine" rev-parse --show-toplevel 2>/dev/null)" == "$engine" ]]; then
+        git -C "$engine" describe --tags --always --dirty
+    else
+        echo unknown
+    fi
+}
+
+(( $# )) || fail 'missing command'
+command=$1
+shift
+case "$command" in
+    help | --help | -h)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        printf '%s\n' "$usage_text"
+        ;;
+    version | --version)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        version
+        ;;
+    doctor)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        exec "$engine/scripts/doctor.sh"
+        ;;
+    tree)
+        [[ ${1-} == new ]] || fail 'expected: tree new <name> [base]'
+        shift
+        (( $# == 1 || $# == 2 )) || fail 'expected: tree new <name> [base]'
+        project_at "$PWD" || fail 'not inside a Git project'
+        exec "$engine/scripts/worktree.sh" "$main" "$@"
+        ;;
+    task | review | attack)
+        (( $# )) || fail "missing CLI for $command"
+        cli=$1
+        shift
+        [[ "$cli" == @(claude|codex|agy) ]] || fail "unknown CLI: $cli"
+        mode=$command
+        [[ "$mode" != attack ]] || mode=adversarial
+        export FLEET_USAGE=$usage_text
+        if (( $# == 1 )) && [[ "$1" == --help || "$1" == -h ]]; then
+            exec "$engine/scripts/$cli.sh" "$1"
+        fi
+        project_at "$PWD" || fail 'not inside a Git project'
+        exec "$engine/scripts/$cli.sh" "$mode" "$project_top" "$@"
+        ;;
+    *) fail "unknown command: $command" ;;
+esac
