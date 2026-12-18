@@ -133,7 +133,17 @@ class DoctorFix(unittest.TestCase):
     def test_codex_without_exec_server_gets_the_codex_command(self):
         self.cli("claude")
         self.cli("codex", exec_server=False)
-        self.assertIn(INSTALL["codex"], self.fix())
+        out = self.fix()
+        self.assertIn(INSTALL["codex"], out)
+        self.assertIn(str(self.tmp / "cli-codex/codex") + " has no codex-exec-server", out)
+        self.assertEqual(out.count(INSTALL["codex"]), 1)
+
+    def test_wrong_override_is_named_instead_of_an_install(self):
+        self.env["CLAUDE_BIN"] = "/nope"
+        out = self.fix()
+        self.assertIn("CLAUDE_BIN is set to /nope", out)
+        self.assertNotIn(INSTALL["claude"], out)
+        self.assertIn(INSTALL["codex"], out)
 
     def test_bwrap_outside_usr_bin_with_no_namespaces(self):
         self.fake("bwrap", "#!/bin/sh\necho 'bwrap: no permissions to create a new namespace' >&2\nexit 1\n")

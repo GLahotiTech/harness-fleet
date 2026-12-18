@@ -81,14 +81,12 @@ read_record() {
     ((first == 0))
 }
 
+# Some callers run without errexit, so a failed write must not reach the mv.
 write_record() {
-    local tmp=$base/.installed.tmp item
-    {
-        echo 'fleet-install 1'
-        for item in "${rec_dirs[@]}"; do echo "dir $item"; done
-        for item in "${rec_versions[@]}"; do echo "version $item"; done
-    } >"$tmp"
-    mv -f -- "$tmp" "$record"
+    local tmp=$base/.installed.tmp item text='fleet-install 1'
+    for item in "${rec_dirs[@]}"; do text+=$'\n'"dir $item"; done
+    for item in "${rec_versions[@]}"; do text+=$'\n'"version $item"; done
+    printf '%s\n' "$text" >"$tmp" && mv -f -- "$tmp" "$record"
 }
 
 is_recorded() {
@@ -233,7 +231,7 @@ place_version() {
     local dest=$base/$version
     if [[ -e $dest || -L $dest ]]; then
         is_recorded "$version" && [[ -d $dest && ! -L $dest ]] && diff -r -q -- "$stage" "$dest" >/dev/null ||
-            die "$dest already exists with other files; run fleet uninstall first"
+            die "$dest already exists with other files; run 'fleet uninstall' or 'install.sh --uninstall' first"
         rm -rf -- "${stage:?}"
         stage=
         return 0
@@ -344,9 +342,10 @@ do_install() {
 }
 
 do_uninstall() {
-    local left=() removed=0 v d i e
+    local left=() removed=0 installed=0 v d i e
     if [[ -L $base || (-e $base && ! -d $base) ]]; then die "$base is not a Fleet install; leaving it alone"; fi
-    if [[ -d $base ]]; then
+    if [[ -d $base && -n $(ls -A -- "$base") ]]; then
+        installed=1
         [[ -f $record && ! -L $record ]] || die "$base has no install record; leaving it alone"
         read_record || die "the record $record is damaged; leaving everything alone"
     fi
@@ -356,7 +355,7 @@ do_uninstall() {
     elif [[ -e $link || -L $link ]]; then
         left+=("$link (not ours)")
     fi
-    if [[ -d $base ]]; then
+    if ((installed)); then
         removed=1
         if [[ -L $base/current ]]; then
             v=$(readlink -- "$base/current")

@@ -102,14 +102,18 @@ for tool in agy claude codex uv; do
         if [[ "$tool" == codex && ( ! -f "${binary%/*}/codex-exec-server" ||
             ! -x "${binary%/*}/codex-exec-server" ) ]]; then
             printf 'codex: missing codex-exec-server beside %s\n' "$binary" >&2
-            cli_fixes+=("$tool")
+            remedies+=("$binary has no codex-exec-server beside it, so it is not the standalone Codex. Remove it or set CODEX_BIN to the standalone one, which this installs: ${install_command[codex]}")
         else
             printf '%s: %s\n' "$tool" "$binary"
             [[ "$tool" == uv ]] || found=$((found + 1))
         fi
     else
         printf '%s: unavailable (set %s)\n' "$tool" "$variable"
-        [[ "$tool" == uv ]] || cli_fixes+=("$tool")
+        if [[ -n "${!variable:-}" ]]; then
+            remedies+=("$variable is set to ${!variable}, which is not an executable file. Correct or unset it.")
+        elif [[ "$tool" != uv ]]; then
+            cli_fixes+=("$tool")
+        fi
     fi
 done
 if (( fix )); then

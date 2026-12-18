@@ -244,7 +244,7 @@ class InstallRefusals(InstallBase):
         self.assertEqual(self.pipe().returncode, 0)
         name = self.installed()
         (self.base / name / "note.txt").write_text("changed")
-        self.assert_refused("run fleet uninstall first")
+        self.assert_refused("install.sh --uninstall")
 
     def test_unrecorded_version_directory(self):
         self.assertEqual(self.pipe().returncode, 0)
@@ -362,6 +362,19 @@ class InstallFailures(InstallBase):
         os.killpg(proc.pid, signal.SIGTERM)
         proc.wait(timeout=30)
         self.assertEqual(snapshot(self.home), {})
+
+    def test_failed_record_write_keeps_the_old_record(self):
+        functions = (ROOT / "install.sh").read_text().replace('\nmain "$@"; exit\n', "\n")
+        state = self.tmp / "state"
+        state.mkdir()
+        (state / ".installed").write_text("good\n")
+        (state / ".installed.tmp").symlink_to("/dev/full")
+        r = subprocess.run(
+            ["bash", "-c", functions + f'set +e; init_state; base="{state}"; record=$base/.installed; write_record'],
+            env=self.env(), capture_output=True, text=True,
+        )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual((state / ".installed").read_text(), "good\n")
 
     def test_term_right_after_the_switch_keeps_the_new_version(self):
         self.assertEqual(self.pipe().returncode, 0)
@@ -481,6 +494,13 @@ class Uninstall(InstallBase):
         self.assertEqual(r.returncode, 0)
         self.assertIn("not installed", r.stdout)
         self.assertEqual(self.link.read_text(), "mine")
+
+    def test_empty_base_is_not_an_install(self):
+        self.base.mkdir(parents=True)
+        r = self.pipe(args=["--uninstall"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("not installed", r.stdout)
+        self.assertTrue(self.base.is_dir())
 
     def test_nothing_installed(self):
         r = self.pipe(args=["--uninstall"])
