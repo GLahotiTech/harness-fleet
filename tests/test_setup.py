@@ -346,6 +346,44 @@ exit $code
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.tree / "other.txt").read_bytes(), b"one\r\ntwo\r\n")
 
+    def test_execute_bit_is_not_compared_without_filemode(self):
+        self.prepare_apply()
+        worker = "chmod 755 other.txt"
+        edit = "chmod 644 other.txt"
+        for filemode, code in (("true", 1), ("false", 0)):
+            self.git("config", "core.fileMode", filemode, cwd=self.tree)
+            for at in ("", "apply"):
+                with self.subTest(filemode=filemode, at=at):
+                    result, kept = self.apply_run(worker, at, edit)
+                    expected = code if at else 0
+                    self.assertEqual(result.returncode, expected, result.stderr)
+                    self.assertEqual(len(kept), expected)
+                    self.assertEqual("\nother.txt" in result.stderr, bool(expected))
+                    self.assertEqual((self.tree / "greeting.txt").read_text(), "hello\n")
+
+    def test_apply_with_a_clean_filter(self):
+        self.prepare_apply()
+        self.git("config", "filter.place.clean", "sed s/LOCAL/SHARED/", cwd=self.tree)
+        self.git("config", "filter.place.smudge", "sed s/SHARED/LOCAL/", cwd=self.tree)
+        (self.tree / ".gitattributes").write_text("other.txt filter=place\n")
+        path = self.tree / "other.txt"
+        path.write_text("LOCAL\n")
+        self.git("add", ".gitattributes", "other.txt", cwd=self.tree)
+        self.git("commit", "-qm", "Filter", "--", ".gitattributes", "other.txt", cwd=self.tree)
+        self.assertEqual(self.git("show", "HEAD:other.txt", cwd=self.tree), "SHARED")
+        # The worker has no filter, so its copy and the worktree differ in bytes but not for Git.
+        worker = "grep -qx SHARED other.txt; echo worker >>other.txt"
+        result, kept = self.apply_run(worker)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(kept, [])
+        self.assertEqual(path.read_text(), "LOCAL\nworker\n")
+        result, kept = self.apply_run(worker, "apply", "echo host >>other.txt")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("worktree changed during the apply", result.stderr)
+        self.assertIn("\nother.txt", result.stderr)
+        self.assertEqual(path.read_text(), "LOCAL\nworker\nhost\n")
+        self.assertEqual(len(kept), 1)
+
     def test_edit_during_the_apply_is_reported(self):
         self.prepare_apply()
         outside = "files outside the patch changed"
