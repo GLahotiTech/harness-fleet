@@ -15,7 +15,7 @@ Follow [WORKFLOW.md](WORKFLOW.md) for every change to this repo, docs included. 
 CI (and CONTRIBUTING.md) run exactly these from the repo root:
 
 ```bash
-for script in scripts/*.sh templates/hooks/*.sh; do bash -n "$script" || exit; done
+for script in bin/fleet scripts/*.sh templates/hooks/*.sh; do bash -n "$script" || exit; done
 python3 -B -m unittest discover -s tests -v
 ```
 
@@ -23,6 +23,7 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 
 ## Architecture
 
+- `bin/fleet` is the entry point: `fleet task|review|attack <cli> ...` runs the launcher on the current Git top level, `fleet tree new` calls `scripts/worktree.sh`, `fleet doctor` calls `scripts/doctor.sh`. It sets `FLEET_USAGE` so launcher usage shows the `fleet` form.
 - `scripts/{claude,codex,agy}.sh` are per-CLI launchers (`task`, `review`, `adversarial` modes). Each defines its CLI specifics and then sources the shared `scripts/worker_box.sh`, which owns arg parsing, the bubblewrap sandbox (private home, temp copy of the CLI login, shared network), the temporary worktree copy, and the patch gate. Shared behavior belongs in `worker_box.sh`; keep launcher differences small.
 - Workers only run against linked worktrees directly under `<primary checkout>/.trees/` (created by `scripts/worktree.sh`; resolved via `scripts/project.sh`). Reviews read the committed diff against a base (`--base`, default remote default branch, then primary HEAD).
 - Task mode stages the worker's result in a separate Git dir and checks the patch before applying it to the originating worktree; refused patches are saved and their path printed. Workers never commit or push.

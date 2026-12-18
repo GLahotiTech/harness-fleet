@@ -58,6 +58,22 @@ For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal c
 
 Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
 
+## The `fleet` command
+
+From a clone, `bin/fleet` is a shorter way to run the scripts. Put `bin` on your `PATH` or call it by path. Run `task`, `review` and `attack` from inside the task worktree; the worktree is the current Git top level.
+
+```bash
+cd "$project"
+/path/to/harness-fleet/bin/fleet tree new docs-example   # prints the new worktree path
+cd .trees/docs-example
+fleet task claude brief.md
+fleet review codex
+fleet attack agy -- 'Check failure and retry behavior'
+fleet doctor
+```
+
+`fleet help` lists the commands. The `scripts/` examples above keep working.
+
 ## Add interactive edit guards
 
 ```bash
