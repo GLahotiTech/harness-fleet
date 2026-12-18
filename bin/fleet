@@ -13,6 +13,7 @@ usage_text='Usage:
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
   fleet tree new <name> [base]
   fleet doctor [--fix]
+  fleet update
   fleet uninstall
   fleet version
   fleet help
@@ -48,6 +49,10 @@ case "$command" in
     doctor)
         (( $# == 0 )) || [[ "$1" == --fix && $# == 1 ]] || fail "unexpected argument: $1"
         exec "$engine/scripts/doctor.sh" "$@"
+        ;;
+    update)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        exec bash "$engine/install.sh" --latest
         ;;
     uninstall)
         (( $# == 0 )) || fail "unexpected argument: $1"
