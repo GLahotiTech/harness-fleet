@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -100,6 +101,7 @@ class PortableSetup(unittest.TestCase):
             f"""#!{sys.executable}
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -120,6 +122,8 @@ else:
     assert (work / "tracked.txt").read_text() == "uncommitted\\n"
     assert (work / "new.txt").read_text() == "new file\\n"
     (work / os.environ.get("FAKE_EDIT", "greeting.txt")).write_text("hello\\n")
+    if script := os.environ.get("FAKE_WORKER"):
+        subprocess.run(["bash", "-ec", script], cwd=work, check=True)
     if host := os.environ.get("FAKE_HOST_CHANGE"):
         Path(host).write_text("changed during run\\n")
 if readonly and (expected_base := os.environ.get("FAKE_BASE")):
@@ -216,6 +220,196 @@ for reply in replies:
         self.assertEqual(changed.read_text(), "changed during run\n")
         self.assertFalse((self.tree / "greeting.txt").exists())
         self.assertEqual(len(list(self.setup.glob("*.patch"))), 1)
+
+    def fake_git(self):
+        """Delegate to the real Git, with a host edit or a failure at one point of the patch gate."""
+        state = self.home / "git state"
+        wrapper = self.bin / "git"
+        wrapper.write_text(
+            f"""#!/bin/bash
+state='{state}'
+event=
+case " $* " in
+    *" apply "*"/worker.patch "*) event=apply ;;
+    *" hash-object "*) event=hash-object ;;
+    *" diff --binary "*" -- ")
+        # Full captures: copy, copy check, and the last one before the apply.
+        echo >>"$state/full"
+        [[ $(wc -l <"$state/full") != 3 ]] || event=final-diff ;;
+    *" diff --name-only "*" -- ")
+        [[ ! -e "$state/applied" ]] || event=after-apply ;;
+esac
+edit() {{ (cd '{self.tree}' && bash -ec "$FAKE_GIT_EDIT") && : >"$state/edited"; }}
+if [[ -n "$event" && "$event" == "${{FAKE_GIT_FAIL:-}}" ]]; then
+    exit 1
+fi
+if [[ "$event" == after-apply && "${{FAKE_GIT_AT:-}}" == after-apply ]]; then
+    edit
+fi
+/usr/bin/git "$@"
+code=$?
+[[ "$event" != apply ]] || : >"$state/applied"
+if [[ "$event" == apply || "$event" == final-diff ]] && [[ "$event" == "${{FAKE_GIT_AT:-}}" ]]; then
+    edit
+fi
+exit $code
+"""
+        )
+        wrapper.chmod(0o755)
+        shutil.rmtree(state, ignore_errors=True)
+        state.mkdir()
+        return state
+
+    def apply_run(self, worker="", at="", edit="", fail="", **env):
+        """Run one task on a fresh worktree state; return the result and the kept patches."""
+        self.git("reset", "-q", "--hard", cwd=self.tree)
+        self.git("clean", "-qfd", cwd=self.tree)
+        (self.tree / "tracked.txt").write_text("uncommitted\n")
+        (self.tree / "new.txt").write_text("new file\n")
+        state = self.fake_git()
+        saved = self.env
+        kept = self.home / "kept"
+        shutil.rmtree(kept, ignore_errors=True)
+        kept.mkdir()
+        self.env = saved | env | {
+            "TMPDIR": str(kept),
+            "FAKE_WORKER": worker,
+            "FAKE_GIT_AT": at,
+            "FAKE_GIT_EDIT": edit,
+            "FAKE_GIT_FAIL": fail,
+        }
+        try:
+            result = self.script("agy.sh", "task", self.tree, self.brief, check=False)
+        finally:
+            self.env = saved
+            (self.bin / "git").unlink()
+        if at:
+            self.assertTrue((state / "edited").exists(), "the host edit did not run")
+        return result, list(kept.glob("*.patch"))
+
+    def prepare_apply(self):
+        self.prepare_worker()
+        for name in ("dir/only.txt", "other.txt", "gone.txt", "sub/a.txt"):
+            path = self.tree / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(f"{name}\n")
+        self.git("add", "dir", "other.txt", "gone.txt", "sub", cwd=self.tree)
+        self.git("commit", "-qm", "More files", "--", "dir", "other.txt", "gone.txt", "sub", cwd=self.tree)
+
+    def test_apply_without_a_concurrent_edit(self):
+        self.prepare_apply()
+        self.git("config", "apply.whitespace", "fix", cwd=self.tree)
+        special = ["a b.txt", "line\nbreak.txt", "st*r.txt", ":lead.txt", ":(icase)x.txt", "Zé.txt"]
+        worker = "\n".join(
+            [
+                "rm gone.txt dir/only.txt",
+                "printf 'run \\n' >run.sh; chmod 755 run.sh",
+                "rm other.txt; mkdir other.txt; echo child >other.txt/child",
+                "rm -r sub; echo file >sub",
+                "echo worker >>new.txt",
+            ]
+            + [f"echo special >{shlex.quote('./' + name)}" for name in special]
+        )
+        for env in ({}, {"GIT_LITERAL_PATHSPECS": "1"}, {"GIT_ICASE_PATHSPECS": "1"}):
+            with self.subTest(env=env):
+                result, kept = self.apply_run(worker, **env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(kept, [])
+                self.assertFalse((self.tree / "gone.txt").exists())
+                self.assertFalse((self.tree / "dir").exists())
+                self.assertEqual((self.tree / "run.sh").read_text(), "run \n")
+                self.assertTrue(os.access(self.tree / "run.sh", os.X_OK))
+                self.assertEqual((self.tree / "other.txt/child").read_text(), "child\n")
+                self.assertEqual((self.tree / "sub").read_text(), "file\n")
+                self.assertEqual((self.tree / "new.txt").read_text(), "new file\nworker\n")
+                self.assertEqual((self.tree / "tracked.txt").read_text(), "uncommitted\n")
+                for name in special:
+                    self.assertEqual((self.tree / name).read_text(), "special\n")
+
+    def test_ignored_path_with_pathspec_magic_is_refused(self):
+        self.prepare_apply()
+        (self.repo / ".git/info/exclude").write_text("*.log\n")
+        result, kept = self.apply_run("echo x >'./:(icase)x.log'")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("patch not applied", result.stderr)
+        self.assertIn("\n:(icase)x.log", result.stderr)
+        self.assertFalse((self.tree / "greeting.txt").exists())
+        self.assertEqual(len(kept), 1)
+
+    def test_apply_with_line_ending_attributes(self):
+        self.prepare_apply()
+        (self.tree / ".gitattributes").write_text("*.txt text eol=crlf\n")
+        (self.tree / "other.txt").unlink()
+        self.git("add", ".gitattributes", cwd=self.tree)
+        self.git("commit", "-qm", "Attributes", "--", ".gitattributes", cwd=self.tree)
+        result, _ = self.apply_run("printf 'one\\ntwo\\n' >other.txt")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.tree / "other.txt").read_bytes(), b"one\r\ntwo\r\n")
+
+    def test_edit_during_the_apply_is_reported(self):
+        self.prepare_apply()
+        outside = "files outside the patch changed"
+        into_directory = "rm other.txt; mkdir other.txt; echo child >other.txt/child"
+        cases = {
+            "tracked": ("", "echo host >tracked.txt", "tracked.txt", outside),
+            "untracked": ("", "echo host >new.txt", "new.txt", outside),
+            "new": ("", "echo host >extra.txt", "extra.txt", outside),
+            "patched": ("", "echo host >greeting.txt", "greeting.txt", "\ngreeting.txt"),
+            "mode": ("", "chmod +x greeting.txt", None, "\ngreeting.txt"),
+            "recreated": ("rm gone.txt", "echo host >gone.txt", "gone.txt", "\ngone.txt"),
+            "in new directory": (into_directory, "echo host >other.txt/x", "other.txt/x", outside),
+            "parent": (
+                "echo new >sub/b.txt",
+                "mv sub moved; ln -s moved sub; echo host >extra.txt",
+                "extra.txt",
+                "\nsub/b.txt",
+            ),
+            "parent of deleted": (
+                "rm dir/only.txt",
+                "mkdir elsewhere; ln -s elsewhere dir; echo host >extra.txt",
+                "extra.txt",
+                "\ndir/only.txt",
+            ),
+        }
+        for name, (worker, edit, edited, message) in cases.items():
+            for at in ("apply", "after-apply"):
+                # The second point comes after the patched paths were checked.
+                if at == "after-apply" and message != outside:
+                    continue
+                with self.subTest(name=name, at=at):
+                    result, kept = self.apply_run(worker, at, edit)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("patch applied", result.stderr)
+                    self.assertIn("worktree changed during the apply", result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertEqual(len(kept), 1)
+                    self.assertIn(str(kept[0]), result.stderr)
+                    self.assertTrue((self.tree / "greeting.txt").exists())
+                    if edited:
+                        self.assertEqual((self.tree / edited).read_text(), "host\n")
+
+    def test_outside_edit_after_the_last_full_diff_is_reported(self):
+        self.prepare_apply()
+        result, kept = self.apply_run(at="final-diff", edit="echo host >tracked.txt")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("files outside the patch changed", result.stderr)
+        self.assertEqual((self.tree / "tracked.txt").read_text(), "host\n")
+        self.assertEqual((self.tree / "greeting.txt").read_text(), "hello\n")
+        self.assertEqual(len(kept), 1)
+
+    def test_failed_verification_after_the_apply_is_reported(self):
+        self.prepare_apply()
+        for fail in ("hash-object", "after-apply", "stat"):
+            with self.subTest(fail=fail):
+                if fail == "stat":
+                    (self.bin / "stat").write_text("#!/bin/sh\nexit 1\n")
+                    (self.bin / "stat").chmod(0o755)
+                result, kept = self.apply_run(fail=fail)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("could not verify the worktree after the apply", result.stderr)
+                self.assertNotIn("worktree changed", result.stderr)
+                self.assertEqual((self.tree / "greeting.txt").read_text(), "hello\n")
+                self.assertEqual(len(kept), 1)
 
     def test_worktree_factory_rejects_unsafe_or_duplicate_names(self):
         invalid = self.script("worktree.sh", self.repo, "nested/task", check=False)

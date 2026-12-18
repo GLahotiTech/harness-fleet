@@ -6,6 +6,9 @@ worker_name=${worker_script##*/}
 worker_dir=${worker_script%/*}
 setup_dir=${worker_dir%/*}
 source "$worker_dir/project.sh"
+# Every path given to Git here is a plain name, whatever pathspec settings the caller exported.
+unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+export GIT_LITERAL_PATHSPECS=1
 
 worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
 fail() { worker_message "$*"; exit 2; }
@@ -157,19 +160,51 @@ secret_like_path() {
     return 1
 }
 
+# Drop the paths in patch_paths from a NUL-separated list. Both must be in bytewise order.
+drop_patch_paths() {
+    local LC_ALL=C path next=0 count=${#patch_paths[@]}
+    while IFS= read -r -d '' path; do
+        while (( next < count )) && [[ "${patch_paths[next]}" < "$path" ]]; do
+            next=$((next + 1))
+        done
+        if (( next == count )) || [[ "${patch_paths[next]}" != "$path" ]]; then
+            printf '%s\0' "$path" || return 1
+        fi
+    done
+}
+
+# capture_task_files <head> [outside]: "outside" leaves out the paths in patch_paths.
 capture_task_files() {
-    local path
-    GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --name-only --no-renames -z "$1" \
+    local path scope=${2:-all}
+    local -a tracked
+    tracked=()
+    GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --name-only --no-renames -z "$1" -- \
         >"$run/changed" || return 1
     while IFS= read -r -d '' path; do
         if secret_like_path "$path"; then
             worker_message "tracked change has a secret-like path: $path"
             return 1
         fi
-    done <"$run/changed"
-    GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --binary --no-ext-diff --no-textconv "$1" \
-        >"$run/uncommitted.patch" || return 1
-    git -C "$worktree" ls-files -z --others --exclude-standard >"$run/new"
+    done <"$run/changed" || return 1
+    if [[ "$scope" == outside ]]; then
+        LC_ALL=C sort -z "$run/changed" | drop_patch_paths >"$run/outside" || return 1
+        mv -f -- "$run/outside" "$run/changed" || return 1
+        while IFS= read -r -d '' path; do
+            tracked+=("$path")
+        done <"$run/changed" || return 1
+    fi
+    if [[ "$scope" == outside ]] && (( ${#tracked[@]} == 0 )); then
+        # Without paths, git diff would show every change.
+        : >"$run/uncommitted.patch" || return 1
+    else
+        GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --binary --no-renames --no-ext-diff --no-textconv \
+            "$1" -- ${tracked[@]+"${tracked[@]}"} >"$run/uncommitted.patch" || return 1
+    fi
+    git -C "$worktree" ls-files -z --others --exclude-standard >"$run/new" || return 1
+    if [[ "$scope" == outside ]]; then
+        LC_ALL=C sort -z "$run/new" | drop_patch_paths >"$run/outside" || return 1
+        mv -f -- "$run/outside" "$run/new" || return 1
+    fi
 }
 
 task_fingerprint() {
@@ -180,7 +215,8 @@ task_fingerprint() {
         1) branch=detached ;;
         *) return 1 ;;
     esac
-    printf '%s\n' "$1" "$branch"
+    printf '%s\n' "$1" "$branch" || return 1
+    sha256sum <"$run/changed" || return 1
     sha256sum <"$run/uncommitted.patch" || return 1
     # Secret-like paths contribute only their names and modes.
     while IFS= read -r -d '' path; do
@@ -217,10 +253,11 @@ print(digest.hexdigest())
 PY
 }
 
+# current_fingerprint [outside]
 current_fingerprint() {
     local current_head
     current_head=$(git -C "$worktree" rev-parse HEAD) || return 1
-    capture_task_files "$current_head" || return 1
+    capture_task_files "$current_head" "$@" || return 1
     task_fingerprint "$current_head"
 }
 
@@ -350,17 +387,110 @@ run_worker_box() {
     timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}"
 }
 
+# Are all parents of a path real directories? 0 yes, 1 one is a symlink, 2 one is missing or not a directory.
+check_parents() {
+    local at=$1 rest=$2
+    while [[ "$rest" == */* ]]; do
+        at+=/${rest%%/*}
+        rest=${rest#*/}
+        if [[ -L "$at" ]]; then
+            return 1
+        fi
+        [[ -d "$at" ]] || return 2
+    done
+    return 0
+}
+
+# Compare one path of the applied patch with the worker's copy, as Git sees both.
+# 0 same, 1 different, 2 could not compare. Uses filemode from check_applied_patch.
+check_patch_path() {
+    local path=$1 copy=$work/$1 host=$worktree/$1 parents=0 expected actual modes
+    check_parents "$worktree" "$path" || parents=$?
+    if ! check_parents "$work" "$path" || [[ -L "$copy" || ! -f "$copy" ]]; then
+        # The worker removed this file. A directory may take its place: its files are checked on their own.
+        case "$parents" in
+            1) return 1 ;;
+            2) return 0 ;;
+        esac
+        if [[ -L "$host" ]] || [[ -e "$host" && ! -d "$host" ]]; then
+            return 1
+        fi
+        return 0
+    fi
+    if (( parents != 0 )) || [[ -L "$host" || ! -f "$host" ]]; then
+        return 1
+    fi
+    # Use the worktree's attributes and filters for both files, so line endings do not matter.
+    expected=$(git -C "$worktree" hash-object --path="$path" -- "$copy") || return 2
+    actual=$(git -C "$worktree" hash-object --path="$path" -- "$host") || return 2
+    [[ "$expected" == "$actual" ]] || return 1
+    modes=$(stat -c %a -- "$copy" "$host") || return 2
+    [[ "$modes" =~ ^([0-7]+)$'\n'([0-7]+)$ ]] || return 2
+    if [[ "$filemode" == true ]] &&
+       (( (8#${BASH_REMATCH[1]} & 8#100) != (8#${BASH_REMATCH[2]} & 8#100) )); then
+        return 1
+    fi
+    return 0
+}
+
+# Sets apply_report and fails if the worktree is not what it was before the apply plus the patch.
+check_applied_patch() {
+    local path code outside_after filemode changed= unverified=
+    if ! filemode=$(git -C "$worktree" config --type=bool --default=true core.fileMode); then
+        filemode=true
+        unverified+=$'\n'"core.fileMode could not be read"
+    fi
+    for path in "${patch_paths[@]}"; do
+        code=0
+        check_patch_path "$path" || code=$?
+        case "$code" in
+            0) ;;
+            1) changed+=$'\n'"$path" ;;
+            *) unverified+=$'\n'"$path" ;;
+        esac
+    done
+    if ! outside_after=$(current_fingerprint outside); then
+        unverified+=$'\n'"files outside the patch"
+    elif [[ "$outside_after" != "$outside_before" ]]; then
+        changed+=$'\n'"files outside the patch changed (or HEAD or the branch)"
+    fi
+    apply_report=
+    if [[ -n "$changed" ]]; then
+        apply_report+=$'\n'"the worktree changed during the apply; check \`git diff\` before committing:$changed"
+    fi
+    if [[ -n "$unverified" ]]; then
+        apply_report+=$'\n'"could not verify the worktree after the apply; check \`git diff\` before committing:$unverified"
+    fi
+    [[ -z "$apply_report" ]]
+}
+
+# keep_patch <what happened> <details>: save the patch for the user and make the run fail.
+keep_patch() {
+    local kept
+    failed=1
+    if kept=$(mktemp --suffix=.patch "${worker_name%.sh}-XXXXXX" -p "${TMPDIR:-/tmp}") &&
+       cp -- "$run/worker.patch" "$kept"; then
+        worker_message "$1, kept in $kept"$'\n'"$2"
+    else
+        worker_message "$1, and the patch could not be saved"$'\n'"$2"
+    fi
+}
+
 return_worker_patch() {
-    local refused current kept path checkout relative
+    local refused current outside_before apply_report path checkout relative
+    local -a patch_paths
+    patch_paths=()
     if ((write)); then
         # A repository made inside the box would bring its own config into the git commands below.
         find "$work" -mindepth 2 -name .git -prune -exec rm -rf -- {} +
         hostgit add -A
         hostgit diff --cached --binary --no-renames --no-ext-diff --no-textconv "$before" >"$run/worker.patch"
         if [[ -s "$run/worker.patch" ]]; then
-            hostgit diff --cached --name-only --no-renames -z "$before" >"$run/patch-paths"
+            hostgit diff --cached --name-only --no-renames -z "$before" |
+                LC_ALL=C sort -z >"$run/patch-paths"
             refused=
             while IFS= read -r -d '' path; do
+                patch_paths+=("$path")
                 case "/$path" in
                     */.* | */CLAUDE.md | */AGENTS.md | */GEMINI.md)
                         refused+=$'\n'"$path"
@@ -381,21 +511,31 @@ return_worker_patch() {
                 done
             done <"$run/patch-paths"
             # A rule written inside the box can bring an ignored file into the patch: ask the host's rules.
-            if { git -C "$worktree" check-ignore -z --stdin --no-index || (($? == 1)); } \
-                <"$run/patch-paths" >"$run/ignored"; then
-                refused+=$(tr '\0' '\n' <"$run/ignored")
+            # check-ignore rejects literal pathspecs; a leading ./ keeps a name that begins with ":" plain.
+            if printf './%s\0' "${patch_paths[@]}" >"$run/ignore-query" &&
+               { env -u GIT_LITERAL_PATHSPECS git -C "$worktree" check-ignore -z --stdin --no-index ||
+                     (($? == 1)); } <"$run/ignore-query" >"$run/ignored"; then
+                while IFS= read -r -d '' path; do
+                    refused+=$'\n'"${path#./}"
+                done <"$run/ignored"
             else
                 refused+=$'\n'"could not check patch paths against worktree ignore rules"
             fi
             refused+=$(hostgit diff --cached --raw --no-renames "$before" | grep -E '^:[0-7]+ 1[26]0000 ' || true)
+            # Sample the files outside the patch before the full check, so that no edit to them falls between the two.
+            if ! outside_before=$(current_fingerprint outside); then
+                refused+=$'\n'"could not check the files outside the patch"
+            fi
             if ! current=$(current_fingerprint) || [[ "$current" != "$worktree_before" ]]; then
                 refused+=$'\n'"worktree changed since it was copied or could not be checked"
             fi
-            if ((failed)) || [[ -n "$refused" ]] || ! git -C "$worktree" apply --binary "$run/worker.patch"; then
-                kept=$(mktemp --suffix=.patch "${worker_name%.sh}-XXXXXX" -p "${TMPDIR:-/tmp}")
-                cp -- "$run/worker.patch" "$kept"
-                worker_message "patch not applied, kept in $kept"$'\n'"$refused"
-                failed=1
+            # The worker's bytes are applied as they are: apply.whitespace=fix would change them.
+            if ((failed)) || [[ -n "$refused" ]] ||
+               ! git -C "$worktree" apply --binary --whitespace=nowarn "$run/worker.patch"; then
+                keep_patch "patch not applied" "$refused"
+            elif ! check_applied_patch; then
+                # Undoing the patch could discard the concurrent edit, so only report it.
+                keep_patch "patch applied, but not confirmed" "${apply_report#$'\n'}"
             fi
         fi
     fi

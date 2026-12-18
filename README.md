@@ -80,6 +80,15 @@ The worker receives the required Git history, eligible local changes in task mod
 
 If a patch is refused, the launcher prints where it saved the patch. Inspect it there before applying it manually.
 
+The launcher refuses a non-empty patch when your worktree changed while it was copied or while the worker ran. It checks again after applying a patch. If the worktree changed during the apply, or cannot be verified, the launcher reports that, saves a copy of the patch, and exits nonzero. It does not undo the patch or your edit; check `git diff` before committing.
+
+These checks are meant to catch accidental edits by your editor or another CLI, as Git sees them: HEAD, the branch, the tracked diff, and the paths, modes, and contents of untracked files. They do not cover:
+
+- Ignored files, and the contents of secret-like untracked files or untracked nested repositories.
+- Changes Git hides, for example through `assume-unchanged`, `core.fileMode=false`, or clean filters.
+- Permission changes on patched files other than the owner's execute bit.
+- Edits made and reverted between checks, or made to a file after its last check, including after the launcher exits.
+
 ## Project skills
 
 Use [git-cleanup](.agents/skills/git-cleanup/SKILL.md) to inventory and remove completed Git work, and [doc-update](.agents/skills/doc-update/SKILL.md) to check project documentation. To use them in another project, copy the full skill directories into its `.agents/skills/` for Codex or agy, or into `.claude/skills/` for Claude Code. [Codex skill locations][codex-skills], [Antigravity skill locations][agy-skills], [Claude Code skills][claude-skills].
