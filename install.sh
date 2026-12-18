@@ -4,6 +4,7 @@
 #   ~/.local/share/fleet/current -> <version>, next to the other version directories and the
 #   record `.installed`, which names every directory this install created.
 # Run from a clone it installs that clone's HEAD. Otherwise it installs the latest release.
+# --latest (`fleet update`) always installs the latest release, and needs an existing install.
 # Everything is in functions and `main` is the last line, so a cut-off download runs nothing.
 set -euo pipefail
 
@@ -17,7 +18,7 @@ die() {
 }
 
 usage() {
-    printf 'Usage: install.sh [--uninstall]\n'
+    printf 'Usage: install.sh [--latest | --uninstall]\n'
 }
 
 # Children must not keep the lock open after this script ends.
@@ -141,14 +142,33 @@ find_clone() {
     clone_dir=$dir
 }
 
-# Sets ref to the highest vX.Y.Z tag, or main if there is none. A failed listing is an error.
+# Sets ref to the highest vX.Y.Z tag, or main if there is none, and ref_commit to its full commit.
+# A failed listing is an error.
 resolve_release() {
     local out
-    out=$(nolock git ls-remote --tags --refs -- "$REPO_URL") || die "cannot list the releases of $REPO_URL"
+    out=$(nolock git ls-remote --tags -- "$REPO_URL") || die "cannot list the releases of $REPO_URL"
     ref=$(printf '%s\n' "$out" |
         sed -n 's|.*[[:space:]]refs/tags/\(v[0-9]\+\.[0-9]\+\.[0-9]\+\)$|\1|p' |
         LC_ALL=C sort -V | tail -n 1)
-    [[ -n $ref ]] || ref=main
+    if [[ -n $ref ]]; then
+        # An annotated tag lists its own object and, peeled with ^{}, its commit.
+        ref_commit=$(printf '%s\n' "$out" | awk -v r="refs/tags/$ref" '$2 == r "^{}" {p = $1} $2 == r {t = $1} END {print p ? p : t}')
+    else
+        ref=main
+        ref_commit=$(nolock git ls-remote -- "$REPO_URL" refs/heads/main | awk '{print $1}') || ref_commit=
+        [[ -n $ref_commit ]] || die "cannot find main in $REPO_URL"
+    fi
+}
+
+# Update: the install must exist, and nothing is written when it already has the latest commit.
+check_update() {
+    [[ -L $base/current ]] ||
+        die 'Fleet is not installed. Install it with: curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash'
+    resolve_release
+    if [[ -f $base/current/VERSION && $(sed -n 2p -- "$base/current/VERSION") == "$ref_commit" ]]; then
+        echo "Fleet $old_current is already current."
+        exit 0
+    fi
 }
 
 make_dirs() {
@@ -303,11 +323,12 @@ report() {
 
 do_install() {
     check_state
-    find_clone
+    clone_dir=
+    if [[ $mode == update ]]; then check_update; else find_clone; fi
     if [[ -n $clone_dir ]]; then
         echo "Installing HEAD of the clone at $clone_dir."
     else
-        resolve_release
+        [[ $mode == update ]] || resolve_release
         echo "Installing $ref from $REPO_URL."
     fi
     make_dirs
@@ -362,10 +383,11 @@ do_uninstall() {
 }
 
 main() {
-    local mode=install
+    mode=install
     case ${1-} in
         '') ;;
         --uninstall) mode=uninstall; shift ;;
+        --latest) mode=update; shift ;;
         -h | --help) usage; return 0 ;;
         *) usage >&2; exit 2 ;;
     esac
@@ -377,7 +399,7 @@ main() {
     trap 'exit 143' TERM
     trap 'exit 130' INT
     trap 'exit 129' HUP
-    if [[ $mode == install ]]; then do_install; else do_uninstall; fi
+    if [[ $mode == uninstall ]]; then do_uninstall; else do_install; fi
 }
 
 main "$@"; exit
