@@ -1,0 +1,439 @@
+"""Exercise the quota gate, alone and through the launchers, with fake CLIs."""
+
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_setup  # noqa: E402  (imported as a module so that its tests are not collected twice)
+
+GRACE = 8  # the limit of 1 or 2 seconds, timeout's 2 s kill delay, and a slow machine
+
+
+def agy_reply(*buckets, group="Gemini Models"):
+    return {"command": {"data": {"groups": [{"name": group, "buckets": list(buckets)}]}}}
+
+
+def bucket(fraction, window="weekly", **extra):
+    return {"window": window, "remaining_fraction": fraction, "reset_time": "later", **extra}
+
+
+def codex_reply(used=10, **extra):
+    primary = {"usedPercent": used, "windowDurationMins": 300, "resetsAt": 86460}
+    return {"id": 2, "result": {"rateLimits": {"primary": primary, "secondary": None}, **extra}}
+
+
+def default_interrupt():
+    """Let the child trap INT even if the tests run as a background job, which ignores it."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
+def emit(value):
+    text = value if isinstance(value, str) else json.dumps(value)
+    return f"printf '%s\\n' '{text}'\n"
+
+
+def alive(pid):
+    try:
+        state = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+    return state not in "ZX"
+
+
+class QuotaCase(unittest.TestCase):
+    object_format = "sha1"
+    setUp_repo = test_setup.PortableSetup.setUp
+    run_command = test_setup.PortableSetup.run_command
+    git = test_setup.PortableSetup.git
+    script = test_setup.PortableSetup.script
+    create_worktree = test_setup.PortableSetup.create_worktree
+    fake_workers = test_setup.PortableSetup.fake_workers
+    prepare_worker = test_setup.PortableSetup.prepare_worker
+
+    def setUp(self):
+        self.setUp_repo()
+        scratch = tempfile.TemporaryDirectory(prefix="quota-")
+        self.addCleanup(scratch.cleanup)
+        self.scratch = Path(scratch.name)
+        self.temp = self.scratch / "tmp"
+        self.temp.mkdir()
+        self.pids = self.scratch / "pids"
+        self.env.update(TMPDIR=str(self.temp), WORKER_QUOTA_SECONDS="2")
+        self.addCleanup(self.kill_leftovers)
+
+    def kill_leftovers(self):
+        for pid in self.recorded():
+            if alive(pid):
+                os.kill(pid, signal.SIGKILL)
+
+    def recorded(self):
+        return [int(word) for word in self.pids.read_text().split()] if self.pids.exists() else []
+
+    def fake(self, body, name="cli", path=None):
+        """A Bash CLI that records its process ID before it runs the body."""
+        path = path or self.scratch / name
+        path.write_text(f"#!/bin/bash\necho $$ >>'{self.pids}'\n{body}")
+        path.chmod(0o755)
+        return path
+
+    def child(self, command="exec sleep 30"):
+        """Start a recorded descendant and wait for it."""
+        return f"bash -c 'echo $$ >>\"$1\"; {command}' sh '{self.pids}' &\nwait\n"
+
+    def gate(self, tool, body, minimum=3, model="", binary=None):
+        started = time.monotonic()
+        result = subprocess.run(
+            [self.setup / "scripts/worker_quota.sh", tool, binary or self.fake(body), str(minimum), model],
+            env=self.env,
+            text=True,
+            capture_output=True,
+            timeout=40,
+        )
+        result.seconds = time.monotonic() - started
+        self.assertEqual(result.stdout, "")
+        return result
+
+    def assert_gate(self, result, code, text):
+        self.assertEqual(result.returncode, code, result.stderr)
+        self.assertIn(text, result.stderr)
+        self.assertEqual(len(result.stderr.splitlines()), 1, result.stderr)
+        self.assert_clean()
+
+    def assert_clean(self):
+        self.wait_for(lambda: not any(map(alive, self.recorded())), "a CLI process is left")
+        self.assertEqual(list(self.temp.iterdir()), [])
+
+    def wait_for(self, condition, message):
+        deadline = time.monotonic() + GRACE
+        while not condition():
+            self.assertLess(time.monotonic(), deadline, message)
+            time.sleep(0.02)
+
+
+class GateReaders(QuotaCase):
+    def test_agy_groups_and_tightest_window(self):
+        reply = agy_reply(bucket(0.5, "5h"), bucket(0.2), bucket(0.0, "off", disabled=True))
+        reply["command"]["data"]["groups"].append({"name": "Claude and GPT", "buckets": [bucket(0.9)]})
+        self.assert_gate(
+            self.gate("agy", emit(reply), model="gemini-4-neon-low"),
+            0,
+            "agy quota: 20% left in the tightest window (Gemini Models weekly), resets later",
+        )
+        self.assert_gate(
+            self.gate("agy", emit(reply), model="claude-opus-5-5-low"), 0, "90% left"
+        )
+
+    def test_equality_is_low_despite_float_noise(self):
+        for fraction, minimum in ((0.03, 3), (0.07, 7)):
+            reply = emit(agy_reply(bucket(fraction)))
+            self.assert_gate(self.gate("agy", reply, minimum), 3, f"{minimum}% left")
+        self.assert_gate(self.gate("agy", emit(agy_reply(bucket(0.031)))), 0, "3% left")
+
+    def test_claude_applies_only_the_requested_family(self):
+        text = (
+            "Current session: 40% used · resets 5pm\n"
+            "Current week (all models): 50% used\n"
+            "Current week (Opus): 99% used · resets Monday\n"
+            "Current week (Sonnet only): 70% used · resets Tuesday"
+        )
+        self.assert_gate(
+            self.gate("claude", emit(text), model="sonnet"),
+            0,
+            "claude quota: 30% left in the tightest window (Current week (Sonnet only)), resets Tuesday",
+        )
+        self.assert_gate(self.gate("claude", emit(text), model="opus"), 3, "1% left")
+        self.assert_gate(self.gate("claude", emit(text), model="haiku"), 0, "resets unknown")
+
+    def test_claude_gets_the_token_and_it_is_not_printed(self):
+        self.env["CLAUDE_CODE_OAUTH_TOKEN"] = "secret-token"
+        body = '[[ $CLAUDE_CODE_OAUTH_TOKEN == secret-token && "$*" == "-p /usage" ]] || exit 9\n'
+        result = self.gate("claude", body + emit("Current session: 1% used"))
+        self.assert_gate(result, 0, "99% left")
+        self.assertNotIn("secret-token", result.stderr)
+
+    def test_unknown_answers(self):
+        good = agy_reply(bucket(0.5))
+        cases = {
+            "nonzero": emit(good) + "exit 7\n",
+            "invalid": emit("not json"),
+            "several": emit(good) + emit(good),
+            "empty": "",
+            "shape": emit({"command": {"data": {"groups": {}}}}),
+            "string value": emit(agy_reply(bucket(0.5), bucket("0.5"))),
+            "missing value": emit(agy_reply({"window": "weekly"})),
+            "nan": emit('{"command":{"data":{"groups":[{"name":"Gemini","buckets":'
+                        '[{"remaining_fraction":NaN}]}]}}}'),
+            "no window": emit(agy_reply(bucket(0.5), group="Other")),
+        }
+        for label, body in cases.items():
+            with self.subTest(label):
+                self.assert_gate(self.gate("agy", body), 4, "agy quota unreadable: ")
+        self.assert_gate(self.gate("claude", emit("Current session: n/a% used")), 4, "not a number")
+        self.assert_gate(self.gate("claude", emit("nothing")), 4, "no window applies")
+        missing = self.scratch / "missing"
+        for tool in ("agy", "claude", "codex"):
+            with self.subTest(tool):
+                self.assert_gate(self.gate(tool, "", binary=missing), 4, "unreadable")
+
+    def test_a_low_window_refuses_even_if_another_is_unreadable(self):
+        session = "Current session: n/a% used\nCurrent week (all models): "
+        low = codex_reply(99)
+        low["result"]["rateLimits"]["secondary"] = {}
+        denied = codex_reply(None, ordinaryUsageAllowed=False)
+        cases = (
+            ("claude", emit(session + "100% used"), 3, "0% left"),
+            ("claude", emit(session + "50% used"), 4, "not a number"),
+            ("agy", emit(agy_reply(bucket("x", "5h"), bucket(0.01))), 3, "1% left"),
+            ("codex", self.server(low), 3, "1% left"),
+            ("codex", self.server(denied), 3, "(codex usage not allowed)"),
+        )
+        for tool, body, code, text in cases:
+            with self.subTest(tool=tool, text=text):
+                self.assert_gate(self.gate(tool, body), code, text)
+
+    def test_a_cli_that_exits_leaves_no_child(self):
+        # The child records itself before the CLI answers, and keeps running in the background.
+        child = f"bash -c 'echo $$ >>\"$1\"; exec sleep 30' sh '{self.pids}' >/dev/null &\n"
+        child += f"until (($(wc -l <'{self.pids}') > 1)); do sleep 0.01; done\n"
+        for tool, answer in (
+            ("agy", emit(agy_reply(bucket(0.5)))),
+            ("claude", emit("Current session: 50% used")),
+            ("codex", self.server(codex_reply(50))),
+        ):
+            with self.subTest(tool):
+                self.pids.unlink(missing_ok=True)
+                self.assert_gate(self.gate(tool, child + answer), 0, "50% left")
+                self.assertEqual(len(self.recorded()), 2)
+
+    def test_wrong_usage(self):
+        for args in ((), ("other", "x", "3"), ("agy", "x", "many"), ("agy", "x")):
+            result = self.run_command(self.setup / "scripts/worker_quota.sh", *args, check=False)
+            self.assertEqual(result.returncode, 1, args)
+            self.assertIn("Usage:", result.stderr)
+
+    def server(self, *replies, after=""):
+        """A fake app-server that reads the three requests, answers, and leaves."""
+        return "read -r a; read -r b; read -r c\n" + "".join(map(emit, replies)) + after
+
+    def test_codex_reads_the_answer_after_notifications_and_exit(self):
+        notes = [{"method": "note", "params": {"id": 2}}] * 50 + ["not json", '"id" but not JSON']
+        result = self.gate("codex", self.server(*notes, codex_reply(40)))
+        self.assert_gate(
+            result,
+            0,
+            "codex quota: 60% left in the tightest window (codex 300 min), resets 1970-01-02T00:01+00:00",
+        )
+
+    def test_codex_answer_split_across_writes_and_longer_than_a_chunk(self):
+        text = json.dumps(codex_reply(98, padding="x" * 10000))
+        body = self.server() + (
+            f"printf '%s' '{text[:20]}'; sleep 0.2; printf '%s' '{text[20:9000]}'; sleep 0.2\n"
+            f"printf '%s\\n' '{text[9000:]}'; exec sleep 30\n"
+        )
+        result = self.gate("codex", body)
+        self.assert_gate(result, 3, "2% left")
+        self.assertLess(result.seconds, GRACE)
+
+    def test_codex_refusals_and_bad_values(self):
+        refused = codex_reply(10, ordinaryUsageAllowed=False)
+        self.assert_gate(self.gate("codex", self.server(refused)), 3, "(codex usage not allowed)")
+        for reply in ({"id": 2, "error": {"message": "no"}}, codex_reply("10"), {"id": 2, "result": {}}):
+            with self.subTest(reply=reply):
+                self.assert_gate(self.gate("codex", self.server(reply)), 4, "codex quota unreadable")
+        closed = self.gate("codex", self.server(after="printf '{\"id\"'\n"))
+        self.assert_gate(closed, 4, "closed before it answered")
+
+    def test_hung_and_endless_clis_are_stopped(self):
+        self.env["WORKER_QUOTA_SECONDS"] = "1"
+        cases = {
+            "hung": "exec sleep 30\n",
+            "ignores TERM": "trap '' TERM\nsleep 30\n",
+            "has a child": self.child(),
+            "has a stubborn child": self.child('trap "" TERM; exec sleep 30'),
+        }
+        servers = {
+            "silent": "exec sleep 30\n",
+            "noisy": "while :; do echo '{\"id\":1}'; sleep 0.01; done\n",
+            "flood of lines": "exec yes '\"id\"'\n",
+            "no newlines": "while :; do printf '%01000d' 0; done\n",
+            "stubborn": "trap '' TERM\n" + self.child("exec sleep 30"),
+        }
+        for tool, bodies in (("agy", cases), ("claude", cases), ("codex", servers)):
+            for label, body in bodies.items():
+                with self.subTest(tool=tool, case=label):
+                    result = self.gate(tool, body)
+                    self.assert_gate(result, 4, f"{tool} quota unreadable: ")
+                    self.assertLess(result.seconds, GRACE)
+
+    def test_line_cap_and_temporary_directory_failure(self):
+        self.env["WORKER_QUOTA_SECONDS"] = "30"
+        result = self.gate("codex", "yes | tr -d '\\n'\n")
+        self.assert_gate(result, 4, "too long a line")
+        self.env["TMPDIR"] = str(self.scratch / "absent")
+        result = self.gate("agy", emit(agy_reply(bucket(0.5))))
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("no temporary directory", result.stderr)
+
+    def test_locale_is_kept_for_the_cli_and_not_for_numbers(self):
+        installed = subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.split()
+        comma = next((name for name in installed if name.lower().startswith(("de_", "fr_"))), None)
+        if not comma and shutil.which("localedef"):
+            built = self.scratch / "locales"
+            built.mkdir()
+            command = ["localedef", "-i", "de_DE", "-f", "UTF-8", built / "de_DE.UTF-8"]
+            if subprocess.run(command, capture_output=True).returncode == 0:
+                comma = "de_DE.UTF-8"
+                self.env["LOCPATH"] = str(built)
+        seen = self.scratch / "locale"
+        record = f"printf '%s\\n' \"${{LC_ALL-unset}}\" >'{seen}'\n" + emit(agy_reply(bucket(0.305)))
+        for locale in (None, "C.UTF-8", comma):
+            self.env.pop("LC_ALL", None)
+            if locale:
+                self.env["LC_ALL"] = locale
+            self.assert_gate(self.gate("agy", record), 0, "quota: 31% left")
+            self.assertEqual(seen.read_text().strip(), locale or "unset")
+        if not comma:
+            self.skipTest("no comma-decimal locale available; only C.UTF-8 and unset were checked")
+
+    def test_signals_stop_the_cli(self):
+        self.env["WORKER_QUOTA_SECONDS"] = "30"
+        stubborn = "trap '' TERM\n" + self.child()
+        for tool in ("agy", "codex"):
+            for number, code in ((signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)):
+                with self.subTest(tool=tool, signal=number):
+                    self.pids.unlink(missing_ok=True)
+                    process = subprocess.Popen(
+                        [self.setup / "scripts/worker_quota.sh", tool, self.fake(stubborn), "3"],
+                        env=self.env,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        preexec_fn=default_interrupt,
+                    )
+                    self.addCleanup(process.kill)
+                    self.wait_for(lambda: len(self.recorded()) == 2, "the CLI did not start")
+                    process.send_signal(number)
+                    time.sleep(0.1)
+                    process.send_signal(number)
+                    process.communicate(timeout=GRACE)
+                    self.assertEqual(process.returncode, code)
+                    self.assert_clean()
+
+
+class GateInLaunchers(QuotaCase):
+    def setUp(self):
+        super().setUp()
+        self.prepare_worker()
+        self.env["WORKER_QUOTA_MIN"] = "3"
+
+    def quota_cli(self, tool, body):
+        self.fake(body, path=(self.bin / tool).resolve())
+
+    def replies(self, left):
+        percent = 100 - left
+        return {
+            "agy": emit(agy_reply(bucket(left / 100))),
+            "claude": emit(f"Current session: {percent}% used"),
+            "codex": "read -r a; read -r b; read -r c\n" + emit(codex_reply(percent)),
+        }
+
+    def test_enough_low_and_unknown(self):
+        for left, code, text in ((50, 0, "50% left"), (3, 2, "3% left"), (None, 0, "unreadable")):
+            for tool, body in self.replies(left or 0).items():
+                with self.subTest(tool=tool, left=left):
+                    self.quota_cli(tool, body if left is not None else "exit 1\n")
+                    result = self.script(f"{tool}.sh", "review", self.tree, check=False)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    self.assertIn(f"{tool} quota", result.stderr)
+                    self.assertIn(text, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "" if code else "done")
+                    self.assertEqual("running anyway" in result.stderr, left is None)
+
+    def test_zero_minimum_skips_the_check(self):
+        self.env["WORKER_QUOTA_MIN"] = "0"
+        self.quota_cli("agy", "exit 1\n")
+        self.script("agy.sh", "review", self.tree)
+        self.assertEqual(self.recorded(), [])
+
+    def test_signal_to_the_launcher_stops_the_check_and_the_run(self):
+        self.env["WORKER_QUOTA_SECONDS"] = "30"
+        # Each case is (tool, signal, whether the whole process group gets it, as from a terminal).
+        cases = (
+            ("agy", signal.SIGINT, False),
+            ("agy", signal.SIGINT, True),
+            ("claude", signal.SIGTERM, False),
+            ("claude", signal.SIGHUP, True),
+            ("codex", signal.SIGTERM, True),
+            ("codex", signal.SIGHUP, False),
+        )
+        for tool, number, group in cases:
+            with self.subTest(tool=tool, signal=number, group=group):
+                self.quota_cli(tool, "trap '' TERM\n" + self.child())
+                self.interrupt(tool, number, group)
+
+    def interrupt(self, tool, number, group):
+        self.pids.unlink(missing_ok=True)
+        process = subprocess.Popen(
+            [self.setup / "scripts" / f"{tool}.sh", "review", self.tree],
+            cwd=self.repo,
+            env=self.env,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+            preexec_fn=default_interrupt,
+        )
+        self.addCleanup(process.kill)
+        self.wait_for(lambda: len(self.recorded()) == 2, "the CLI did not start")
+        send = (lambda: os.killpg(process.pid, number)) if group else (lambda: process.send_signal(number))
+        send()
+        time.sleep(0.1)
+        send()
+        out, err = process.communicate(timeout=GRACE)
+        self.assertEqual(process.returncode, 2, err)
+        self.assertIn("quota check interrupted", err)
+        self.assertEqual(out, "")
+        self.assert_clean()
+
+
+class Requirements(QuotaCase):
+    def test_launchers_require_jq(self):
+        only = self.scratch / "path"
+        only.mkdir()
+        for name in ("bash", "realpath", "bwrap", "git", "python3", "timeout"):
+            if found := shutil.which(name):
+                (only / name).symlink_to(found)
+        if not (only / "bwrap").exists():
+            (only / "bwrap").symlink_to("/usr/bin/true")
+        self.create_worktree()
+        self.env["PATH"] = str(only)
+        for tool in ("agy", "claude", "codex"):
+            result = self.script(f"{tool}.sh", "review", self.tree, check=False)
+            self.assertIn("Required command missing: jq", result.stderr)
+
+    def test_doctor_checks_the_jq_version(self):
+        jq = self.bin / "jq"
+        accepted = ("1.8.1", "1.8.1-4ubuntu2", "1.8.1+dfsg-1", "1.10")
+        refused = ("1.7.1", "1.8.0-4ubuntu2", "1.8.1rc1", "1.8.1-rc1", "1.8rc1")
+        for version in accepted + refused:
+            with self.subTest(version):
+                jq.write_text(f"#!/bin/sh\necho jq-{version}\n")
+                jq.chmod(0o755)
+                result = self.script("doctor.sh", check=False)
+                if version in accepted:
+                    self.assertIn(f"jq: {version}\n", result.stdout)
+                    self.assertNotIn("need 1.8.1", result.stderr)
+                else:
+                    self.assertIn(f"jq: {version}, need 1.8.1 or newer", result.stderr)
+                    self.assertEqual(result.returncode, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,7 +26,7 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 - `scripts/{claude,codex,agy}.sh` are per-CLI launchers (`task`, `review`, `adversarial` modes). Each defines its CLI specifics and then sources the shared `scripts/worker_box.sh`, which owns arg parsing, the bubblewrap sandbox (private home, temp copy of the CLI login, shared network), the temporary worktree copy, and the patch gate. Shared behavior belongs in `worker_box.sh`; keep launcher differences small.
 - Workers only run against linked worktrees directly under `<primary checkout>/.trees/` (created by `scripts/worktree.sh`; resolved via `scripts/project.sh`). Reviews read the committed diff against a base (`--base`, default remote default branch, then primary HEAD).
 - Task mode stages the worker's result in a separate Git dir and checks the patch before applying it to the originating worktree; refused patches are saved and their path printed. Workers never commit or push.
-- `scripts/worker_quota.py` is the quota gate that refuses runs when a CLI's quota is low. `scripts/worker_prompts/` holds review/adversarial prompts.
+- `scripts/worker_quota.sh` (Bash and jq) is the quota gate that refuses runs when a CLI's quota is low. `scripts/worker_prompts/` holds review/adversarial prompts.
 - `scripts/install-hooks.py` + `templates/hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
 - Env overrides: `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN`/`UV_BIN`, `<CLI>_MODEL`, `<CLI>_TIMEOUT`, `<CLI>_EFFORT` (Claude, Codex).
 - `AGENTS.md` is a symlink to this file, so Codex and `agy` read the same instructions. Edit `CLAUDE.md` only.

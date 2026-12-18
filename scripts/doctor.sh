@@ -12,6 +12,22 @@ else
     printf 'bash: %s, need 5.2 or newer\n' "$bash_version" >&2
     missing=1
 fi
+if command -v jq >/dev/null; then
+    jq_version=$(jq --version 2>/dev/null) || jq_version=unknown
+    jq_version=${jq_version#jq-}
+    # Drop a packaging suffix such as -4ubuntu2 or +dfsg-1; a prerelease such as 1.8.1rc1 stays.
+    jq_number=$jq_version
+    [[ ! "$jq_version" =~ ^([0-9.]+)(-[0-9]|\+(dfsg|ds))[0-9A-Za-z.+~-]*$ ]] || jq_number=${BASH_REMATCH[1]}
+    if version_at_least "$jq_number" 1.8.1; then
+        printf 'jq: %s\n' "$jq_version"
+    else
+        printf 'jq: %s, need 1.8.1 or newer\n' "$jq_version" >&2
+        missing=1
+    fi
+else
+    printf 'jq: missing, need 1.8.1 or newer\n' >&2
+    missing=1
+fi
 for command in git python3 timeout bwrap; do
     if command -v "$command" >/dev/null; then
         printf '%s: %s\n' "$command" "$(command -v "$command")"
