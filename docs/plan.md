@@ -30,7 +30,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 - Open one tracking issue per phase and link it here once it exists. Open one issue per feature outcome, using the open-point template, and link it from the phase issue.
 - Open as few pull requests as possible. Build and review each feature on its own branch, as one commit plus fixes. Merge the finished features of a batch into one integration branch, and open one pull request for it.
 - Keep each feature small, about 400 changed lines or fewer, excluding tests, so that the pull request can be read feature by feature.
-- Follow the phase order. Start a feature only after everything it depends on is on main or on the integration branch of its batch.
+- Follow the phase order. Start a feature only after everything it depends on is on main or on the integration branch of its batch. The maintainer agrees to building on that branch. Any other unmerged branch needs agreement first, as the [workflow](../WORKFLOW.md) says.
 - While a pull request waits for the maintainer, plan and critique the next independent feature. Do not build on it before it has merged, unless the maintainer agrees.
 - A feature that writes to a project or a home directory ships with its removal ([#34](https://github.com/GLahotiTech/harness-fleet/issues/34)).
 
