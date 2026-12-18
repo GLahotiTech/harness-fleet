@@ -8,7 +8,7 @@ Harness Fleet is being reshaped into a single `fleet` command that your agent ca
 
 ## Install on Linux
 
-You need Git, Bash, GNU coreutils, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. On Debian 12 or Ubuntu 24.04, install the system packages. Copy the HTTPS clone URL from this repository's **Code** menu.
+You need Ubuntu 26.04, Git, Bash 5.2 or newer, GNU coreutils, Python 3.11 or newer (CI tests 3.14), and bubblewrap with user namespaces available. Install the system packages, then copy the HTTPS clone URL from this repository's **Code** menu.
 
 ```sh
 sudo apt-get update

@@ -80,7 +80,7 @@ How to install it:
 
 `fleet init [--suggest]` runs these steps, then shows the whole change as a diff. It never commits.
 
-1. **Prerequisites.** It checks Git, Bash 3.2 or newer, jq, and the sandbox: bubblewrap with user namespaces on Linux, Seatbelt on macOS. `fleet doctor --fix` prints the exact remedy for each missing piece.
+1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces on Linux, Seatbelt on macOS. `fleet doctor --fix` prints the exact remedy for each missing piece.
 2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and offers to run it. At least one CLI is required, and two families make reviews independent.
 3. **Instruction file.** Fleet adds one marked block (`<!-- fleet:start -->` … `<!-- fleet:end -->`) to the project's own instruction file:
    - neither file exists: create `CLAUDE.md` with the block, and link `AGENTS.md` to it;
@@ -144,6 +144,7 @@ Rules:
 
 ## Platforms and dependencies
 
-- **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 3.2 or newer, which macOS ships. Your login shell can be zsh, fish, or anything else. Fleet has no Python dependency and works on repositories in any language.
-- **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. macOS 15 and later include it; Linux distributions package it.
+- **Systems:** the latest Ubuntu LTS and the latest macOS.
+- **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 5.2 or newer, found first on `PATH`. macOS ships Bash 3.2, so install a current Bash with Homebrew. Your login shell can be zsh, fish, or anything else. Fleet has no Python dependency and works on repositories in any language.
+- **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. It needs jq 1.8.1 or newer: Homebrew on macOS, the distribution package on Ubuntu.
 - **Sandbox:** bubblewrap on Linux, and Seatbelt (`sandbox-exec`) with APFS clones on macOS. Seatbelt is deprecated by Apple but is still the mechanism other agent CLIs use. A Lima VM is the fallback if it stops working.
