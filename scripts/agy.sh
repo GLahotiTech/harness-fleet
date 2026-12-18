@@ -106,22 +106,26 @@ if (( status == 124 || status == 137 )); then
 fi
 
 # agy exits 0 with status SUCCESS when a denied tool ended the run, so read the result itself.
-failed=0
-python3 -I - "$run/result" "$status" <<'PY' || failed=1
-import json
-import sys
+# One JSON object is the result. Any failure, jq's included, fails the run; the patch still goes
+# through the gate.
+agy_result() {
+    jq -Rsr --argjson status "$status" '
+        (try fromjson catch null) as $result
+        | if ($result | type) != "object"
+          then "agy.sh: agy gave no JSON result (exit \($status))\n" | halt_error(1)
+          else $result end
+        | (.response | select(type == "string")),
+          (if $status != 0 or .status != "SUCCESS"
+                or (.denied_actions != null and .denied_actions != [])
+                or (.response | type) != "string" or (.response | test("\\S") | not)
+           then "agy.sh: run failed: exit \($status), status \(.status | tojson), denied \(.denied_actions | tojson)\n"
+                | halt_error(1)
+           else empty end)
+    ' "$run/result"
+}
 
-try:
-    with open(sys.argv[1]) as file:
-        result = json.load(file)
-    response = result.get("response") or ""
-except (ValueError, AttributeError):
-    sys.exit(f"agy.sh: agy gave no JSON result (exit {sys.argv[2]})")
-print(response)
-denied = result.get("denied_actions")
-if sys.argv[2] != "0" or result.get("status") != "SUCCESS" or not response.strip() or denied:
-    sys.exit(f"agy.sh: run failed: exit {sys.argv[2]}, status {result.get('status')}, denied {denied}")
-PY
+failed=0
+agy_result || failed=1
 
 return_worker_patch
 exit "$failed"
