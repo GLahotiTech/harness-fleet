@@ -17,7 +17,7 @@ Check `pgrep -af unittest`, `uptime` and `nproc` first. If another suite is runn
 python3 -B -m unittest discover -s tests --durations 50
 ```
 
-- The durations include `setUp` and cleanups, but not `setUpClass` or imports. `--durations 0 -v` lists every test. Add them up per class and per module.
+- `--durations` needs Python 3.12 or newer. The durations include `setUp` and cleanups, but not `setUpClass` or imports. `--durations 0 -v` lists every test. Add them up per class and per module.
 - Compare with the time of the CI step. CI runs the modules one after another.
 - Look for repeated `git init` and tree copies in `setUp`, `subTest` loops that start a launcher or `fleet` each time, loops that kill or fail a command at every step, real `sleep` and timeouts, and many short `jq` or `git` processes.
 - A slow test can point at a slow script. Fix the script if users wait for it too.
@@ -60,11 +60,12 @@ Let the measurements decide the order. Prefer the largest saving for the least e
 4. Test pure logic by calling the script or function directly. Keep at least one test of each path through the real entry point.
 5. Split a module that dominates a parallel run.
 
-A parallel local run gives quick feedback. Give it a log directory outside the checkout, and fewer jobs than cores:
+A parallel local run gives quick feedback. Give it a log directory outside the checkout, and use about half the cores:
 
 ```bash
 logs=$(mktemp -d)
-printf '%s\n' tests/test_*.py | xargs -P 4 -I{} sh -c \
+jobs=$(( ($(nproc) + 1) / 2 ))
+printf '%s\n' tests/test_*.py | xargs -P "$jobs" -I{} sh -c \
     'm=$(basename "$1" .py); python3 -B -m unittest "tests.$m" >"$2/$m.log" 2>&1 || { echo "FAILED $m"; exit 1; }' sh {} "$logs"
 ```
 
