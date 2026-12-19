@@ -90,11 +90,6 @@ if command -v bwrap >/dev/null; then
     fi
 fi
 found=0
-declare -A install_command=(
-    [claude]='curl -fsSL https://claude.ai/install.sh | bash'
-    [codex]='curl -fsSL https://chatgpt.com/codex/install.sh | sh'
-    [agy]='curl -fsSL https://antigravity.google/cli/install.sh | bash'
-)
 cli_fixes=()
 for tool in agy claude codex uv; do
     variable=${tool^^}_BIN

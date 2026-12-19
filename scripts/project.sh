@@ -49,3 +49,10 @@ version_at_least() {
     done
     return 0
 }
+
+# How to install each vendor CLI. doctor.sh and vendor_login.sh both print these.
+declare -gA install_command=(
+    [claude]='curl -fsSL https://claude.ai/install.sh | bash'
+    [codex]='curl -fsSL https://chatgpt.com/codex/install.sh | sh'
+    [agy]='curl -fsSL https://antigravity.google/cli/install.sh | bash'
+)

@@ -69,6 +69,10 @@ class Base(unittest.TestCase):
         self.env = {
             "PATH": "/usr/local/bin:/usr/bin:/bin",
             "HOME": str(self.home),
+            # Never reach a real CLI from init's login check.
+            "CLAUDE_BIN": "/nonexistent",
+            "CODEX_BIN": "/nonexistent",
+            "AGY_BIN": "/nonexistent",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
             "GIT_AUTHOR_NAME": "Fixture",
