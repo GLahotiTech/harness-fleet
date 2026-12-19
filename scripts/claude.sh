@@ -14,9 +14,10 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota]
-  scripts/claude.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]
-  scripts/claude.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]'
+  scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -85,64 +86,18 @@ check_claude_result() {
 
 parse_worker_args "$@"
 
-model=${CLAUDE_MODEL:-}
-if [[ -z "$model" ]]; then
-    if [[ "$mode" == adversarial ]]; then
-        model=opus
-    else
-        model=sonnet
-    fi
-fi
-case "$model" in
-    haiku) model_cat=low ;;
-    sonnet) model_cat=mid ;;
-    opus) model_cat=high ;;
-    fable) model_cat=sota ;;
-    *) fail "Unknown or disallowed CLAUDE_MODEL: $model" ;;
-esac
-if [[ "$model_cat" == sota ]] && (( ! sota )); then
-    fail "Model $model is SOTA; pass --sota to use it"
-fi
-if [[ "$mode" == adversarial && "$model_cat" != high && "$model_cat" != sota ]]; then
-    fail "Adversarial mode requires a High or SOTA model, got $model ($model_cat)"
-fi
-
-effort=${CLAUDE_EFFORT:-}
-if [[ -z "$effort" ]]; then
-    if [[ "$mode" != adversarial && "$model_cat" == low ]]; then
-        effort=low
-    else
-        effort=medium
-    fi
-fi
-case "$effort" in
-    low|medium|high) ;;
-    *) fail "Invalid CLAUDE_EFFORT: $effort (must be low, medium, or high)" ;;
-esac
-if [[ "$mode" == adversarial && "$effort" == low ]]; then
-    fail "Adversarial mode does not allow CLAUDE_EFFORT=low"
-fi
+select_model claude
 
 parse_worker_timeout CLAUDE_TIMEOUT
+save_step claude
 
 claude_bin=$(worker_binary claude "${CLAUDE_BIN:-}") ||
     fail "Expected a native claude executable on PATH or at CLAUDE_BIN"
 
-token_file=
-oauth_token=
 creds=
-if [[ -n "${CLAUDE_TOKEN_FILE+x}" ]]; then
-    [[ -f "$CLAUDE_TOKEN_FILE" ]] || fail "CLAUDE_TOKEN_FILE does not exist: $CLAUDE_TOKEN_FILE"
-    token_file=$CLAUDE_TOKEN_FILE
-elif [[ -f "$HOME/.claude/worker-oauth-token" ]]; then
-    token_file=$HOME/.claude/worker-oauth-token
-fi
+claude_token || fail "$token_problem"
 
-if [[ -n "$token_file" ]]; then
-    oauth_token=$(<"$token_file")
-    oauth_token=${oauth_token%"${oauth_token##*[![:space:]]}"}
-    [[ -n "$oauth_token" ]] || fail "Token file is empty: $token_file"
-else
+if [[ -z "$token_file" ]]; then
     creds=$HOME/.claude/.credentials.json
     [[ -f "$creds" ]] || fail "claude is not logged in: $creds is missing"
 fi
@@ -164,6 +119,7 @@ else
     check_worker_quota claude "$claude_bin" "$model"
 fi
 
+announce_model
 copy_worker_tree
 build_worker_box
 
@@ -214,4 +170,5 @@ failed=0
 check_claude_result || failed=1
 
 return_worker_patch
+(( failed )) || ask_second_review
 exit "$failed"

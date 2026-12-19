@@ -6,11 +6,22 @@ set -euo pipefail
 self=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${self%/*/*}
 source "$engine/scripts/project.sh"
+source "$engine/scripts/registry.sh"
+source "$engine/scripts/config.sh"
 
 usage_text='Usage:
   fleet task <claude|codex|agy> <brief.md> [--read-only] [--sota]
-  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
-  fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
+                [--tier <tier>] [--effort <low|medium|high>]
+  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--strict]
+                [--tier <tier>] [--effort <low|medium|high>]
+  fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
+                [--tier <tier>] [--effort <low|medium|high>] [--] [focus text]
+  fleet critique <claude|codex|agy> <plan.md> [--sota]
+                [--tier <tier>] [--effort <low|medium|high>]
+  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--sota]
+  fleet models
+  fleet quota
+  fleet config critical <add|rm|ls> [<glob>]
   fleet tree new <name> [base]
   fleet doctor [--fix]
   fleet init
@@ -18,7 +29,9 @@ usage_text='Usage:
   fleet uninstall [--project]
   fleet version
   fleet help
-Run task, review and attack from inside a task worktree under .trees/.
+A task that writes runs only inside a task worktree under .trees/. review, attack, critique and
+task --read-only run in any checkout of the project and leave it unchanged.
+handoff runs the saved step of the newest run (or of --from) on another CLI at the same tier.
 init, update --project and uninstall --project work on the current Git checkout.'
 
 fail() {
@@ -80,6 +93,34 @@ case "$command" in
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec bash "$engine/install.sh" --uninstall
         ;;
+    models)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        fail() { printf 'fleet: %s\n' "$1" >&2; exit 2; }
+        if project_at "$PWD"; then
+            registry_load "$main" "$project_top"
+        else
+            echo 'Not in a Git project: this is Fleet'"'"'s own list.'
+            registry_load
+        fi
+        registry_print
+        ;;
+    handoff)
+        (( $# )) || fail 'missing CLI for handoff'
+        project_at "$PWD" || fail 'not inside a Git project'
+        export FLEET_USAGE=$usage_text
+        exec "$engine/scripts/handoff.sh" "$project_top" "$@"
+        ;;
+    quota)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        exec "$engine/scripts/quota.sh"
+        ;;
+    config)
+        [[ ${1-} == critical && ${2-} == @(add|rm) && $# == 3 || ${1-} == critical && ${2-} == ls && $# == 2 ]] ||
+            fail 'expected: config critical <add|rm|ls> [<glob>]'
+        project_at "$PWD" || fail 'not inside a Git project'
+        fail() { printf 'fleet: %s\n' "$1" >&2; exit 2; }
+        config_critical "$project_top" "$2" "${3-}"
+        ;;
     tree)
         [[ ${1-} == new ]] || fail 'expected: tree new <name> [base]'
         shift
@@ -87,7 +128,7 @@ case "$command" in
         project_at "$PWD" || fail 'not inside a Git project'
         exec "$engine/scripts/worktree.sh" "$main" "$@"
         ;;
-    task | review | attack)
+    task | review | attack | critique)
         (( $# )) || fail "missing CLI for $command"
         cli=$1
         shift

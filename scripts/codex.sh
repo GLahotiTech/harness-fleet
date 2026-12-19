@@ -17,9 +17,10 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota]
-  scripts/codex.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]
-  scripts/codex.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]'
+  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -28,55 +29,20 @@ if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
 fi
 parse_worker_args "$@"
 
-model=${CODEX_MODEL-}
-if [[ ! -v CODEX_MODEL ]]; then
-    if [[ "$mode" == adversarial ]]; then
-        model=gpt-6.2-sol
-    else
-        model=gpt-6.1-terra
-    fi
-fi
-case "$model" in
-    gpt-6-luna) model_cat=low ;;
-    gpt-6.1-terra) model_cat=mid ;;
-    gpt-6.2-sol) model_cat=high ;;
-    gpt-6.3-astra) model_cat=sota ;;
-    *) fail "Unknown or disallowed CODEX_MODEL: $model" ;;
-esac
-if [[ "$model_cat" == sota ]] && (( ! sota )); then
-    fail "Model $model is SOTA; pass --sota to use it"
-fi
-if [[ "$mode" == adversarial && "$model_cat" != high && "$model_cat" != sota ]]; then
-    fail "Adversarial mode requires a High or SOTA model, got $model ($model_cat)"
-fi
-
-effort=${CODEX_EFFORT-}
-if [[ ! -v CODEX_EFFORT ]]; then
-    if [[ "$mode" != adversarial && "$model_cat" == low ]]; then
-        effort=low
-    else
-        effort=medium
-    fi
-fi
-case "$effort" in
-    low|medium|high) ;;
-    *) fail "Invalid CODEX_EFFORT: $effort (must be low, medium, or high)" ;;
-esac
-if [[ "$mode" == adversarial && "$effort" == low ]]; then
-    fail "Adversarial mode does not allow CODEX_EFFORT=low"
-fi
+select_model codex
 
 parse_worker_timeout CODEX_TIMEOUT
+save_step codex
 
 codex_bin=$(worker_binary codex "${CODEX_BIN:-}") ||
     fail "Expected a native codex executable on PATH or at CODEX_BIN"
 bin_dir=$(dirname -- "$codex_bin")
 release=$(dirname -- "$bin_dir")
 box_home=$(realpath -- "$HOME")
-# The linked worktree is inside main, so this also rejects any overlap with the worktree.
+# The release directory is mounted read-only at its own path, so it may not overlap the checkout.
 if [[ "${bin_dir##*/}" != bin || "$box_home/.codex/" == "${release%/}/"* ||
       "$box_home/.local/bin/" == "${release%/}/"* ||
-      "$release/" == "$main/"* || "$main/" == "${release%/}/"* ||
+      "$release/" == "$worktree/"* || "$worktree/" == "${release%/}/"* ||
       ! -f "$codex_bin" || ! -x "$codex_bin" || ! -f "$release/bin/codex-exec-server" || ! -x "$release/bin/codex-exec-server" ]]; then
     fail "Expected a Codex release with bin/codex and bin/codex-exec-server: $release"
 fi
@@ -135,6 +101,7 @@ daemon_auto_start = false
 daemon_updates = false
 EOF
 
+announce_model
 copy_worker_tree
 build_worker_box
 box+=(
@@ -145,16 +112,19 @@ box+=(
 )
 
 args=(-)
-if [[ "$mode" == review && -z "$goal" ]]; then
-    args=(review --base "$base")
-    input=/dev/null
-elif [[ "$mode" == task ]]; then
+if [[ "$mode" == task ]]; then
     input=$brief
 else
-    [[ "$mode" != review ]] || args=(review -)
     read_review_prompt
-    input=$run/prompt
-    printf '%s' "$prompt" >"$input"
+    if [[ "$mode" == review && -z "$goal" && -z "$rules" ]]; then
+        # No project rules and no goal: Codex's own review prompt does the job.
+        args=(review --base "$base")
+        input=/dev/null
+    else
+        [[ "$mode" != review ]] || args=(review -)
+        input=$run/prompt
+        printf '%s' "$prompt" >"$input"
+    fi
 fi
 
 status=0
@@ -211,4 +181,5 @@ failed=0
 codex_result || failed=1
 
 return_worker_patch
+(( failed )) || ask_second_review
 exit "$failed"

@@ -21,8 +21,14 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)), done. The quota gate, the launchers, the worktree fingerprint, the edit guard, the hook installer (with `--remove`), and the doc checker run on Bash and jq. The doctor checks for Bash 5.2 and jq 1.8.1. The tests stay in Python.
 2. **`fleet` entry point and install** ([#43](https://github.com/GLahotiTech/harness-fleet/issues/43)), done. `fleet` runs today's launchers, the doctor (with `--fix`) and `tree new`. `install.sh` installs a clone's HEAD, or the latest tag (main until the first tag exists). `fleet update` and `fleet uninstall` act on the user install.
-3. **Project integration** ([#50](https://github.com/GLahotiTech/harness-fleet/issues/50)). Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates and project prompts that add to Fleet's own, skill links, permissions for `task`, `review`, `attack`, `tree`, `doctor` and `version` only, with the `agy` rule printed and not written, and the edit guard), `fleet uninstall --project`, and `fleet update --project`. `.fleet/config` and `.fleet/tiers` come in Phase 4.
-4. **Tiers and review commands.** Add the `.fleet/tiers` registry in place of the hardcoded model lists, `--tier`, `fleet models`, `fleet quota`, `fleet critique`, `fleet review` from the current directory, opt-in `--strict` with critical paths, and `fleet handoff`.
+3. **Project integration** ([#50](https://github.com/GLahotiTech/harness-fleet/issues/50)), done. Adds `fleet init` (vendor detection and login, instruction block, `.fleet/` templates and project prompts that add to Fleet's own, skill links, permissions for `task`, `review`, `attack`, `tree`, `doctor` and `version` only, with the `agy` rule printed and not written, and the edit guard), `fleet uninstall --project`, and `fleet update --project`. `.fleet/config` and `.fleet/tiers` come in Phase 4.
+4. **Tiers and review commands** ([#57](https://github.com/GLahotiTech/harness-fleet/issues/57)). In this order:
+   - [#55](https://github.com/GLahotiTech/harness-fleet/issues/55): a table test of today's model rules, then the tier names Entry, General, Expert and SOTA.
+   - [#58](https://github.com/GLahotiTech/harness-fleet/issues/58): a model registry in place of the hardcoded lists, with `.fleet/tiers`, `--tier`, `--effort` and `fleet models`.
+   - [#59](https://github.com/GLahotiTech/harness-fleet/issues/59): `fleet review` from the current directory, and `fleet critique`.
+   - [#60](https://github.com/GLahotiTech/harness-fleet/issues/60): `fleet quota`.
+   - [#61](https://github.com/GLahotiTech/harness-fleet/issues/61): `.fleet/config`, critical paths and opt-in `--strict`.
+   - [#62](https://github.com/GLahotiTech/harness-fleet/issues/62): `fleet handoff`.
 5. **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command. Keep runs of the same CLI parallel.
 6. **macOS, paused.** See [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Phase 7 does not wait for it.
 7. **Launch.** Rewrite the README around the value proposition and record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
@@ -40,9 +46,9 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 Tier names, example models, and effort rules are in [Project workflow](../WORKFLOW.md#choose-a-model-tier-and-effort), and the registry design is in [Fleet design](design.md#model-tiers). Here is how the phases above map to tiers:
 
-- **Low:** find every use of a command in the scripts, run the test suite and report failures, and rename a flag across files.
-- **Mid:** write a script in Bash and jq with its tests, add a `fleet` subcommand that wraps an existing launcher, and update docs.
-- **High:** design the `.fleet/tiers` registry and credential binding, debug a sandbox or patch-gate failure, and make the final review of any change to `worker_box.sh`, the quota gate, or the edit guards.
+- **Entry:** find every use of a command in the scripts, run the test suite and report failures, and rename a flag across files.
+- **General:** write a script in Bash and jq with its tests, add a `fleet` subcommand that wraps an existing launcher, and update docs.
+- **Expert:** design the `.fleet/tiers` registry and credential binding, debug a sandbox or patch-gate failure, and make the final review of any change to `worker_box.sh`, the quota gate, or the edit guards.
 - **SOTA:** none planned. Use it only when the maintainer asks.
 
 Effort follows the workflow rules. Expect `high` mainly on steps at the trust boundary (sandbox, credentials, patch gate). The planned product narrows this further to critical paths, as the design describes.

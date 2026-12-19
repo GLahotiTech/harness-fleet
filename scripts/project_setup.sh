@@ -16,7 +16,7 @@ tpl=$engine/templates/project
 version=${FLEET_VERSION:-unknown}
 
 GUARD=.fleet/hooks/portable-edit-guard.sh
-FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/VERSION
+FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/prompts/critique.md .fleet/tiers .fleet/config .fleet/VERSION
     "$GUARD" .codex/rules/fleet-command.rules)
 LINKS=(.claude/skills/fleet .agents/skills/fleet)
 LINK_TARGET=../../.fleet/skills/fleet
@@ -41,7 +41,7 @@ SET_COMMAND=(
 # Containers a settings file can have that init may have created, outermost first.
 SET_CONTAINERS=(file hooks portable-edit-guard PreToolUse permissions permissions.allow)
 # Commands an agent may run without asking. init, update and uninstall are not among them.
-ALLOWED=(task review attack tree doctor version)
+ALLOWED=(task review attack critique tree doctor version models quota handoff)
 
 fail() { printf 'fleet: %s\n' "$*" >&2; exit 2; }
 
@@ -52,6 +52,7 @@ have_record=0
 put_kind=() put_rel=() put_arg=()
 kept=() removed=()
 ALLOW_ENTRIES=()
+added_allow=0
 for c in "${ALLOWED[@]}"; do ALLOW_ENTRIES+=("Bash(fleet $c *)"); done
 
 template() {
@@ -356,6 +357,7 @@ plan_settings() {
         [[ -n $out ]] || continue
         set_doc[$f]=$(jq '.doc' <<<"$out")
         add=$(jq -c 'del(.doc)' <<<"$out")
+        ! jq -e '.allow | length > 0' <<<"$add" >/dev/null || added_allow=1
         old=${rec_set[$f]-null}
         before=$(sha256sum <"$src")
         [[ $absent == false ]] || old=null
@@ -566,8 +568,12 @@ init() {
 }
 
 next_steps() {
-    local c
     echo 'Next: trust this project in Claude Code and in Codex. Until you do, they ignore its permissions and hooks.'
+    agy_rules
+}
+
+agy_rules() {
+    local c
     echo 'For agy, add these rules to permissions.allow in ~/.gemini/antigravity-cli/settings.json:'
     for c in "${ALLOWED[@]}"; do printf '  "command(fleet %s)"\n' "$c"; done
 }
@@ -691,6 +697,7 @@ update() {
     mv -T -- "$STAGE/record" "$RECORD"
     rm -rf -- "$STAGE"
     echo 'Fleet is updated here. Nothing was committed.'
+    (( ! added_allow )) || agy_rules
     report_kept
 }
 
@@ -814,11 +821,29 @@ find_guard_users() {
     done
 }
 
+# The steps that runs saved for fleet handoff, in this checkout's Git directory and in every
+# worktree's. Needs no record. A link in place of a directory is removed, never followed.
+remove_steps() {
+    local common dir
+    common=$(git rev-parse --path-format=absolute --git-common-dir) || return 0
+    for dir in "$common/fleet-handoff" "$common"/worktrees/*/fleet-handoff; do
+        if [[ -L $dir ]]; then
+            rm -f -- "$dir"
+        elif [[ -d $dir ]]; then
+            rm -rf -- "$dir"
+        else
+            continue
+        fi
+        echo "  removed: ${dir#"$common"/}"
+    done
+}
+
 uninstall() {
     local rel i d sum remaining
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
     ! record_lost || fail "$RECORD is missing; $restore"
     if [[ ! -e $RECORD && ! -L $RECORD ]]; then
+        remove_steps
         if fleet_blank; then
             rm -rf -- "$STAGE"
             rmdir -- .fleet
@@ -830,6 +855,7 @@ uninstall() {
     fi
     need_jq
     load_record
+    remove_steps
     guard_users=()
     for rel in "${!rec_set[@]}"; do remove_settings "$rel"; done
     find_guard_users

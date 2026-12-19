@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import sys
 import time
 import unittest
@@ -134,6 +135,7 @@ class ResultCase(unittest.TestCase):
             extra = (self.brief,) if mode == "task" else ()
             result = self.script(f"{tool}.sh", mode, self.tree, *extra, check=False)
             result.stderr = result.stderr.replace(NO_BUDGET.format(tool), "")
+            result.stderr = re.sub(r"\w+\.sh: warning: \d+ uncommitted paths[^\n]*\n", "", result.stderr)
             return result
         finally:
             self.env = saved
@@ -248,7 +250,7 @@ class CodexResult(ResultCase):
             COMPLETED,
         )
         self.assertEqual((result.returncode, result.stdout), (0, "the answer\n"), result.stderr)
-        self.assertEqual(result.stderr, "")
+        self.assertEqual(result.stderr, "codex.sh: model gpt-6.1-terra, tier general, effort medium\n")
 
     def test_null_phase_counts_as_final(self):
         result = self.codex(STARTED, message("plain", phase=None), COMPLETED)
@@ -270,6 +272,7 @@ class CodexResult(ResultCase):
         self.assertEqual((result.returncode, result.stdout), (0, "recovered\n"), result.stderr)
         self.assertEqual(
             result.stderr,
+            "codex.sh: model gpt-6.1-terra, tier general, effort medium\n"
             "codex.sh: warning: stream dropped\ncodex.sh: warning: error\n",
         )
 
@@ -316,7 +319,7 @@ class CodexResult(ResultCase):
 class AgyResult(ResultCase):
     def test_success_prints_the_response(self):
         result = self.agy({"status": "SUCCESS", "response": "all done", "denied_actions": []})
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "all done\n", ""))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "all done\n", "agy.sh: model gemini-4-hydrogen-medium, tier general, effort medium\n"))
         for extra in ({}, {"denied_actions": None}):
             result = self.agy({"status": "SUCCESS", "response": "ok", **extra})
             self.assertEqual((result.returncode, result.stdout), (0, "ok\n"), result.stderr)

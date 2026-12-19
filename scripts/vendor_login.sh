@@ -6,22 +6,8 @@ set -euo pipefail
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 source "${script%/*}/project.sh"
 
-timeout_seconds=${FLEET_LOGIN_TIMEOUT:-10}
 declare -A name=([claude]=Claude [codex]=Codex [agy]=Antigravity)
-declare -A status_args=([claude]='auth status' [codex]='login status' [agy]='login --status')
 declare -A login_args=([claude]='auth login' [codex]='login' [agy]='login')
-
-# check_status <binary> <cli>: print in, out or unknown. The output is discarded, since it can hold account details.
-check_status() {
-    local code=0
-    # shellcheck disable=SC2086
-    timeout -k 2 "$timeout_seconds" "$1" ${status_args[$2]} </dev/null >/dev/null 2>&1 || code=$?
-    case "$code" in
-        0) echo in ;;
-        1) echo out ;;
-        *) echo unknown ;;
-    esac
-}
 
 interactive=0
 [[ -t 0 && -t 1 ]] && interactive=1
