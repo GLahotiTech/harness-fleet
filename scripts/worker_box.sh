@@ -137,10 +137,12 @@ parse_worker_args() {
             fi
             if [[ -z "$base" ]]; then
                 base=$(default_branch) || fail "No default branch (origin/HEAD, main or master) to review against; pass --base"
+                base_ref=$base
                 base=$(git -C "$main" rev-parse --verify "$base^{commit}") ||
                     fail "Could not resolve a default base; pass --base"
+            else
+                base_ref=$base
             fi
-            base_ref=$base
             base=$(git -C "$worktree" rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "Unknown base: $base_ref"
             merge_base=$(git -C "$worktree" merge-base "$base" HEAD) ||
                 fail "No merge base between $base_ref and HEAD"

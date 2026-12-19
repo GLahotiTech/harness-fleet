@@ -559,7 +559,7 @@ class InstalledFleet(InstallBase):
         self.assertTrue((repo / ".trees/feature").is_dir())
         r = subprocess.run([str(self.link), "review", "codex"], cwd=repo, env=env, capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0)
-        self.assertIn("worktree", r.stderr + r.stdout)
+        self.assertIn("Nothing to review: HEAD has no changes since its merge base with refs/heads/main", r.stderr)
         self.assertNotIn("fleet: ", r.stderr.split("\n")[0] if r.returncode == 2 else "")
 
 
