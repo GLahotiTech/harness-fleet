@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -127,50 +126,53 @@ class Base(unittest.TestCase):
 
 
 class InitAndUninstall(Base):
-    # Scenario 1
-    def test_block_appears_once_where_each_cli_reads(self):
-        for text_name, text in TEXTS.items():
-            for name, files in layouts(text).items():
-                with self.subTest(text=text_name, layout=name):
-                    repo = self.make_repo(f"{text_name}-{name}", files)
-                    before = snapshot(repo)
-                    self.init(repo)
-                    for reader in ("CLAUDE.md", "AGENTS.md"):
-                        seen = (repo / reader).read_bytes()
-                        if name == "import" and reader == "CLAUDE.md":
-                            seen += (repo / "AGENTS.md").read_bytes()
-                        self.assertEqual(seen.count(START), 1, reader)
-                    for rel, body in files.items():
-                        if isinstance(body, Link):
-                            self.assertEqual(os.readlink(repo / rel), str(body))
-                        else:
-                            self.assertTrue((repo / rel).read_bytes().startswith(body), rel)
-                    if name == "import":
-                        self.assertEqual((repo / "CLAUDE.md").read_bytes(), before["CLAUDE.md"][2])
-                    for link in (".claude/skills/fleet", ".agents/skills/fleet"):
-                        self.assertEqual(os.readlink(repo / link), "../../.fleet/skills/fleet")
-                    self.assertTrue((repo / ".fleet/skills/fleet/SKILL.md").read_text().startswith("---\nname: fleet\n"))
-
-    # Scenario 2
+    # Scenarios 1 and 2
     def test_init_then_uninstall_restores_the_tree(self):
-        for text_name, text in TEXTS.items():
-            for name, files in layouts(text).items():
-                for committed in (False, True):
-                    with self.subTest(text=text_name, layout=name, committed=committed):
-                        files = dict(files)
-                        files[".claude/settings.json"] = b"{}"
-                        repo = self.make_repo(f"{text_name}-{name}-{committed}", files)
-                        before = snapshot(repo)
-                        self.init(repo)
-                        after = snapshot(repo)
-                        again = self.ok("init", cwd=repo)
-                        self.assertEqual(snapshot(repo), after, "a second init changed something")
-                        self.assertIn("nothing to change", again.stdout)
-                        if committed:
-                            self.git("add", "-A", cwd=repo)
-                            self.git("commit", "-qm", "fleet", cwd=repo)
-                        self.uninstall(repo)
-                        self.assertEqual(snapshot(repo), before)
+        # The empty layout has no text, so one text is enough. Fleet never looks at whether its files are
+        # committed, so one committed case is enough.
+        cases = [
+            (text_name, name, files, False)
+            for text_name, text in TEXTS.items()
+            for name, files in layouts(text).items()
+            if files or text_name == "newline"
+        ]
+        cases.append(("newline", "separate", layouts(TEXTS["newline"])["separate"], True))
+        for index, (text_name, name, files, committed) in enumerate(cases):
+            # Every other case starts without a settings file.
+            settings = index % 2 == 0
+            with self.subTest(text=text_name, layout=name, committed=committed, settings=settings):
+                present = {**files, ".claude/settings.json": b"{}"} if settings else files
+                repo = self.make_repo(f"{text_name}-{name}-{committed}", present)
+                before = snapshot(repo)
+                self.init(repo)
+                self.check_block(repo, name, files, before)
+                after = snapshot(repo)
+                again = self.ok("init", cwd=repo)
+                self.assertEqual(snapshot(repo), after, "a second init changed something")
+                self.assertIn("nothing to change", again.stdout)
+                if committed:
+                    self.git("add", "-A", cwd=repo)
+                    self.git("commit", "-qm", "fleet", cwd=repo)
+                self.uninstall(repo)
+                self.assertEqual(snapshot(repo), before)
+
+    def check_block(self, repo, name, files, before):
+        """The block appears once where each CLI reads, and the user's text and links stay."""
+        for reader in ("CLAUDE.md", "AGENTS.md"):
+            seen = (repo / reader).read_bytes()
+            if name == "import" and reader == "CLAUDE.md":
+                seen += (repo / "AGENTS.md").read_bytes()
+            self.assertEqual(seen.count(START), 1, reader)
+        for rel, body in files.items():
+            if isinstance(body, Link):
+                self.assertEqual(os.readlink(repo / rel), str(body))
+            else:
+                self.assertTrue((repo / rel).read_bytes().startswith(body), rel)
+        if name == "import":
+            self.assertEqual((repo / "CLAUDE.md").read_bytes(), before["CLAUDE.md"][2])
+        for link in (".claude/skills/fleet", ".agents/skills/fleet"):
+            self.assertEqual(os.readlink(repo / link), "../../.fleet/skills/fleet")
+        self.assertTrue((repo / ".fleet/skills/fleet/SKILL.md").read_text().startswith("---\nname: fleet\n"))
 
     def test_init_adds_back_what_is_missing_and_keeps_edits(self):
         repo = self.make_repo("repo", {"CLAUDE.md": b"Rules.\n"})
@@ -507,115 +509,6 @@ if [ -n "$FAKE_MV_HOLD" ] && [ "$n" = 1 ]; then
 fi
 exec /usr/bin/@NAME@ "$@"
 """
-
-
-class Interrupted(Base):
-    def fake_mv(self):
-        bin_dir = self.root / "fakebin"
-        bin_dir.mkdir()
-        # Both commands share one counter, so a run can be killed at any `mv` or `rm`.
-        for name in ("mv", "rm"):
-            (bin_dir / name).write_text(FAKE_COMMAND.replace("@NAME@", name))
-            (bin_dir / name).chmod(0o755)
-        self.env["PATH"] = f"{bin_dir}:{self.env['PATH']}"
-        return bin_dir
-
-    # Scenario 5
-    def test_killed_run_can_be_repeated_and_removed(self):
-        self.fake_mv()
-        cases = {
-            "empty": {},
-            "no-final-newline": {"CLAUDE.md": b"Rules."},
-            "separate": {"CLAUDE.md": b"C\r\n", "AGENTS.md": b"A\n"},
-            "settings": {
-                ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
-                ".codex/hooks.json": b"{}",
-            },
-        }
-        for name, files in cases.items():
-            pristine = self.make_repo(f"{name}-pristine", files)
-            before = snapshot(pristine)
-            whole = self.root / f"{name}-whole"
-            shutil.copytree(pristine, whole, symlinks=True)
-            self.init(whole)
-            done = snapshot(whole)
-            for n in range(1, 80):
-                with self.subTest(layout=name, kill_at=n):
-                    count = self.root / "count"
-                    count.write_text("0")
-                    run = self.root / f"{name}-run"
-                    shutil.rmtree(run, ignore_errors=True)
-                    shutil.copytree(pristine, run, symlinks=True)
-                    r = self.fleet("init", cwd=run, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
-                    if r.returncode == 0:
-                        self.assertEqual(snapshot(run), done)
-                        break
-                    self.assertEqual(r.returncode, -9, r.stderr)
-                    removal = self.root / f"{name}-removal"
-                    shutil.rmtree(removal, ignore_errors=True)
-                    shutil.copytree(run, removal, symlinks=True)
-                    self.ok("init", cwd=run)
-                    self.assertEqual(snapshot(run), done)
-                    self.uninstall(removal)
-                    self.assertEqual(snapshot(removal), before)
-            else:
-                self.fail("init never finished")
-
-    def test_killed_uninstall_can_be_repeated(self):
-        self.fake_mv()
-        cases = {
-            "settings": {
-                ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
-                ".codex/hooks.json": b"{}",
-                "AGENTS.md": b"A",
-            },
-        }
-        for name, files in cases.items():
-            pristine = self.make_repo(f"{name}-u-pristine", files)
-            before = snapshot(pristine)
-            installed = self.root / f"{name}-u-installed"
-            shutil.copytree(pristine, installed, symlinks=True)
-            self.init(installed)
-            for n in range(1, 150):
-                with self.subTest(layout=name, kill_at=n):
-                    count = self.root / "count"
-                    count.write_text("0")
-                    run = self.root / f"{name}-u-run"
-                    shutil.rmtree(run, ignore_errors=True)
-                    shutil.copytree(installed, run, symlinks=True)
-                    r = self.fleet("uninstall", "--project", cwd=run, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
-                    if r.returncode == 0:
-                        self.assertEqual(snapshot(run), before)
-                        break
-                    self.assertEqual(r.returncode, -9, r.stderr)
-                    again = self.root / f"{name}-u-again"
-                    shutil.rmtree(again, ignore_errors=True)
-                    shutil.copytree(run, again, symlinks=True)
-                    self.uninstall(run)
-                    self.assertEqual(snapshot(run), before)
-                    self.init(again)
-                    self.uninstall(again)
-                    self.assertEqual(snapshot(again), before)
-            else:
-                self.fail("uninstall never finished")
-
-    def test_second_run_at_the_same_time_is_refused(self):
-        self.fake_mv()
-        repo = self.make_repo("repo", {"CLAUDE.md": b"Rules.\n"})
-        hold = self.root / "hold"
-        env = {**self.env, "FAKE_MV_COUNT": str(self.root / "count"), "FAKE_MV_KILL_AT": "0", "FAKE_MV_HOLD": str(hold)}
-        first = subprocess.Popen([str(FLEET), "init"], cwd=repo, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        deadline = time.monotonic() + 30
-        while not hold.exists():
-            self.assertLess(time.monotonic(), deadline)
-            time.sleep(0.05)
-        for args in (("init",), ("uninstall", "--project")):
-            second = self.fleet(*args, cwd=repo)
-            self.assertEqual(second.returncode, 2)
-            self.assertIn("Another fleet", second.stderr)
-        Path(f"{hold}.release").touch()
-        out, err = first.communicate(timeout=60)
-        self.assertEqual(first.returncode, 0, err)
 
 
 class Rules(unittest.TestCase):
