@@ -1,4 +1,6 @@
-# Resolve the primary checkout from a target repository, independently of the toolkit.
+# Shared helpers, only sourced: the project of a checkout (project_at sets project_top, common_dir and
+# main, the primary checkout), its default branch, files read from a commit, and the vendor CLIs (where
+# they are, how to install them, their login check). project_blob needs a fail function.
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 project_at() {

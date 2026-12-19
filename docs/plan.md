@@ -22,7 +22,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)), done. The quota gate, the launchers, the worktree fingerprint, the edit guard, the hook installer (with `--remove`), and the doc checker run on Bash and jq. The doctor checks for Bash 5.2 and jq 1.8.1. The tests stay in Python.
 2. **`fleet` entry point and install** ([#43](https://github.com/GLahotiTech/harness-fleet/issues/43)), done. `fleet` runs today's launchers, the doctor (with `--fix`) and `tree new`. `install.sh` installs a clone's HEAD, or the latest tag (main until the first tag exists). `fleet update` and `fleet uninstall` act on the user install.
 3. **Project integration** ([#50](https://github.com/GLahotiTech/harness-fleet/issues/50)), done. Adds `fleet init` (vendor detection and login, instruction block, `.fleet/` templates and project prompts that add to Fleet's own, skill links, permissions for `task`, `review`, `attack`, `tree`, `doctor` and `version` only, with the `agy` rule printed and not written, and the edit guard), `fleet uninstall --project`, and `fleet update --project`. `.fleet/config` and `.fleet/tiers` come in Phase 4.
-4. **Tiers and review commands** ([#57](https://github.com/GLahotiTech/harness-fleet/issues/57)). In this order:
+4. **Tiers and review commands** ([#57](https://github.com/GLahotiTech/harness-fleet/issues/57)), done:
    - [#55](https://github.com/GLahotiTech/harness-fleet/issues/55): a table test of today's model rules, then the tier names Entry, General, Expert and SOTA.
    - [#58](https://github.com/GLahotiTech/harness-fleet/issues/58): a model registry in place of the hardcoded lists, with `.fleet/tiers`, `--tier`, `--effort` and `fleet models`.
    - [#59](https://github.com/GLahotiTech/harness-fleet/issues/59): `fleet review` from the current directory, and `fleet critique`.
@@ -31,7 +31,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
    - [#62](https://github.com/GLahotiTech/harness-fleet/issues/62): `fleet handoff`.
 5. **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command. Keep runs of the same CLI parallel.
 6. **macOS, paused.** See [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Phase 7 does not wait for it.
-7. **Launch.** Rewrite the README around the value proposition and record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
+7. **Launch.** The README, guides and FAQ are done ([#49](https://github.com/GLahotiTech/harness-fleet/issues/49)). Record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
 
 ## How to build the phases
 
@@ -71,4 +71,3 @@ Effort follows the workflow rules. Expect `high` mainly on steps at the trust bo
 ## Open questions
 
 - Verify that Claude Code, Codex, and `agy` follow symlinked skill directories and a symlinked `AGENTS.md` or `CLAUDE.md`. Check which instruction file `agy` reads.
-- Find the login-status and login commands for each CLI, and the Codex and `agy` permission-rule formats that let `fleet *` run.

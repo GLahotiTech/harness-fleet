@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160" role="img" aria-labelledby="t">
+  <title id="t">Harness Fleet: three boats in formation, the first one with a check mark on its sail</title>
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1e3a5f"/>
+      <stop offset="1" stop-color="#0f1f38"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="152" height="152" rx="34" fill="url(#sea)"/>
+  <g fill="#2dd4bf">
+    <path d="M42 44 V82 H20 Z"/>
+    <path d="M16 87 H54 L48 97 H23 Z"/>
+  </g>
+  <g fill="#fbbf24">
+    <path d="M118 44 V82 H140 Z"/>
+    <path d="M144 87 H106 L112 97 H137 Z"/>
+  </g>
+  <path d="M80 26 C104 48 112 76 112 102 H48 C48 76 56 48 80 26 Z" fill="#f8fafc" stroke="#152a47" stroke-width="5"/>
+  <path d="M65 78 L76 89 L96 65" fill="none" stroke="#0d9488" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M36 109 H124 L111 128 H49 Z" fill="#f8fafc"/>
+  <path d="M28 139 q13 -8 26 0 t26 0 t26 0 t26 0" fill="none" stroke="#60a5fa" stroke-width="5" stroke-linecap="round"/>
+</svg>

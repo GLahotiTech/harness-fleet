@@ -1,3 +1,5 @@
+# Only sourced, by claude.sh, codex.sh and agy.sh, which set worker_script first. It provides the argument
+# parsing, the saved step, the quota check, the copy, the sandbox and the patch check.
 # Run the CLI in bubblewrap with a disposable worktree and a private home.
 # Only the target repository's committed objects, selected local changes, tool login and supported
 # runtime files are made available. The network is shared. On writable tasks, stage the result in a

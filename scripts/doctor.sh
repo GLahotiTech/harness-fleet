@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Check the host prerequisites without reading credentials or changing a checkout.
+# Usage: doctor.sh [--fix]. --fix also prints the commands that would fix what it found; it runs none.
+# Exit 0 if nothing that Fleet needs is missing, else 1.
 set -euo pipefail
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 source "${script%/*}/project.sh"

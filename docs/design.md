@@ -1,6 +1,6 @@
 # Fleet design
 
-Status: **planned**. This page describes the product we are building toward. The current scripts are documented in the [README](../README.md) and [Project workflow](../WORKFLOW.md). The build order and open questions are in the [Launch plan](plan.md).
+Status: **planned**. This page describes the product we are building toward. What works today is in the [README](../README.md), [Commands](commands.md) and [Project workflow](../WORKFLOW.md). The build order and open questions are in the [Launch plan](plan.md).
 
 ## What Fleet is
 
@@ -15,7 +15,7 @@ Why it works:
 - **Keep working when quota runs out.** A stand-in from another vendor picks up the same brief at the same tier.
 - **Safe to delegate.** Each worker runs in a sandbox on a disposable copy. Fleet checks every returned patch before it touches your worktree.
 
-Fleet was developed on a private production project that has more than 2400 commits through this workflow.
+More than 2,500 commits have been made with this setup, most of them in a private production system that handles critical financial data.
 
 ## Concepts
 
@@ -52,7 +52,7 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README also shows a download-inspect-run variant.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README shows the download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`. From a clone it installs that clone's `HEAD`.
 
 `fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names, lists anything else, and does not look at projects.
@@ -102,7 +102,7 @@ Fleet uses the login that each CLI already has.
 
 - If a CLI is logged out, Fleet says so and gives that CLI's login command.
 - Each run works on its own private copy of the login, which is deleted afterwards. Runs of the same CLI can overlap, from any project, terminal, or orchestrator.
-- A worker can read the login it runs with. The trust boundary in the README still applies: run workers only on repositories and tasks you trust.
+- A worker can read the login it runs with. The limits in [Safety](safety.md) still apply: run workers only on repositories and tasks you trust.
 
 ## Commands
 
