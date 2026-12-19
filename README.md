@@ -4,27 +4,25 @@
 
 # Harness Fleet
 
-### The right AI model for every task, a different one to review it
-
-Claude Code, Codex and Antigravity do tasks for each other and review each other's work,<br>on the subscriptions you already have.
+**The right AI model for every task, a different one to review it.**<br>
+Claude Code, Codex and Antigravity do tasks for each other and review each other's work,<br>
+on the subscriptions you already have.
 
 [![CI](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/GLahotiTech/harness-fleet?style=flat)](LICENSE)
+![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-E95420?style=flat)
 
-[Quick start](#quick-start) · [Commands](#commands) · [Safety](#safety) · [FAQ](docs/faq.md) · [Architecture](docs/architecture.md)
+[Quick start](#quick-start) • [Commands](#commands) • [Safety](#safety) • [Guides](docs/cross-model-review.md) • [FAQ](docs/faq.md) • [Architecture](docs/architecture.md)
+
+<br>
+
+<img src="docs/assets/run.svg" width="800" alt="Fleet copies your repository into a sandbox, where another AI model works. You get a review or a checked patch.">
+
+*[Every step of a run](docs/architecture.md#what-happens-in-a-run)*
 
 </div>
 
-You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, and you get back a review or a checked patch:
-
-```mermaid
-flowchart LR
-    A["🧑‍💻 You or<br>your agent"] --> B["🚢 Fleet copies<br>the repository"]
-    B --> C["📦 Another AI model<br>works in a sandbox"]
-    C -->|review| D["💬 Findings<br>for you to check"]
-    C -->|patch| E["🛡️ Fleet checks it"] --> F["🌳 Your worktree,<br>uncommitted"]
-```
-
-[Every step of a run](docs/architecture.md#what-happens-in-a-run)
+You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, and you get back a review or a checked patch.
 
 **For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported.
 
