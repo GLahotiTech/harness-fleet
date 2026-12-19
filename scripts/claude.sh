@@ -94,22 +94,22 @@ if [[ -z "$model" ]]; then
     fi
 fi
 case "$model" in
-    haiku) model_cat=low ;;
-    sonnet) model_cat=mid ;;
-    opus) model_cat=high ;;
-    fable) model_cat=sota ;;
+    haiku) model_tier=entry ;;
+    sonnet) model_tier=general ;;
+    opus) model_tier=expert ;;
+    fable) model_tier=sota ;;
     *) fail "Unknown or disallowed CLAUDE_MODEL: $model" ;;
 esac
-if [[ "$model_cat" == sota ]] && (( ! sota )); then
+if [[ "$model_tier" == sota ]] && (( ! sota )); then
     fail "Model $model is SOTA; pass --sota to use it"
 fi
-if [[ "$mode" == adversarial && "$model_cat" != high && "$model_cat" != sota ]]; then
-    fail "Adversarial mode requires a High or SOTA model, got $model ($model_cat)"
+if [[ "$mode" == adversarial && "$model_tier" != expert && "$model_tier" != sota ]]; then
+    fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
 fi
 
 effort=${CLAUDE_EFFORT:-}
 if [[ -z "$effort" ]]; then
-    if [[ "$mode" != adversarial && "$model_cat" == low ]]; then
+    if [[ "$mode" != adversarial && "$model_tier" == entry ]]; then
         effort=low
     else
         effort=medium

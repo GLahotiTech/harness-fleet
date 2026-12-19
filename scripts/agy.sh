@@ -37,22 +37,22 @@ if [[ -z "$model" ]]; then
 fi
 case "$model" in
     gemini-4-hydrogen-low)
-        model_cat=low ;;
+        model_tier=entry ;;
     gemini-4-hydrogen-medium|gemini-4-hydrogen-high|claude-sonnet-5-5-low|claude-sonnet-5-5-medium|claude-sonnet-5-5-high)
-        model_cat=mid ;;
+        model_tier=general ;;
     gemini-4-neon-low|gemini-4-neon-medium|gemini-4-neon-high|gemini-pro-orchestrator-neon|claude-opus-5-5-low|claude-opus-5-5-medium|claude-opus-5-5-high)
-        model_cat=high ;;
+        model_tier=expert ;;
     gemini-4-carbon-low|gemini-4-carbon-medium|gemini-4-carbon-high|gemini-pro-orchestrator|gemini-pro-orchestrator-argon)
-        model_cat=sota ;;
+        model_tier=sota ;;
     *)
         fail "Unknown or disallowed AGY_MODEL: $model" ;;
 esac
-if [[ "$model_cat" == sota ]] && (( ! sota )); then
+if [[ "$model_tier" == sota ]] && (( ! sota )); then
     fail "Model $model is SOTA; pass --sota to use it"
 fi
 if [[ "$mode" == adversarial ]]; then
-    if [[ "$model_cat" != high && "$model_cat" != sota ]]; then
-        fail "Adversarial mode requires a High or SOTA model, got $model ($model_cat)"
+    if [[ "$model_tier" != expert && "$model_tier" != sota ]]; then
+        fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
     fi
     if [[ "$model" == *-low ]]; then
         fail "Adversarial mode does not allow -low models: $model"

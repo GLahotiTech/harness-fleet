@@ -37,22 +37,22 @@ if [[ ! -v CODEX_MODEL ]]; then
     fi
 fi
 case "$model" in
-    gpt-6-luna) model_cat=low ;;
-    gpt-6.1-terra) model_cat=mid ;;
-    gpt-6.2-sol) model_cat=high ;;
-    gpt-6.3-astra) model_cat=sota ;;
+    gpt-6-luna) model_tier=entry ;;
+    gpt-6.1-terra) model_tier=general ;;
+    gpt-6.2-sol) model_tier=expert ;;
+    gpt-6.3-astra) model_tier=sota ;;
     *) fail "Unknown or disallowed CODEX_MODEL: $model" ;;
 esac
-if [[ "$model_cat" == sota ]] && (( ! sota )); then
+if [[ "$model_tier" == sota ]] && (( ! sota )); then
     fail "Model $model is SOTA; pass --sota to use it"
 fi
-if [[ "$mode" == adversarial && "$model_cat" != high && "$model_cat" != sota ]]; then
-    fail "Adversarial mode requires a High or SOTA model, got $model ($model_cat)"
+if [[ "$mode" == adversarial && "$model_tier" != expert && "$model_tier" != sota ]]; then
+    fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
 fi
 
 effort=${CODEX_EFFORT-}
 if [[ ! -v CODEX_EFFORT ]]; then
-    if [[ "$mode" != adversarial && "$model_cat" == low ]]; then
+    if [[ "$mode" != adversarial && "$model_tier" == entry ]]; then
         effort=low
     else
         effort=medium

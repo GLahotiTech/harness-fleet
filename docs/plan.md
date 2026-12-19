@@ -46,9 +46,9 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 Tier names, example models, and effort rules are in [Project workflow](../WORKFLOW.md#choose-a-model-tier-and-effort), and the registry design is in [Fleet design](design.md#model-tiers). Here is how the phases above map to tiers:
 
-- **Low:** find every use of a command in the scripts, run the test suite and report failures, and rename a flag across files.
-- **Mid:** write a script in Bash and jq with its tests, add a `fleet` subcommand that wraps an existing launcher, and update docs.
-- **High:** design the `.fleet/tiers` registry and credential binding, debug a sandbox or patch-gate failure, and make the final review of any change to `worker_box.sh`, the quota gate, or the edit guards.
+- **Entry:** find every use of a command in the scripts, run the test suite and report failures, and rename a flag across files.
+- **General:** write a script in Bash and jq with its tests, add a `fleet` subcommand that wraps an existing launcher, and update docs.
+- **Expert:** design the `.fleet/tiers` registry and credential binding, debug a sandbox or patch-gate failure, and make the final review of any change to `worker_box.sh`, the quota gate, or the edit guards.
 - **SOTA:** none planned. Use it only when the maintainer asks.
 
 Effort follows the workflow rules. Expect `high` mainly on steps at the trust boundary (sandbox, credentials, patch gate). The planned product narrows this further to critical paths, as the design describes.
