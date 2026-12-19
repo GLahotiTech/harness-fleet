@@ -415,6 +415,168 @@ class GateInLaunchers(QuotaCase):
         self.assert_clean()
 
 
+class ListMode(QuotaCase):
+    def listing(self, tool, body):
+        result = subprocess.run(
+            [self.setup / "scripts/worker_quota.sh", "--list", tool, self.fake(body)],
+            env=self.env, text=True, capture_output=True, timeout=40,
+        )
+        self.assert_clean()
+        return result
+
+    def test_every_window_is_listed_and_not_filtered_by_model(self):
+        text = "Current session: 40% used · resets 5pm\nCurrent week (Opus): n/a% used\n"
+        result = self.listing("claude", emit(text))
+        self.assertEqual(
+            result.stdout.splitlines(), ["Current session\t60\t5pm", "Current week (Opus)\tunknown\tunknown"]
+        )
+        reply = agy_reply(bucket(0.5, "5h"), bucket(0.0, "off", disabled=True))
+        reply["command"]["data"]["groups"].append({"name": "Claude and GPT", "buckets": [bucket(0.25)]})
+        result = self.listing("agy", emit(reply))
+        self.assertEqual(result.stdout.splitlines(), ["Gemini Models 5h\t50\tlater", "Claude and GPT weekly\t25\tlater"])
+        self.assertEqual(result.stderr, "")
+
+    def test_a_cli_out_of_time_exits_5_and_a_failure_exits_4(self):
+        self.env["WORKER_QUOTA_SECONDS"] = "1"
+        result = self.listing("claude", "exec sleep 30\n")
+        self.assertEqual((result.returncode, result.stdout), (5, ""))
+        self.forget_pids()
+        result = self.listing("claude", "exit 1\n")
+        self.assertEqual((result.returncode, result.stdout), (4, ""))
+        self.forget_pids()
+        self.assertEqual(self.listing("claude", emit("nothing here")).returncode, 4)
+
+
+class FleetQuota(QuotaCase):
+    """fleet quota, with fake CLIs in place of the real ones."""
+
+    def setUp(self):
+        super().setUp()
+        self.env.update(FLEET_LOGIN_TIMEOUT="1", CLAUDE_BIN="/nonexistent", CODEX_BIN="/nonexistent", AGY_BIN="/nonexistent")
+        self.tokens = self.scratch / "tokens"
+
+    def cli(self, tool, status, usage):
+        """A fake CLI: <status> is the shell for the login check, <usage> for the quota query."""
+        variable = f"{tool.upper()}_BIN"
+        check = {"claude": '"$1 $2" == "auth status"', "codex": '"$1 $2" == "login status"', "agy": '"$1 $2" == "login --status"'}[tool]
+        body = f'echo "${{CLAUDE_CODE_OAUTH_TOKEN-none}}" >>\'{self.tokens}\'\nif [[ {check} ]]; then\n{status}\nfi\n{usage}'
+        path = self.fake(f"{body}\n", name=tool)
+        self.env[variable] = str(path)
+
+    CLAUDE_USAGE = emit(
+        "Current session: 40% used · resets 5pm\nCurrent week (all models): 50% used\nCurrent week (Opus): 99% used · resets Monday"
+    )
+    CODEX_USAGE = "read -r a; read -r b; read -r c\n" + emit(codex_reply(10))
+    HANG = "exec sleep 30\n"
+
+    def fleet(self, **kwargs):
+        started = time.monotonic()
+        result = subprocess.run(
+            [self.setup / "bin/fleet", "quota"], cwd=self.repo, env=self.env, text=True,
+            capture_output=True, timeout=40, **kwargs,
+        )
+        result.seconds = time.monotonic() - started
+        return result
+
+    def lines(self, result):
+        return [" ".join(line.split()) for line in result.stdout.splitlines()]
+
+    # Scenario 7
+    def test_one_fine_one_logged_out_one_hanging_are_all_reported_in_time(self):
+        self.cli("claude", "exit 0", self.CLAUDE_USAGE)
+        self.cli("codex", "exit 1", "exit 1")
+        self.cli("agy", "exit 0", self.HANG)
+        result = self.fleet()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self.lines(result),
+            [
+                "claude:",
+                "Current session 60% left resets 5pm Entry, General, Expert, SOTA",
+                "Current week (all models) 50% left resets unknown Entry, General, Expert, SOTA",
+                "Current week (Opus) 1% left resets Monday Expert",
+                "codex: logged out",
+                "agy: timed out",
+            ],
+        )
+        self.assertLess(result.seconds, 10)
+        self.assert_clean()
+
+    def test_all_failing_is_exit_1_and_each_state_is_named(self):
+        self.cli("claude", "exit 1", "exit 1")
+        self.cli("codex", "exit 0", "exit 1")
+        result = self.fleet()
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.lines(result), ["claude: logged out", "codex: unreadable", "agy: not installed"])
+        self.assert_clean()
+
+    def test_a_window_lists_only_the_tiers_of_the_models_it_limits(self):
+        reply = agy_reply(bucket(0.5, "weekly"))
+        reply["command"]["data"]["groups"].append({"name": "Claude and GPT", "buckets": [bucket(0.9)]})
+        self.cli("agy", "exit 0", emit(reply))
+        self.cli("codex", "exit 0", self.CODEX_USAGE)
+        result = self.fleet()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("claude: not installed", self.lines(result))
+        self.assertIn("codex 300 min 90% left resets 1970-01-02T00:01+00:00 Entry, General, Expert, SOTA", self.lines(result))
+        self.assertIn("Gemini Models weekly 50% left resets later Entry, General, Expert, SOTA", self.lines(result))
+        self.assertIn("Claude and GPT weekly 90% left resets later General, Expert", self.lines(result))
+
+    def test_claude_uses_the_worker_token_file_and_never_prints_it(self):
+        self.env["CLAUDE_CODE_OAUTH_TOKEN"] = "ambient-token"
+        token = self.home / ".claude/worker-oauth-token"
+        token.parent.mkdir(parents=True, exist_ok=True)
+        token.write_text("worker-secret\n")
+        self.cli("claude", "exit 0", self.CLAUDE_USAGE)
+        result = self.fleet()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.tokens.read_text().split(), ["worker-secret"] * 2)
+        self.assertNotIn("secret", result.stdout + result.stderr)
+        # CLAUDE_TOKEN_FILE wins, as for the runs; a missing file is reported, not read.
+        other = self.scratch / "other-token"
+        other.write_text("other-secret")
+        self.env["CLAUDE_TOKEN_FILE"] = str(other)
+        self.tokens.unlink()
+        self.assertEqual(self.fleet().returncode, 0)
+        self.assertEqual(self.tokens.read_text().split(), ["other-secret"] * 2)
+        self.env["CLAUDE_TOKEN_FILE"] = str(self.scratch / "missing")
+        result = self.fleet()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("claude: unreadable: CLAUDE_TOKEN_FILE does not exist", result.stdout)
+
+    def test_signals_stop_every_query_and_leave_nothing(self):
+        # A login check that hangs, then a quota query that hangs, with a CLI that ignores TERM.
+        self.env["WORKER_QUOTA_SECONDS"] = "30"
+        self.env["FLEET_LOGIN_TIMEOUT"] = "30"
+        stubborn = "trap '' TERM\n" + self.child()
+        for stage, status, starts in (("check", self.HANG, 3), ("query", "exit 0", 6)):
+            for number, code in ((signal.SIGINT, 130), (signal.SIGTERM, 143), (signal.SIGHUP, 129)):
+                with self.subTest(stage=stage, signal=number):
+                    self.forget_pids()
+                    for tool in ("claude", "codex", "agy"):
+                        self.cli(tool, status, stubborn if stage == "query" else self.HANG)
+                    process = subprocess.Popen(
+                        [self.setup / "bin/fleet", "quota"], cwd=self.repo, env=self.env,
+                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                        preexec_fn=default_interrupt,
+                    )
+                    self.addCleanup(process.kill)
+                    # The queries record 2 processes each (the CLI, and the child of a stubborn one).
+                    self.wait_for(lambda: len(self.recorded()) >= starts, "the CLIs did not start")
+                    process.send_signal(number)
+                    out, err = process.communicate(timeout=GRACE)
+                    self.assertEqual(process.returncode, code, err)
+                    self.assertEqual(out, "")
+                    self.assert_clean()
+
+    def test_unexpected_argument_and_the_listing_in_help(self):
+        result = subprocess.run(
+            [self.setup / "bin/fleet", "quota", "extra"], cwd=self.repo, env=self.env, text=True, capture_output=True
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("fleet quota", result.stderr)
+
+
 class Requirements(QuotaCase):
     def test_launchers_require_jq(self):
         only = self.scratch / "path"

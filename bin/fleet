@@ -16,6 +16,7 @@ usage_text='Usage:
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
                 [--tier <tier>] [--effort <low|medium|high>] [--] [focus text]
   fleet models
+  fleet quota
   fleet tree new <name> [base]
   fleet doctor [--fix]
   fleet init
@@ -95,6 +96,10 @@ case "$command" in
             registry_load
         fi
         registry_print
+        ;;
+    quota)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        exec "$engine/scripts/quota.sh"
         ;;
     tree)
         [[ ${1-} == new ]] || fail 'expected: tree new <name> [base]'

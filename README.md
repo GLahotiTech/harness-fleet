@@ -87,10 +87,13 @@ fleet task claude brief.md
 fleet review codex
 fleet attack agy -- 'Check failure and retry behavior'
 fleet models
+fleet quota
 fleet doctor [--fix]
 ```
 
 `fleet models` prints every model Fleet may run, with its family, tier and effort, and the default of each tier. Inside a project it also shows the changes from `.fleet/tiers`. The list ships in `templates/tiers`. A project adds a model, moves it to another tier, or switches it off with lines in `.fleet/tiers`, in the same form (`<cli> <model> <family> <tier> <effort> [default]`, or `<cli> <model> off`). A `default` ending makes it the tier's default; otherwise Fleet's default stays. Names use letters, digits, `.`, `_` and `-` only. The file is read from the default branch's last commit, so a branch cannot change its own models and a change counts once it is merged. A bad line stops the run and names its line number. A tier with no model is refused when it is used.
+
+`fleet quota` shows the limits left on each installed CLI, all queried at the same time: for every window the percent left, when it resets, and the tiers of the models it limits (from the registry, so a window for one model family names only its tiers). It says when a CLI is not installed, not logged in, unreadable or timed out. Claude is read with the same account as the runs (`CLAUDE_TOKEN_FILE`, else `~/.claude/worker-oauth-token`, else the login). It calls no model and prints no token or raw CLI output. It exits 0 if at least one CLI answered, else 1. `WORKER_QUOTA_SECONDS` (default 60) limits each query. Ctrl-C stops all queries.
 
 `fleet help` lists the commands. The `scripts/` examples above keep working.
 
