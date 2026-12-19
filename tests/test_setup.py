@@ -926,6 +926,7 @@ class OwnPermissions(unittest.TestCase):
             ("allow", ["git", "add", "tracked.txt"]),
             ("allow", ["gh", "pr", "view", "10"]),
             ("allow", ["python3", "-B", "-m", "unittest", "discover", "-s", "tests", "-v"]),
+            ("allow", ["python3", "-B", "tests/run.py", "6"]),
             ("allow", ["bash", "-n", "scripts/doctor.sh"]),
             (None, ["bash", "-n", "+n", "-c", "echo EXECUTED"]),
             ("allow", ["./scripts/doctor.sh"]),
