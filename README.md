@@ -14,20 +14,30 @@ Claude Code, Codex and Antigravity do tasks for each other and review each other
 
 </div>
 
-You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, which starts another vendor's coding agent in a sandbox, on a copy of your repository. You get back a review or a checked patch.
+You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, and you get back a review or a checked patch:
 
-**For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but a review is only independent when its model comes from another AI lab. macOS and Windows are not supported.
+```mermaid
+flowchart LR
+    A["🧑‍💻 You or<br>your agent"] --> B["🚢 Fleet copies<br>the repository"]
+    B --> C["📦 Another AI model<br>works in a sandbox"]
+    C -->|review| D["💬 Findings<br>for you to check"]
+    C -->|patch| E["🛡️ Fleet checks it"] --> F["🌳 Your worktree,<br>uncommitted"]
+```
+
+[Every step of a run](docs/architecture.md#what-happens-in-a-run)
+
+**For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported.
 
 More than 2,500 commits have been made with this workflow.
 
 ## Why
 
 - 🔍 **A model tends to miss its own mistakes.** The assumptions that caused a bug also hide it in review. A model from another AI lab brings different ones.
-- 🎯 **Not every task needs your best model.** Give routine work to a cheaper model or another subscription, and keep the strongest one for design and hard problems.
+- 🎯 **Not every task needs your best model.** Give routine work to a cheaper one, and keep the strongest for design and hard problems.
 - 🔋 **One subscription runs out while another sits unused.** See who has quota left, and hand a step to another model with one command.
 - 🛡️ **A second agent loose in your repository is a risk.** Fleet's workers get a copy, and their patches are checked before they reach your files.
 
-A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. The next review, by Codex, found that the command could replace a file that Fleet had not created. Here are [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the pull request](https://github.com/GLahotiTech/harness-fleet/pull/56) with its review rounds.
+A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. The next review, by Codex, found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56).
 
 ## Quick start
 
@@ -87,7 +97,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 | 🩺 | `fleet init`, `fleet doctor` | Sets up a project, checks the computer |
 | 📦 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
-Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks, critiques and `task --read-only` leave your files unchanged and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
+Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 
 ## Safety
 
