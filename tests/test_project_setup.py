@@ -229,9 +229,10 @@ class InitAndUninstall(Base):
         (repo / ".fleet/installed.json").unlink()
         self.git("add", "-A", cwd=repo)
         self.git("commit", "-qm", "fleet", cwd=repo)
-        # Same files, no record: init adds the record only, so uninstall removes only the block.
-        self.init(repo)
-        self.uninstall(repo)
+        # Same files, no record: nothing is claimed, and every command says how to get the record back.
+        self.assertIn("restore it from Git", self.init(repo).stderr)
+        self.assertIn("restore it from Git", self.refused("uninstall", "--project", cwd=repo).stderr)
+        self.assertIn("restore it from Git", self.refused("update", "--project", cwd=repo).stderr)
         self.assertTrue((repo / ".fleet/skills/fleet/SKILL.md").is_file())
 
 
@@ -255,6 +256,35 @@ class Edits(Base):
         self.assertIn("review.md", r.stdout)
         self.ok("init", cwd=repo)
         self.assertEqual((repo / ".fleet/prompts/review.md").read_text(), "my review rules\n")
+
+    def test_text_added_after_the_block_stays_on_its_own_line(self):
+        for text in (b"Never push", b"Never push\n", b"A\r\n"):
+            with self.subTest(text):
+                repo = self.make_repo(f"after-{len(text)}", {"CLAUDE.md": text})
+                self.init(repo)
+                with (repo / "CLAUDE.md").open("ab") as f:
+                    f.write(b"Always test\n")
+                self.uninstall(repo)
+                want = text if text.endswith(b"\n") else text + b"\n"
+                self.assertEqual((repo / "CLAUDE.md").read_bytes(), want + b"Always test\n")
+
+    def test_a_file_changed_to_crlf_loses_the_whole_separator(self):
+        for text in (b"one\r\ntwo\r\n", b"one\r\ntwo"):
+            with self.subTest(text):
+                repo = self.make_repo(f"crlf-{len(text)}", {"CLAUDE.md": text})
+                self.init(repo)
+                path = repo / "CLAUDE.md"
+                path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                self.uninstall(repo)
+                self.assertEqual(path.read_bytes(), text)
+
+    def test_a_removed_blank_line_does_not_cost_the_users_newline(self):
+        repo = self.make_repo("repo", {"CLAUDE.md": b"Rules.\n"})
+        self.init(repo)
+        path = repo / "CLAUDE.md"
+        path.write_bytes(path.read_bytes().replace(b"Rules.\n\n", b"Rules.\n"))
+        self.uninstall(repo)
+        self.assertEqual(path.read_bytes(), b"Rules.\n")
 
     def test_edited_block_stays(self):
         repo = self.make_repo("repo", {"CLAUDE.md": b"Rules.\n"})
@@ -349,6 +379,12 @@ class Refusals(Base):
                 repo = self.make_repo(name.replace(" ", "-"))
                 setup(repo)
                 self.refused("init", cwd=repo)
+
+    def test_a_worktree_where_the_guard_blocks_every_edit_is_refused(self):
+        repo = self.make_repo("repo")
+        tree = self.root / "elsewhere"
+        self.git("worktree", "add", "-q", "-b", "task/w", str(tree), cwd=repo)
+        self.assertIn(".trees/", self.refused("init", cwd=tree).stderr)
 
     def test_a_home_directory_checkout_is_refused(self):
         repo = self.make_repo("dotfiles")

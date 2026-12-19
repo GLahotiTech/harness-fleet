@@ -191,11 +191,16 @@ entry_json() {
         '{matcher: $m, hooks: [{type: "command", command: $c}]}'
 }
 
+restore="restore it from Git (git checkout <commit> -- $RECORD); without it Fleet cannot update or remove what it added"
+
+# True when Fleet's files are here but their record is gone.
+record_lost() { [[ ! -e $RECORD && ! -L $RECORD && ( -e .fleet/skills/fleet/SKILL.md || -e $GUARD ) ]]; }
+
 load_record() {
     local kind a b c d tsv
     [[ -e $RECORD || -L $RECORD ]] || return 0
     [[ -f $RECORD && ! -L $RECORD ]] && (( $(stat -c %s -- "$RECORD") <= 65536 )) ||
-        fail "$RECORD is not a small regular file; fix or delete it"
+        fail "$RECORD is not a small regular file; $restore"
     tsv=$(jq -rs --argjson f "$(json_list "${FILES[@]}")" --argjson l "$(json_list "${LINKS[@]}")" \
         --argjson d "$(json_list "${DIRS[@]}")" --argjson n "$(json_list "${NAMES[@]}")" \
         --argjson sets "$(settings_map)" --argjson al "$(json_list "${ALLOW_ENTRIES[@]}")" '
@@ -222,7 +227,7 @@ load_record() {
             (.blocks | to_entries[] | "block\t\(.key)\t\(.value.created)\t\(.value.newlines)\t\(.value.sha256)"),
             (.instruction_links[] | "ilink\t\(.)"),
             (.settings | to_entries[] | "set\t\(.key)\t\(.value | tojson)")
-        else error("invalid") end' -- "$RECORD") || fail "$RECORD is not a valid Fleet record; fix or delete it"
+        else error("invalid") end' -- "$RECORD") || fail "$RECORD is not a valid Fleet record; $restore"
     have_record=1
     while IFS=$'\t' read -r kind a b c d; do
         case $kind in
@@ -502,9 +507,20 @@ refuse_home() {
         fail 'Refusing: this Git checkout is your home directory, so its settings apply to every project. Run this inside a project.'
 }
 
+# The edit guard works only where it finds the primary checkout: there, and directly under its .trees/.
+refuse_place() {
+    local top common
+    top=$(pwd -P)
+    common=$(realpath -e -- "$(git rev-parse --path-format=absolute --git-common-dir)")
+    [[ $common == "$top/.git" || ( ${top%/*} == */.trees && $common == "${top%/*/*}/.git" ) ]] ||
+        fail 'Refusing: the edit guard would block every edit in this worktree. Run init in the primary checkout or in a worktree directly under its .trees/.'
+}
+
 init() {
-    local i
+    local i lost=0
     refuse_home
+    refuse_place
+    ! record_lost || lost=1
     need_jq
     for i in .fleet .claude .agents .codex; do
         [[ ! -L $i ]] || fail "Refusing: $i is a symbolic link"
@@ -525,6 +541,7 @@ init() {
             ! fleet_blank || rmdir -- .fleet
             echo 'Fleet is already set up here; nothing to change.'
             report_kept
+            report_lost
             return 0
         fi
     fi
@@ -544,6 +561,7 @@ init() {
     rm -rf -- "$STAGE"
     echo 'Fleet is set up here. Nothing was committed.'
     report_kept
+    report_lost
     next_steps
 }
 
@@ -631,6 +649,7 @@ update() {
     local -A post_file=() post_block=()
     refuse_home
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
+    ! record_lost || fail "$RECORD is missing; $restore"
     [[ -f $RECORD && ! -L $RECORD ]] || fail 'Fleet is not set up here; run fleet init first.'
     need_jq
     for i in .claude .agents .codex; do
@@ -680,6 +699,10 @@ need_jq() {
     [[ $(jq -nc '[12345678901234567891]' 2>/dev/null) == '[12345678901234567891]' ]] || fail 'jq 1.8.1 or newer is required'
 }
 
+report_lost() {
+    (( ! lost )) || printf 'fleet: warning: Fleet files were here without %s; %s.\n' "$RECORD" "$restore" >&2
+}
+
 report_kept() {
     local k
     for k in "${kept[@]}"; do printf '  kept: %s\n' "$k"; done
@@ -688,7 +711,7 @@ report_kept() {
 # ---- uninstall ----
 
 remove_block() {
-    local sum name=$1 n=${rec_bnl[$1]} pre=$STAGE/pre post=$STAGE/post new=$STAGE/new
+    local eol eols sum name=$1 n=${rec_bnl[$1]} pre=$STAGE/pre post=$STAGE/post new=$STAGE/new
     [[ -f $name && ! -L $name ]] || { unset "rec_bcreated[$name]" "rec_bnl[$name]" "rec_bsha[$name]"; return 0; }
     if ! find_block "$name"; then
         kept+=("$name (fleet markers are broken)")
@@ -706,10 +729,17 @@ remove_block() {
     fresh_stage
     head -n "$((blk_s - 1))" -- "$name" >"$pre"
     tail -n "+$((blk_e + 1))" -- "$name" >"$post"
-    if (( n > 0 && $(stat -c %s -- "$pre") >= n )) &&
-       tail -c "$n" -- "$pre" | cmp -s - <(head -c "$n" /dev/zero | tr '\0' '\n'); then
-        truncate -s "-$n" -- "$pre"
-    fi
+    # Take out the newlines that init added, if the blank line before the block is still there. An editor may
+    # have changed them to CRLF with the block. Text after the block still needs the line before it to end.
+    (( n < 2 )) || [[ ! -s $post ]] || n=1
+    eols=($'\n')
+    if sed -n "${blk_s}p" -- "$name" | grep -q $'\r'; then eols=($'\r\n' $'\n'); fi
+    for eol in "${eols[@]}"; do
+        if (( n > 0 )) && tail -c "$((2 * ${#eol}))" -- "$pre" | cmp -s - <(printf '%s%s' "$eol" "$eol"); then
+            truncate -s "-$((n * ${#eol}))" -- "$pre"
+            break
+        fi
+    done
     if [[ ${rec_bcreated[$name]} == true && ! -s $pre && ! -s $post ]]; then
         rm -f -- "$name"
         removed+=("$name")
@@ -787,6 +817,7 @@ find_guard_users() {
 uninstall() {
     local rel i d sum remaining
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
+    ! record_lost || fail "$RECORD is missing; $restore"
     if [[ ! -e $RECORD && ! -L $RECORD ]]; then
         if fleet_blank; then
             rm -rf -- "$STAGE"
