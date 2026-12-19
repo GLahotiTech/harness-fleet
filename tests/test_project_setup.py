@@ -127,7 +127,19 @@ class Base(unittest.TestCase):
 
 class InitAndUninstall(Base):
     # Scenarios 1 and 2
-    def test_init_then_uninstall_restores_the_tree(self):
+    def test_init_then_uninstall_restores_the_tree_newline(self):
+        self.check_round_trip("newline")
+
+    def test_init_then_uninstall_restores_the_tree_no_final_newline(self):
+        self.check_round_trip("no-final-newline")
+
+    def test_init_then_uninstall_restores_the_tree_crlf(self):
+        self.check_round_trip("crlf")
+
+    def test_init_then_uninstall_restores_the_tree_empty(self):
+        self.check_round_trip("empty")
+
+    def check_round_trip(self, wanted):
         # Every layout starts with a settings file for half of the texts and without one for the others.
         # The empty layout has no text, so it needs only these two cases. Fleet never looks at whether its
         # files are committed, so one committed case is enough.
@@ -138,7 +150,10 @@ class InitAndUninstall(Base):
             if files or i < 2
         ]
         cases.append(("newline", "separate", layouts(TEXTS["newline"])["separate"], True, True))
+        self.assertEqual(len(TEXTS), 4, "add a test for the new text")
         for text_name, name, files, committed, settings in cases:
+            if text_name != wanted:
+                continue
             with self.subTest(text=text_name, layout=name, committed=committed, settings=settings):
                 present = {**files, ".claude/settings.json": b"{}"} if settings else files
                 repo = self.make_repo(f"{text_name}-{name}-{committed}", present)
@@ -494,7 +509,9 @@ class Refusals(Base):
 
 
 FAKE_COMMAND = """#!/bin/sh
-n=$(cat "$FAKE_MV_COUNT" 2>/dev/null || echo 0)
+[ -n "$FAKE_MV_COUNT" ] || exec /usr/bin/@NAME@ "$@"
+n=0
+[ ! -e "$FAKE_MV_COUNT" ] || read -r n <"$FAKE_MV_COUNT"
 n=$((n + 1))
 echo "$n" >"$FAKE_MV_COUNT"
 if [ "$n" = "$FAKE_MV_KILL_AT" ]; then

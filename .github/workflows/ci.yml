@@ -27,10 +27,10 @@ jobs:
       - name: Check Bash syntax
         shell: bash
         run: |
-          for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh tests/*.sh; do
+          for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do
             bash -n "$script"
           done
       - name: Run tests
         env:
           FLEET_REQUIRE_BWRAP: '1'
-        run: tests/run.sh
+        run: python -B tests/run.py

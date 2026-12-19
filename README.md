@@ -150,7 +150,7 @@ Use [git-cleanup](.agents/skills/git-cleanup/SKILL.md) to inventory and remove c
 
 ## Contributing
 
-Run `tests/run.sh` from the repository root. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for reporting guidance. The toolkit is licensed under the [Apache License 2.0](LICENSE).
+Run `python3 -B tests/run.py` from the repository root. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for reporting guidance. The toolkit is licensed under the [Apache License 2.0](LICENSE).
 
 [claude]: https://code.claude.com/docs/en/overview
 [codex]: https://github.com/openai/codex

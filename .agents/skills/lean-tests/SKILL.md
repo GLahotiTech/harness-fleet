@@ -18,7 +18,7 @@ python3 -B -m unittest discover -s tests --durations 50
 ```
 
 - `--durations` needs Python 3.12 or newer. The durations include `setUp` and cleanups, but not `setUpClass` or imports. `--durations 0 -v` lists every test. Add them up per class and per module.
-- Compare with the time of the CI step. CI runs the modules in parallel.
+- Compare with the time of the CI step. CI runs the tests in parallel.
 - Serial runs can be several times slower on a computer whose idle cores run at a low clock. Pin them to one core with `taskset -c 0`, before and after.
 - Look for repeated `git init` and tree copies in `setUp`, `subTest` loops that start a launcher or `fleet` each time, loops that kill or fail a command at every step, real `sleep` and timeouts, and many short `jq` or `git` processes.
 - A slow test can point at a slow script. Fix the script if users wait for it too.
@@ -59,12 +59,12 @@ Let the measurements decide the order. Prefer the largest saving for the least e
 2. Copy only the files a fixture needs, and use smaller data.
 3. Wait for a condition instead of sleeping. Use an existing timeout setting or a fake command to shorten a deadline. Do not add a production option only for tests.
 4. Test pure logic by calling the script or function directly. Keep at least one test of each path through the real entry point.
-5. Split a module that dominates a parallel run.
+5. Split a test that dominates a parallel run.
 
-`tests/run.sh` runs the modules in parallel, as CI does, so the longest module sets the minimum time. Use about half the cores on a computer you share:
+`tests/run.py` runs the tests in parallel, as CI does, and lists the slowest. The minimum time is the total CPU time divided by the CPUs, or the longest single test. Use about half the cores on a computer you share:
 
 ```bash
-tests/run.sh "$(( ($(nproc) + 1) / 2 ))"
+python3 -B tests/run.py "$(( ($(nproc) + 1) / 2 ))"
 ```
 
 Changing the CI command, adding a test runner, or moving a test out of the default run needs the maintainer's approval. An opt-in test hides cost and protects less. Keep tests free of real logins, real vendor calls, network access and the user's real `HOME`, and do not make them depend on timing.
@@ -75,7 +75,7 @@ Changing the CI command, adding a test runner, or moving a test out of the defau
 2. Get the critique that WORKFLOW.md requires. Ask for lost coverage, overestimated savings, shared state between tests, and cheaper alternatives. Do not tell the critic your conclusion.
 3. Answer each point with file and line. Show the maintainer the plan, what the critique changed, and open questions with recommendations. Wait for approval.
 4. Commit one theme at a time: skips, removals, shared setup, data size, waiting. Run the affected modules after each.
-5. At the end, run the full checks from `CLAUDE.md`, then each module on its own, as in the parallel run, to catch order dependence. If you added shared setup, also run the affected tests one by one.
+5. At the end, run the full checks from `CLAUDE.md`, then the serial `unittest discover`, to catch order dependence. If you added shared setup, also run the affected tests one by one.
 
 ## Report
 

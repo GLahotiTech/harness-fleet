@@ -22,47 +22,52 @@ class Interrupted(tps.Base):
         self.env["PATH"] = f"{bin_dir}:{self.env['PATH']}"
         return bin_dir
 
-    # Scenario 5
-    def test_killed_run_can_be_repeated_and_removed(self):
+    # Scenario 5, one test for each layout
+    def test_killed_run_can_be_repeated_and_removed_empty(self):
+        self.check_killed_init("empty", {})
+
+    def test_killed_run_can_be_repeated_and_removed_no_final_newline(self):
+        self.check_killed_init("no-final-newline", {"CLAUDE.md": b"Rules."})
+
+    def test_killed_run_can_be_repeated_and_removed_separate(self):
+        self.check_killed_init("separate", {"CLAUDE.md": b"C\r\n", "AGENTS.md": b"A\n"})
+
+    def test_killed_run_can_be_repeated_and_removed_settings(self):
+        self.check_killed_init("settings", {
+            ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
+            ".codex/hooks.json": b"{}",
+        })
+
+    def check_killed_init(self, name, files):
         self.fake_mv()
-        cases = {
-            "empty": {},
-            "no-final-newline": {"CLAUDE.md": b"Rules."},
-            "separate": {"CLAUDE.md": b"C\r\n", "AGENTS.md": b"A\n"},
-            "settings": {
-                ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
-                ".codex/hooks.json": b"{}",
-            },
-        }
-        for name, files in cases.items():
-            pristine = self.make_repo(f"{name}-pristine", files)
-            before = tps.snapshot(pristine)
-            whole = self.root / f"{name}-whole"
-            shutil.copytree(pristine, whole, symlinks=True)
-            self.init(whole)
-            done = tps.snapshot(whole)
-            for n in range(1, 80):
-                with self.subTest(layout=name, kill_at=n):
-                    count = self.root / "count"
-                    count.write_text("0")
-                    run = self.root / f"{name}-run"
-                    shutil.rmtree(run, ignore_errors=True)
-                    shutil.copytree(pristine, run, symlinks=True)
-                    r = self.fleet("init", cwd=run, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
-                    if r.returncode == 0:
-                        self.assertEqual(tps.snapshot(run), done)
-                        self.assertGreater(n, 15, "the fake commands did not kill init often enough")
-                        break
-                    self.assertEqual(r.returncode, -9, r.stderr)
-                    removal = self.root / f"{name}-removal"
-                    shutil.rmtree(removal, ignore_errors=True)
-                    shutil.copytree(run, removal, symlinks=True)
-                    self.ok("init", cwd=run)
+        pristine = self.make_repo(f"{name}-pristine", files)
+        before = tps.snapshot(pristine)
+        whole = self.root / f"{name}-whole"
+        shutil.copytree(pristine, whole, symlinks=True)
+        self.init(whole)
+        done = tps.snapshot(whole)
+        for n in range(1, 80):
+            with self.subTest(layout=name, kill_at=n):
+                count = self.root / "count"
+                count.write_text("0")
+                run = self.root / f"{name}-run"
+                shutil.rmtree(run, ignore_errors=True)
+                shutil.copytree(pristine, run, symlinks=True)
+                r = self.fleet("init", cwd=run, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
+                if r.returncode == 0:
                     self.assertEqual(tps.snapshot(run), done)
-                    self.uninstall(removal)
-                    self.assertEqual(tps.snapshot(removal), before)
-            else:
-                self.fail("init never finished")
+                    self.assertGreater(n, 15, "the fake commands did not kill init often enough")
+                    break
+                self.assertEqual(r.returncode, -9, r.stderr)
+                removal = self.root / f"{name}-removal"
+                shutil.rmtree(removal, ignore_errors=True)
+                shutil.copytree(run, removal, symlinks=True)
+                self.ok("init", cwd=run)
+                self.assertEqual(tps.snapshot(run), done)
+                self.uninstall(removal)
+                self.assertEqual(tps.snapshot(removal), before)
+        else:
+            self.fail("init never finished")
 
     def test_killed_uninstall_can_be_repeated(self):
         self.fake_mv()
