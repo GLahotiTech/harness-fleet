@@ -161,7 +161,7 @@ class RunningJob(test_setup.PortableSetup):
         super().setUp()
         self.origin = self.home.parent / "origin"
         self.origin.mkdir()
-        for name in ("bin", "scripts", "install.sh"):
+        for name in ("bin", "scripts", "templates", "install.sh"):
             src = ROOT / name
             if src.is_dir():
                 shutil.copytree(src, self.origin / name, ignore=shutil.ignore_patterns("__pycache__"))

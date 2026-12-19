@@ -6,12 +6,186 @@ worker_name=${worker_script##*/}
 worker_dir=${worker_script%/*}
 setup_dir=${worker_dir%/*}
 source "$worker_dir/project.sh"
+source "$worker_dir/registry.sh"
+source "$worker_dir/config.sh"
 # Every path given to Git here is a plain name, whatever pathspec settings the caller exported.
 unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_LITERAL_PATHSPECS=1
 
+# The exit and signal traps use these, so a variable of the same name in the caller's environment must not count.
+run= box_pid= step_file= step_how=
+
 worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
-fail() { worker_message "$*"; exit 2; }
+# A refusal ends the step too: say which kind, from fixed words only.
+fail() {
+    local text=${*,,}
+    worker_message "$*"
+    if [[ -n ${step_file-} ]]; then
+        case $text in
+            *interrupted*) step_how=signal ;;
+            *quota*) step_how=refused:quota ;;
+            *login* | *"logged in"* | *credentials* | *token* | *expiresat*) step_how=refused:login ;;
+            *) step_how=refused:other ;;
+        esac
+    fi
+    exit 2
+}
+
+# ---- The saved step, for fleet handoff ----
+# Each run saves what it was asked to do in the checkout's own Git directory (one file per CLI, in
+# fleet-handoff/; fleet uninstall --project names the directory too) and records how it ended. Nothing
+# from the login or the environment goes in. The run ID keeps an older run from writing into a newer step.
+
+# Replace the step of this CLI (stdin is the new step), or with $1 = end add the end to our own step.
+step_write() {
+    local file=$step_dir/$step_cli.json tmp
+    (
+        umask 077
+        flock 9
+        tmp=$step_dir/.$step_cli.$run_id.tmp
+        if [[ ${1-} == end ]]; then
+            [[ $(jq -r '.run_id // empty' "$file" 2>/dev/null) == "$run_id" ]] || exit 0
+            jq --arg how "$step_end_how" --arg reason "$step_end_reason" \
+                '.end = {how: $how, reason: $reason}' "$file" >"$tmp"
+        else
+            cat >"$tmp"
+        fi
+        mv -f -T -- "$tmp" "$file"
+    ) 9>"$step_dir/$step_cli.lock"
+}
+
+# save_step <cli>: call once the options are valid.
+save_step() {
+    local gitdir evar=${1^^}_EFFORT step_chosen=false
+    step_cli=$1 step_file= step_how=
+    # An effort is chosen by --effort or the variable; agy takes its effort from the model.
+    [[ -z $effort_opt && ( $1 == agy || -z ${!evar:-} ) ]] || step_chosen=true
+    run_id=$(date +%s%N)-$$-$RANDOM
+    trap on_exit EXIT
+    trap 'step_signal 129' HUP
+    trap 'step_signal 130' INT
+    trap 'step_signal 143' TERM
+    gitdir=$(git -C "$worktree" rev-parse --absolute-git-dir) || gitdir=
+    step_dir=$gitdir/fleet-handoff
+    if [[ -z $gitdir || -L $step_dir ]] || { [[ ! -d $step_dir ]] && ! mkdir -m 700 -- "$step_dir"; }; then
+        worker_message "warning: the step could not be saved, so it cannot be handed off"
+        return 0
+    fi
+    chmod 700 -- "$step_dir" || true
+    jq -n --arg run_id "$run_id" --arg cli "$step_cli" --arg mode "$mode" --argjson write "$write" \
+        --rawfile brief "${brief:-/dev/null}" --arg base "$([[ $mode == @(review|adversarial) ]] && printf %s "$base")" \
+        --arg goal "$goal" --arg focus "$focus" --arg tier "$model_tier" --arg effort "$effort" \
+        --argjson chosen "$step_chosen" \
+        --argjson strict "$strict" --arg head "$(git -C "$worktree" rev-parse HEAD)" '{
+            version: 1, run_id: $run_id, cli: $cli, mode: $mode, read_only: ($write == 0),
+            brief: (if $mode == "task" or $mode == "critique" then $brief else null end),
+            base: (if $base == "" then null else $base end), goal: $goal, focus: $focus,
+            tier: $tier, effort: $effort, effort_chosen: $chosen, strict: ($strict == 1),
+            head: $head, end: null}' | step_write || {
+        worker_message "warning: the step could not be saved, so it cannot be handed off"
+        return 0
+    }
+    step_file=$step_dir/$step_cli.json
+}
+
+# How the run ended, from step_how (set by fail and by signals) and the exit code.
+finish_step() {
+    local code=$1
+    [[ -n ${step_file-} ]] || return 0
+    step_end_reason=
+    case ${step_how-} in
+        signal | refused:signal) step_end_how=signal ;;
+        refused:*) step_end_how=refused step_end_reason=${step_how#refused:} ;;
+        *)
+            if (( code == 0 )); then step_end_how=finished
+            elif (( code == 2 )); then step_end_how=refused step_end_reason=other
+            else step_end_how=failed
+            fi ;;
+    esac
+    step_write end 2>/dev/null || true
+}
+
+step_signal() {
+    trap '' HUP INT TERM
+    step_how=signal
+    if [[ -n ${box_pid-} ]]; then
+        # Wait for it, so that nothing still runs in the copy when on_exit removes it. timeout kills it after 10 s.
+        kill -TERM "$box_pid" 2>/dev/null || true
+        wait "$box_pid" || true
+    fi
+    exit "$1"
+}
+
+on_exit() {
+    local code=$?
+    finish_step "$code"
+    if [[ -n ${run-} ]]; then
+        chmod -R u+rwX -- "$run"
+        rm -rf -- "$run"
+    fi
+    return "$code"
+}
+
+# Say how many changes in the checkout the review will not see.
+warn_uncommitted() {
+    local count
+    count=$({ GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --name-only -z HEAD --
+              git -C "$worktree" ls-files -z --others --exclude-standard; } | tr -cd '\0' | wc -c) || return 0
+    (( count == 0 )) || worker_message "warning: $count uncommitted paths are not reviewed; commit them first"
+}
+
+# Where a run may happen. Runs that write need a linked worktree directly under .trees/; the others
+# take any checkout. No run may use a checkout that contains the home directory or overlaps a path
+# the box mounts.
+check_location() {
+    local home dir=${worktree%/} path
+    if (( write )) && [[ "${worktree%/*}" != "$main/.trees" || -L "$main/.trees" ||
+                         ! -f "$worktree/.git" || -L "$worktree/.git" ]]; then
+        fail "Expected a linked worktree directly under the primary checkout's .trees/: $worktree"
+    fi
+    home=$(realpath -m -- "$HOME")
+    [[ "$home/" != "$dir/"* ]] || fail "The checkout contains the home directory: $worktree"
+    for path in "$home/.claude" "$home/.codex" "$home/.gemini" "$home/.local/bin" "$home/.local/share/uv"; do
+        if [[ "$path/" == "$dir/"* || "$dir/" == "$path/"* ]]; then
+            fail "The checkout overlaps a path the sandbox mounts ($path): $worktree"
+        fi
+    done
+}
+
+# Is this review strict? It is when --strict is given or the diff touches a critical path of the
+# default branch's .fleet/config. Sets strict (1 or 0), says why, and warns when the base leaves out
+# critical changes that the branch has.
+strict_check() {
+    local path why= shown=0 full tip
+    local -a hits=() all=() missed=()
+    local -A seen=()
+    mapfile -d '' -t hits < <(critical_paths "$worktree" "$merge_base" HEAD)
+    # A list that could not be read must not pass as "no critical path".
+    wait "$!" || fail "Could not check the diff for critical paths"
+    for path in "${hits[@]}"; do seen[$path]=1; done
+    if (( strict_flag || ${#hits[@]} )); then
+        strict=1
+        (( ! strict_flag )) || why=" (--strict)"
+        worker_message "strict review$why: Expert model, high effort"
+        for path in "${hits[@]}"; do
+            if (( shown == 20 )); then
+                worker_message "  and $(( ${#hits[@]} - 20 )) more critical paths"
+                break
+            fi
+            shown=$((shown + 1))
+            worker_message "  critical path: $(printf '%q' "$path")"
+        done
+    fi
+    tip=$(default_branch) && full=$(git -C "$main" merge-base "$tip" "$(git -C "$worktree" rev-parse HEAD)") || return 0
+    [[ $full != "$merge_base" ]] || return 0
+    mapfile -d '' -t all < <(critical_paths "$worktree" "$full" HEAD)
+    wait "$!" || fail "Could not check the branch for critical paths"
+    for path in "${all[@]}"; do
+        [[ -n ${seen[$path]-} ]] || missed+=("$path")
+    done
+    (( ${#missed[@]} == 0 )) ||
+        worker_message "warning: this review does not cover ${#missed[@]} critical paths changed since the default branch, such as $(printf '%q' "${missed[0]}")"
+}
 
 parse_worker_args() {
     local base_ref positional program
@@ -20,23 +194,34 @@ parse_worker_args() {
         command -v "$program" >/dev/null || fail "Required command missing: $program"
     done
     mode=$1
-    worktree=$(realpath -e -- "$2") || fail "Worktree does not exist: $2"
+    worktree=$(realpath -e -- "$2") || fail "Checkout does not exist: $2"
     shift 2
-    if ! project_at "$worktree" || [[ "$project_top" != "$worktree" ||
-           "${worktree%/*}" != "$main/.trees" || -L "$main/.trees" ||
-           ! -f "$worktree/.git" || -L "$worktree/.git" ]]; then
-        fail "Expected a linked worktree directly under the primary checkout's .trees/: $worktree"
-    fi
+    project_at "$worktree" && [[ "$project_top" == "$worktree" ]] ||
+        fail "Expected the top directory of a Git checkout of a project: $worktree"
+    config_load "$worktree" "$main"
 
     write=1
+    strict=0
+    strict_flag=0
+    copy_changes=0
     sota=0
+    tier_opt=
+    effort_opt=
     case "$mode" in
-        task)
+        task | critique)
+            copy_changes=1
+            goal=
+            focus=
             positional=()
             while (( $# )); do
                 case "$1" in
-                    --read-only) write=0; shift ;;
+                    --read-only) [[ $mode == task ]] || usage; write=0; shift ;;
                     --sota) sota=1; shift ;;
+                    --tier | --effort)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        shift 2
+                        ;;
                     --)
                         shift
                         while (( $# )); do
@@ -53,7 +238,12 @@ parse_worker_args() {
             done
             [[ ${#positional[@]} -eq 1 ]] || usage
             brief=${positional[0]}
-            [[ -f "$brief" ]] || fail "Expected a brief file: $brief"
+            [[ -f "$brief" ]] || fail "Expected a brief or plan file: $brief"
+            if [[ $mode == critique ]]; then
+                write=0
+                # Only to find the project's critique rules: a critique has no diff.
+                base=$(default_branch) && base=$(git -C "$main" rev-parse --verify "$base^{commit}") || base=
+            fi
             ;;
         review|adversarial)
             base=
@@ -72,6 +262,12 @@ parse_worker_args() {
                         shift 2
                         ;;
                     --sota) sota=1; shift ;;
+                    --strict) [[ $mode == review ]] || usage; strict_flag=1; shift ;;
+                    --tier | --effort)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        shift 2
+                        ;;
                     --)
                         shift
                         break
@@ -90,45 +286,58 @@ parse_worker_args() {
             elif (( $# )); then
                 focus="$*"
             fi
-            if [[ -z "$base" ]]; then
-                base=$(git -C "$main" rev-parse --verify "$(project_base)^{commit}") ||
+            if [[ -z "$base" && -n $cfg_base ]]; then
+                base_ref=$cfg_base
+                base=$(git -C "$main" rev-parse --verify --quiet --end-of-options "$cfg_base^{commit}") ||
+                    fail "Unknown base in .fleet/config: $cfg_base"
+            elif [[ -z "$base" ]]; then
+                base=$(default_branch) || fail "No default branch (origin/HEAD, main or master) to review against; pass --base"
+                base_ref=$base
+                base=$(git -C "$main" rev-parse --verify "$base^{commit}") ||
                     fail "Could not resolve a default base; pass --base"
+            else
+                base_ref=$base
             fi
-            base_ref=$base
             base=$(git -C "$worktree" rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "Unknown base: $base_ref"
-            git -C "$worktree" merge-base "$base" HEAD >/dev/null ||
+            merge_base=$(git -C "$worktree" merge-base "$base" HEAD) ||
                 fail "No merge base between $base_ref and HEAD"
+            # Without a default branch, deleting the settings on the branch must not switch them off.
+            if ! default_branch >/dev/null &&
+               [[ -n $(git -C "$worktree" ls-tree --name-only "$base" -- .fleet/config .fleet/tiers) ]]; then
+                fail "$no_settings_ref"
+            fi
             write=0
             ;;
         *) usage ;;
+    esac
+    check_location
+    if [[ $mode == review || $mode == adversarial ]]; then
+        if git -C "$worktree" diff --quiet --no-ext-diff --ignore-submodules=none "$merge_base" HEAD --; then
+            fail "Nothing to review: HEAD has no changes since its merge base with $base_ref"
+        fi
+        warn_uncommitted
+        [[ $mode != review ]] || strict_check
+    fi
+    case $tier_opt in
+        '' | entry | general | expert | sota) ;;
+        *) fail "Invalid --tier: $tier_opt (must be entry, general, expert or sota)" ;;
+    esac
+    case $effort_opt in
+        '' | low | medium | high) ;;
+        *) fail "Invalid --effort: $effort_opt (must be low, medium, or high)" ;;
     esac
 }
 
 # The project's own rules, from the base commit and never from the branch, so a branch cannot weaken
 # its own review. Only a path that is absent in the base means "no rules"; anything else odd stops the run.
 project_rules() {
-    local path=.fleet/prompts/$mode.md part entry meta mode_bits type size oid listing nul
+    local path=.fleet/prompts/$mode.md
     rules=
-    for part in .fleet .fleet/prompts "$path"; do
-        listing=$(git -C "$worktree" ls-tree -z --long "$base" -- "$part" | tr '\0' '\n') ||
-            fail "Could not read $part from the base commit"
-        [[ -n $listing ]] || return 0
-        entry=$listing
-        meta=${entry%%$'\t'*}
-        read -r mode_bits type oid size <<<"$meta"
-        if [[ $part == "$path" ]]; then
-            [[ $mode_bits == 100644 || $mode_bits == 100755 ]] ||
-                fail "Project rules $path in the base must be a regular file (found mode $mode_bits)"
-        else
-            [[ $type == tree ]] || fail "Project rules: $part in the base is not a directory"
-        fi
-    done
-    (( size <= 32768 )) || fail "Project rules $path in the base are larger than 32 KiB"
-    nul=$(git -C "$worktree" cat-file blob "$oid" | tr -d -c '\0' | wc -c) ||
-        fail "Could not read $path from the base commit"
-    (( nul == 0 )) || fail "Project rules $path in the base contain a NUL byte"
+    [[ -n $base ]] || return 0
+    project_blob "$base" "$path" "Project rules" "the base"
+    (( blob_found )) || return 0
     # Lines that are one whole comment, such as the one fleet init writes, are no rules.
-    rules=$(git -C "$worktree" cat-file blob "$oid" | sed '/^<!--.*-->\r\{0,1\}$/{/-->.*-->/!d}') || fail "Could not read $path from the base commit"
+    rules=$(sed '/^<!--.*-->\r\{0,1\}$/{/-->.*-->/!d}' <<<"$blob") || fail "Could not read $path from the base commit"
 }
 
 read_review_prompt() {
@@ -141,27 +350,33 @@ read_review_prompt() {
     fi
     [[ -z "$goal" ]] || prompt+=$'\n'"Goal: $goal"
     [[ -z "$focus" ]] || prompt+=$'\n'"Focus: $focus"
+    [[ $mode != critique ]] || prompt+=$'\n\nThe plan:\n'"$(<"$brief")"
 }
 
 parse_worker_timeout() {
-    local variable=$1 timeout_number
-    timeout_spec=${!variable:-30m}
-    if [[ ! "$timeout_spec" =~ ^[1-9][0-9]*[smh]?$ ]]; then
-        fail "Invalid $variable: $timeout_spec (expected <int>[s|m|h], max 7200s)"
-    fi
-    # Reject oversized integers before using bash arithmetic.
-    timeout_number=${timeout_spec%[smh]}
-    (( ${#timeout_number} <= 4 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
-    case "$timeout_spec" in
-        *m) timeout_secs=$(( timeout_number * 60 )) ;;
-        *h) timeout_secs=$(( timeout_number * 3600 )) ;;
-        *) timeout_secs=$timeout_number ;;
+    local variable=$1 code=0
+    timeout_spec=${!variable:-${cfg_timeout:-30m}}
+    timeout_check "$timeout_spec" || code=$?
+    case $code in
+        0) ;;
+        1) fail "Invalid $variable: $timeout_spec (expected <int>[s|m|h], max 7200s)" ;;
+        *) fail "$variable exceeds 7200s cap: $timeout_spec" ;;
     esac
-    (( timeout_secs <= 7200 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
+}
+
+# A strict review is one of two: end by asking for the second, from another family.
+ask_second_review() {
+    local other
+    (( strict )) || return 0
+    case $model_family in
+        claude) other=codex ;;
+        *) other=claude ;;
+    esac
+    worker_message "second review needed: run fleet review $other --strict (another family than $model_family)"
 }
 
 # Refuse to start a run on an empty quota: it would die half way and the task would be done again.
-# check_worker_quota <agy|claude|codex> <binary> [model]: every window that applies to the model needs more
+# check_worker_quota <agy|claude|codex> <binary> [model] [family]: every window that applies to the model needs more
 # than WORKER_QUOTA_MIN percent left (default 3; 0 skips the check). A quota that cannot be read warns
 # and goes on. INT, TERM or HUP stops the check and the run. Detail: scripts/worker_quota.sh.
 check_worker_quota() {
@@ -173,7 +388,7 @@ check_worker_quota() {
     # The gate starts with INT ignored, so every signal is forwarded as TERM.
     traps=$(trap -p INT TERM HUP)
     trap 'interrupted=1; [[ -z "${!-}" ]] || kill -TERM "$!" 2>/dev/null || true' INT TERM HUP
-    "$worker_dir/worker_quota.sh" "$1" "$2" "$minimum" "${3:-}" &
+    "$worker_dir/worker_quota.sh" "$1" "$2" "$minimum" "${3:-}" "${4:-}" &
     gate=$!
     ((!interrupted)) || kill -TERM "$gate" 2>/dev/null || true
     while :; do
@@ -195,7 +410,7 @@ check_worker_quota() {
 
 init_worker_run() {
     run=$(mktemp -d)
-    trap 'chmod -R u+rwX -- "$run"; rm -rf -- "$run"' EXIT
+    trap on_exit EXIT
     work=$run/work
 }
 
@@ -368,7 +583,7 @@ copy_worker_tree() {
     local -a refs
     head=$(git -C "$worktree" rev-parse HEAD)
     refs=("$head")
-    if [[ "$mode" == task ]]; then
+    if ((copy_changes)); then
         capture_task_files "$head" || fail "Could not capture task files"
         if ((write)); then
             worktree_before=$(task_fingerprint "$head") || fail "Could not fingerprint worktree"
@@ -382,7 +597,7 @@ copy_worker_tree() {
     isolated_git init -q --object-format="$format" --template= "$work"
     isolated_git -C "$work" fetch -q --no-tags --no-write-fetch-head "$common_dir" "${refs[@]}"
     isolated_git -C "$work" checkout -q --detach "$head"
-    if [[ "$mode" == task ]]; then
+    if ((copy_changes)); then
         [[ ! -s "$run/uncommitted.patch" ]] ||
             isolated_git -C "$work" apply --binary "$run/uncommitted.patch"
         while IFS= read -r -d '' path; do
@@ -475,7 +690,16 @@ run_worker_box() {
         runner=()
     fi
 
-    timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}"
+    # In the background, so that a signal reaches the trap at once (see step_signal). Without job
+    # control (set -m) the worker and everything it runs would ignore SIGINT.
+    local code=0
+    set -m
+    timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}" <&0 &
+    box_pid=$!
+    set +m
+    wait "$box_pid" || code=$?
+    box_pid=
+    return "$code"
 }
 
 # Are all parents of a path real directories? 0 yes, 1 one is a symlink, 2 one is missing or not a directory.

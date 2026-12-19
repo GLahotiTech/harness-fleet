@@ -8,7 +8,7 @@ Run the checks from the repository root before submitting a pull request.
 for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do
     bash -n "$script" || exit
 done
-python3 -B -m unittest discover -s tests -v
+python3 -B tests/run.py
 ```
 
-Tests use temporary Git repositories, fake logins, and fake CLI binaries. The real bubblewrap smoke test requires user namespaces and skips when they are unavailable. For launcher changes, include the CLI and install layout you verified. Keep fixtures synthetic and reusable across projects.
+Tests use temporary Git repositories, fake logins, and fake CLI binaries. `tests/run.py [jobs]` runs the tests in parallel; `python3 -B -m unittest discover -s tests -v` runs them one after another. The real bubblewrap smoke test requires user namespaces and skips when they are unavailable, except with `FLEET_REQUIRE_BWRAP=1`, as in CI, where it fails. For launcher changes, include the CLI and install layout you verified. Keep fixtures synthetic and reusable across projects.

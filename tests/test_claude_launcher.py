@@ -90,6 +90,9 @@ class ClaudeLauncher(unittest.TestCase):
         self.kept.mkdir()
         self.env.update(FAKE_LOG=str(self.log), TMPDIR=str(self.kept), LANG="C.UTF-8")
         self.create_worktree()
+        (self.tree / "feature.txt").write_text("feature\n")
+        self.git("add", "feature.txt", cwd=self.tree)
+        self.git("commit", "-qm", "Feature", cwd=self.tree)
         (self.bin / "claude").write_text("#!/bin/sh\nexit 99\n")
         (self.bin / "claude").chmod(0o755)
         self.install("bwrap", FAKE_BWRAP)
@@ -349,7 +352,15 @@ exec /usr/bin/grep "$@"
 
 
 class ClaudeLauncherSha256(ClaudeLauncher):
+    """Only the patch depends on the object format; the login and result checks do not."""
+
     object_format = "sha256"
+
+
+_kept = ClaudeLauncher.test_task_patch_still_returns_after_a_failed_or_unparsed_result.__name__
+for _name in dir(ClaudeLauncher):
+    if _name.startswith("test") and _name != _kept:
+        setattr(ClaudeLauncherSha256, _name, None)
 
 
 if __name__ == "__main__":

@@ -41,7 +41,8 @@ class FleetEntry(unittest.TestCase):
         (self.engine / "bin").mkdir(parents=True)
         (self.engine / "scripts").mkdir()
         shutil.copy2(ROOT / "bin/fleet", self.engine / "bin/fleet")
-        shutil.copy2(ROOT / "scripts/project.sh", self.engine / "scripts/project.sh")
+        for name in ("project.sh", "registry.sh", "config.sh"):
+            shutil.copy2(ROOT / "scripts" / name, self.engine / "scripts" / name)
         for name in ("claude", "codex", "agy", "doctor"):
             path = self.engine / f"scripts/{name}.sh"
             path.write_text(FAKE_LAUNCHER)
@@ -135,7 +136,9 @@ class FleetEntry(unittest.TestCase):
             (fake_bin / name).write_text("#!/bin/sh\nexit 0\n")
             (fake_bin / name).chmod(0o755)
         env = {"PATH": f"{fake_bin}:{os.environ['PATH']}"}
-        result = self.fleet("review", "codex", cwd=self.repo, fleet=ROOT / "bin/fleet", env=env)
+        brief = self.tmp / "brief.md"
+        brief.write_text("Do it.")
+        result = self.fleet("task", "codex", brief, cwd=self.repo, fleet=ROOT / "bin/fleet", env=env)
         self.assertEqual(result.returncode, 2)
         self.assertIn("linked worktree", result.stderr)
 
@@ -191,7 +194,8 @@ class FleetEntry(unittest.TestCase):
         (self.repo / "bin").mkdir()
         shutil.copy2(ROOT / "bin/fleet", self.repo / "bin/fleet")
         (self.repo / "scripts").mkdir()
-        shutil.copy2(ROOT / "scripts/project.sh", self.repo / "scripts/project.sh")
+        for name in ("project.sh", "registry.sh", "config.sh"):
+            shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
         result = self.fleet("version", cwd=self.repo, fleet=self.repo / "bin/fleet")
         self.assertEqual(result.stdout, "v0.1.0\n")
         (self.repo / "a.txt").write_text("changed\n")

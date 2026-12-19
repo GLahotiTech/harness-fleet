@@ -68,33 +68,36 @@ Findings or changes, verification actually performed, and remaining gaps.
 
 ## Choose a model tier and effort
 
-Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in their lists.
+Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in Fleet's list (`fleet models`; a project can change it in `.fleet/tiers`). Choose the tier with `--tier` and the effort with `--effort`.
 
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |
-| Low | `haiku` | `gpt-6-luna` | `gemini-4-hydrogen-low` | Reading and fact finding, running a command and reporting, mechanical edits |
-| Mid | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the standard review and critique of a normal change |
-| High | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, the final pass of the full review sequence, and adversarial review |
+| Entry | `haiku` | `gpt-6-luna` | `gemini-4-hydrogen-low` | Reading and fact finding, running a command and reporting, mechanical edits |
+| General | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the standard review and critique of a normal change |
+| Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, the final pass of the full review sequence, and adversarial review |
 | SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon-{low,medium,high}`, `gemini-pro-orchestrator`, `gemini-pro-orchestrator-argon` | Only when the maintainer explicitly allows it, with `--sota` |
 
 These are the models the launchers accept today. Names change as vendors release models, so treat the table as examples of each tier, not a fixed list. When a harness offers another family's models, such as `agy` with Claude models, the model's own family and tier apply.
 
 Effort is separate from tier:
 
-- Claude and Codex take `CLAUDE_EFFORT` and `CODEX_EFFORT` (`low`, `medium`, or `high`). Use `low` for Low-tier steps and `medium` for everything else. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly.
-- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`.
+- `--effort low|medium|high`, or for Claude and Codex `CLAUDE_EFFORT` and `CODEX_EFFORT`. Use `medium` for every tier. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly. The option wins over the variable.
+- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`; `--effort` picks the model with that effort in the same tier and family.
 - Never use `xhigh`, `max`, or `ultra`.
-- Adversarial review requires a High or SOTA model and not `low` effort.
+- Adversarial review requires an Expert or SOTA model and not `low` effort.
 
-Apply the same split to the project's own work: reading and mechanical edits go low, routine changes mid, and design, risky changes, and final review high. [docs/plan.md](docs/plan.md#model-tiers-for-this-projects-work) gives Harness Fleet's own examples.
+Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and final review Expert. [docs/plan.md](docs/plan.md#model-tiers-for-this-projects-work) gives Harness Fleet's own examples.
 
 ## Critique, ask, and approve the plan
 
 Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available.
 
 ```bash
-./scripts/agy.sh task "$tree" /path/to/proposal-critique.md --read-only
+./scripts/agy.sh critique "$tree" /path/to/proposal.md
+fleet critique agy /path/to/proposal.md
 ```
+
+`critique` runs in any checkout of the project, on a copy that includes uncommitted and new files, and adds the project's `.fleet/prompts/critique.md` from the default branch. The plan text is the file you pass. `task --read-only` with a brief still works.
 
 Check findings against the source and revise the plan where needed. Ask the maintainer only what the code, docs, and issue cannot answer, each question with a recommendation. Show the proposal, what the critique changed, and the questions, not the raw critique. When the maintainer changes the plan, critique the changed plan again before implementing it. After plan approval, write the acceptance scenarios and confirm them with the maintainer before implementing. Cover the main path and relevant failures or regressions.
 
@@ -114,7 +117,9 @@ Inspect the returned changes before running them. Set up dependencies in the tas
 
 Every change gets at least one review by a different model family than the writer before the pull request opens, docs-only changes included. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request.
 
-For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A Mid-tier model at medium effort is fine, for example:
+A change to a critical path (`critical=` in `.fleet/config`, or any review run with `--strict`) needs two strict reviews, `fleet review <cli> --strict`, from two different model families. The writer's family may be one of them. Each command runs one review and ends by asking for the second.
+
+For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A General-tier model at medium effort is fine, for example:
 
 ```bash
 CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
@@ -140,7 +145,7 @@ When the review is clear or the limit is reached, bring the maintainer the remai
 
 ## Hand off a step
 
-If quota blocks a run, record the reset time. Give another harness the same brief, recorded base, and current worktree state. Choose a substitute that fits the step and preserves reviewer independence where available. Include any accepted changes and unresolved findings in the handoff. Inspect any saved patch before applying it.
+If quota blocks a run, record the reset time. `fleet handoff <cli>` runs the saved step of the last run (same brief, base, goal, tier and strictness) on another CLI. Without a saved step, give another harness the same brief, recorded base, and current worktree state. Choose a substitute that fits the step and preserves reviewer independence where available. Include any accepted changes and unresolved findings in the handoff. Inspect any saved patch before applying it.
 
 For a weak result, narrow the brief or use a more capable model. After two unsuccessful revisions, bring the specific blocker to the maintainer.
 
