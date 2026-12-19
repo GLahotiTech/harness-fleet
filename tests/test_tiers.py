@@ -32,6 +32,34 @@ case " $* " in
 esac
 """
 
+# Runs a launcher's first two steps, parse_worker_args and select_model, without the rest of it. Arguments: the
+# scripts directory and then the launcher's own. Stdin has the cases, each a CLI, a count and that many
+# VAR=value, all ending in NUL. Prints status, stderr, model and effort of each case, ending in NUL too.
+SELECT = r"""
+set -euo pipefail
+worker_script=$1/claude.sh out=$2
+shift 2
+source "${worker_script%/*}/worker_box.sh"
+usage() { echo usage >&2; exit 2; }
+parse_worker_args "$@"
+while IFS= read -r -d '' cli; do
+    IFS= read -r -d '' count
+    vars=()
+    for ((i = 0; i < count; i++)); do IFS= read -r -d '' "vars[i]"; done
+    # In the background, because "( ... ) || status=$?" would switch off errexit inside.
+    (
+        worker_name=$cli.sh
+        (( ! count )) || export "${vars[@]}"
+        select_model "$cli"
+        printf '%s\0%s\0' "$model" "$effort" >"$out/chosen"
+    ) 2>"$out/stderr" &
+    status=0
+    wait "$!" || status=$?
+    printf '%s\0%s\0' "$status" "$(<"$out/stderr")"
+    if (( status )); then printf '\0\0'; else cat "$out/chosen"; fi
+done
+"""
+
 # Model -> rank: 0 lowest, 1, 2, 3 SOTA (needs --sota).
 RANKS = {
     "claude": {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3},
@@ -160,6 +188,41 @@ class Tiers(unittest.TestCase):
                     self.assertFalse(started)
                     self.assertEqual(len(stderr.strip().splitlines()), 1, stderr)
 
+    def select_table(self, cases):
+        """Like run_table, but only the model selection that every launcher starts with. The launches in the
+        other tests show that a launcher passes on what was selected."""
+        groups = {}
+        for case in cases:
+            groups.setdefault((case[2], case[3]), []).append(case)
+
+        def select(group):
+            (mode, flags), members = group
+            fields = [f for c in members for f in (c[1], str(len(c[4])), *(f"{k}={v}" for k, v in c[4].items()))]
+            with tempfile.TemporaryDirectory(dir=self.scratch) as out:
+                args = [mode, self.tree, *([self.brief] if mode == "task" else []), *flags]
+                return subprocess.run(
+                    ["bash", "-c", SELECT, "bash", self.setup / "scripts", out, *args], cwd=self.repo, env=self.env,
+                    input="".join(f + "\0" for f in fields), text=True, capture_output=True,
+                )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(select, groups.items()))
+        for members, result in zip(groups.values(), results):
+            self.assertEqual((result.returncode, result.stderr), (0, ""))
+            fields = result.stdout.split("\0")
+            self.assertEqual(len(fields), 4 * len(members) + 1)
+            for i, (label, cli, _, _, _, expected) in enumerate(members):
+                status, stderr, model, effort = fields[4 * i:4 * i + 4]
+                with self.subTest(label):
+                    if expected[0] == "ok":
+                        self.assertEqual(status, "0", stderr)
+                        # agy has no effort option: its launcher passes only the model.
+                        self.assertEqual((model, None if cli == "agy" else effort), expected[1:])
+                    else:
+                        self.assertEqual(status, "2", stderr)
+                        self.assertRegex(stderr, expected[1])
+                        self.assertEqual(len(stderr.splitlines()), 1, stderr)
+
     def model_case(self, cli, mode, model, sota):
         verdict, detail = expect_model(cli, mode, model, sota)
         flags = ("--sota",) if sota else ()
@@ -178,7 +241,7 @@ class Tiers(unittest.TestCase):
             for sota in (False, True)
         ]
         self.assertEqual(len(cases), (4 + 4 + 18) * 3 * 2)
-        self.run_table(cases)
+        self.select_table(cases)
 
     def test_default_model_of_each_launcher_in_each_mode(self):
         cases = []
@@ -195,7 +258,7 @@ class Tiers(unittest.TestCase):
             for mode in MODES
             for model in ("no-such-model", "SONNET", "sonnet ", "gpt-6.2-sol-high")
         ]
-        self.run_table(cases)
+        self.select_table(cases)
 
     def test_effort_overrides_and_invalid_values(self):
         cases = []
@@ -215,7 +278,7 @@ class Tiers(unittest.TestCase):
             for mode in MODES:
                 for bad in ("xhigh", "max", "ultra", "HIGH", "minimal"):
                     cases.append((f"{cli} {mode} {bad}", cli, mode, (), {var: bad}, ("refused", EFFORT_REFUSAL)))
-        self.run_table(cases)
+        self.select_table(cases)
 
     def test_low_effort_with_a_sota_model_in_adversarial_mode_is_refused(self):
         cases = [
@@ -224,7 +287,7 @@ class Tiers(unittest.TestCase):
              ("refused", ADVERSARIAL_REFUSAL))
             for cli in ("claude", "codex")
         ]
-        self.run_table(cases)
+        self.select_table(cases)
 
     def test_empty_model_and_effort_variables(self):
         # An empty variable means "not set" for all three CLIs.
@@ -407,7 +470,7 @@ class Tiers(unittest.TestCase):
                         cases.append((label, "agy", mode, flags, {}, ("ok", agy[tier][effort], None)))
                     else:
                         cases.append((label, "agy", mode, flags, {}, ("refused", r"No agy \w+ model")))
-        self.run_table(cases)
+        self.select_table(cases)
 
     def test_attack_defaults_to_expert_and_the_option_wins_over_the_variable(self):
         self.run_table([

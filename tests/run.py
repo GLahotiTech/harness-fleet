@@ -25,27 +25,34 @@ SLOW = ("test_hung_and_endless", "test_killed", "test_signal", "test_update_kill
         "test_edit_during_the_apply")
 
 # For --changed: the test modules whose programs or assertions use a file. Files that nearly every module uses
-# (worker_box.sh, project.sh, worktree.sh, bin/fleet) are left out on purpose: an unlisted file runs everything.
+# (worker_box.sh, project.sh, config.sh, registry.sh, worktree.sh, bin/fleet, templates/tiers) are left out on purpose: an unlisted file runs everything.
 PROJECT = ("test_project_interrupt", "test_project_permissions", "test_project_setup", "test_project_update")
 INIT = (*PROJECT, "test_setup", "test_vendor_login")
-REVIEWS = ("test_claude_launcher", "test_project_setup", "test_quota", "test_result_parsing", "test_setup")
+REVIEWS = ("test_claude_launcher", "test_config", "test_current_dir", "test_handoff", "test_project_setup", "test_quota",
+           "test_result_parsing", "test_setup", "test_tiers")
 AFFECTS = {
     "install.sh": ("test_install", "test_update"),
-    "scripts/agy.sh": ("test_fingerprint", "test_fleet", "test_project_setup", "test_quota", "test_result_parsing", "test_setup"),
-    "scripts/claude.sh": ("test_claude_launcher", "test_fleet", "test_quota", "test_setup", "test_update"),
-    "scripts/codex.sh": ("test_fleet", "test_install", "test_quota", "test_result_parsing", "test_setup"),
-    "scripts/doctor.sh": ("test_doctor", "test_fleet", "test_quota", "test_setup", "test_versions"),
-    "scripts/project_setup.sh": INIT,
+    "scripts/agy.sh": (*REVIEWS, "test_fingerprint", "test_fleet"),
+    "scripts/claude.sh": (*REVIEWS, "test_fleet", "test_update"),
+    "scripts/codex.sh": (*REVIEWS, "test_fleet", "test_install"),
+    "scripts/doctor.sh": ("test_current_dir", "test_doctor", "test_fleet", "test_quota", "test_setup", "test_versions"),
+    "scripts/handoff.sh": ("test_handoff",),
+    "scripts/project_setup.sh": (*INIT, "test_handoff"),
+    "scripts/quota.sh": ("test_quota",),
     "scripts/vendor_login.sh": (*PROJECT, "test_vendor_login"),
     "scripts/worker_prompts/adversarial.md": REVIEWS,
+    "scripts/worker_prompts/critique.md": REVIEWS,
     "scripts/worker_prompts/review.md": REVIEWS,
-    "scripts/worker_quota.sh": ("test_quota", "test_setup"),
+    "scripts/worker_quota.sh": ("test_handoff", "test_quota", "test_setup", "test_tiers"),
     "templates/hooks/portable-edit-guard.sh": (*INIT, "test_edit_guard"),
     "templates/project/SKILL.md": INIT,
     "templates/project/adversarial.md": INIT,
     "templates/project/block.md": INIT,
+    "templates/project/config": INIT,
+    "templates/project/critique.md": INIT,
     "templates/project/fleet-command.rules": INIT,
     "templates/project/review.md": INIT,
+    "templates/project/tiers": INIT,
     "templates/permissions/agy-settings.json": ("test_setup",),
     "templates/permissions/claude-settings.json": ("test_setup",),
     "templates/permissions/codex.rules": ("test_setup",),
