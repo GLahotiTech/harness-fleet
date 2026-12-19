@@ -166,6 +166,8 @@ for reply in replies:
     def test_workers_in_real_bubblewrap(self):
         doctor = self.script("doctor.sh", check=False)
         if "bubblewrap namespaces: ready" not in doctor.stdout:
+            if os.environ.get("FLEET_REQUIRE_BWRAP"):
+                self.fail("FLEET_REQUIRE_BWRAP is set, but bubblewrap namespaces are not ready:\n" + doctor.stdout + doctor.stderr)
             self.skipTest("requires Linux user namespaces and bubblewrap")
         self.create_worktree()
         self.fake_workers()

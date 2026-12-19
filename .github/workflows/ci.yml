@@ -27,8 +27,10 @@ jobs:
       - name: Check Bash syntax
         shell: bash
         run: |
-          for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do
+          for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh tests/*.sh; do
             bash -n "$script"
           done
       - name: Run tests
-        run: python -B -m unittest discover -s tests -v
+        env:
+          FLEET_REQUIRE_BWRAP: '1'
+        run: tests/run.sh

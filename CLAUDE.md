@@ -15,11 +15,11 @@ Follow [WORKFLOW.md](WORKFLOW.md) for every change to this repo, docs included. 
 CI (and CONTRIBUTING.md) run exactly these from the repo root:
 
 ```bash
-for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do bash -n "$script" || exit; done
-python3 -B -m unittest discover -s tests -v
+for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh tests/*.sh; do bash -n "$script" || exit; done
+tests/run.sh
 ```
 
-Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. Tests use temp Git repos, fake logins and fake CLI binaries; the real bwrap smoke test skips without user namespaces. `./scripts/doctor.sh` checks the host and CLI discovery.
+`tests/run.sh [jobs]` runs each test module in its own process, in parallel, and prints the log of each one that fails. CI sets `FLEET_REQUIRE_BWRAP=1`, so the real bwrap test fails there instead of skipping. Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. Tests use temp Git repos, fake logins and fake CLI binaries; the real bwrap smoke test skips without user namespaces. `./scripts/doctor.sh` checks the host and CLI discovery.
 
 ## Architecture
 
