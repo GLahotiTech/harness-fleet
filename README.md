@@ -91,6 +91,25 @@ fleet doctor [--fix]
 
 `fleet help` lists the commands. The `scripts/` examples above keep working.
 
+## Set up a project
+
+```bash
+cd "$project"
+fleet init
+fleet uninstall --project
+```
+
+`fleet init` works on the Git top level of the current directory, a primary checkout or a linked worktree, and needs no vendor CLI. It shows what it will write as a diff and commits nothing. It writes:
+
+- `.fleet/skills/fleet/SKILL.md`, a skill that tells an agent when and how to call `fleet`, linked from `.claude/skills/fleet` and `.agents/skills/fleet`.
+- A short block between `<!-- fleet:start -->` and `<!-- fleet:end -->` in `CLAUDE.md` and `AGENTS.md`, so an agent knows when to open the skill. A missing file is created, and the other name is linked to it. A `CLAUDE.md` that imports `@AGENTS.md` gets no block.
+- `.fleet/prompts/review.md` and `.fleet/prompts/adversarial.md`, where you write the project's own review and attack rules. `fleet review` and `fleet attack` add them to Fleet's prompts. They are read from the base commit (`--base`, or the default base), not from the branch, so a branch cannot weaken its own review. The base is trusted input. One-line comments, such as the one `init` writes, do not count as rules. A rules file must be a regular text file of at most 32 KiB, or the run stops.
+- `.fleet/VERSION` and `.fleet/installed.json`, the record of what init created.
+
+Running `fleet init` again changes nothing, adds back what is missing and leaves edited files alone. It refuses, and writes nothing, when a target holds other content, a link goes elsewhere, the markers are broken or the record is invalid. Git-ignored paths get a warning, because other checkouts would not receive them.
+
+`fleet uninstall --project` removes only what the record names and Fleet's fixed paths: its links, the block if you did not edit it, files that still equal what init wrote, and then the directories init made. It lists edited files and blocks and leaves them. An instruction file that init created goes only when nothing else is in it. `.fleet/.tmp` is reserved for staging. Another `init` or `uninstall --project` in the same checkout is refused while one is running.
+
 ## Add interactive edit guards
 
 ```bash

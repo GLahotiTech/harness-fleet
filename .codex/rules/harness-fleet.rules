@@ -13,6 +13,7 @@ prefix_rule(
             "scripts/doctor.sh",
             "scripts/install-hooks.sh",
             "scripts/project.sh",
+            "scripts/project_setup.sh",
             "scripts/worker_box.sh",
             "scripts/worker_quota.sh",
             "scripts/worktree.sh",

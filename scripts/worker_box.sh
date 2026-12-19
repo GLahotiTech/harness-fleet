@@ -104,9 +104,41 @@ parse_worker_args() {
     esac
 }
 
+# The project's own rules, from the base commit and never from the branch, so a branch cannot weaken
+# its own review. Only a path that is absent in the base means "no rules"; anything else odd stops the run.
+project_rules() {
+    local path=.fleet/prompts/$mode.md part entry meta mode_bits type size oid listing nul
+    rules=
+    for part in .fleet .fleet/prompts "$path"; do
+        listing=$(git -C "$worktree" ls-tree -z --long "$base" -- "$part" | tr '\0' '\n') ||
+            fail "Could not read $part from the base commit"
+        [[ -n $listing ]] || return 0
+        entry=$listing
+        meta=${entry%%$'\t'*}
+        read -r mode_bits type oid size <<<"$meta"
+        if [[ $part == "$path" ]]; then
+            [[ $mode_bits == 100644 || $mode_bits == 100755 ]] ||
+                fail "Project rules $path in the base must be a regular file (found mode $mode_bits)"
+        else
+            [[ $type == tree ]] || fail "Project rules: $part in the base is not a directory"
+        fi
+    done
+    (( size <= 32768 )) || fail "Project rules $path in the base are larger than 32 KiB"
+    nul=$(git -C "$worktree" cat-file blob "$oid" | tr -d -c '\0' | wc -c) ||
+        fail "Could not read $path from the base commit"
+    (( nul == 0 )) || fail "Project rules $path in the base contain a NUL byte"
+    # One-line comments, such as the one fleet init writes, are no rules.
+    rules=$(git -C "$worktree" cat-file blob "$oid" | sed '/^<!--.*-->\r\{0,1\}$/d') || fail "Could not read $path from the base commit"
+}
+
 read_review_prompt() {
     prompt=$(<"$worker_dir/worker_prompts/$mode.md")
     prompt=${prompt//\{base\}/$base}
+    project_rules
+    if [[ -n $rules ]]; then
+        prompt+=$'\n\nThe project'"'"'s own rules, from the base commit. They add to the instructions above:\n'"$rules"
+        worker_message "using the project rules from .fleet/prompts/$mode.md in the base commit"
+    fi
     [[ -z "$goal" ]] || prompt+=$'\n'"Goal: $goal"
     [[ -z "$focus" ]] || prompt+=$'\n'"Focus: $focus"
 }

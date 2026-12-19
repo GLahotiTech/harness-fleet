@@ -13,11 +13,13 @@ usage_text='Usage:
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
   fleet tree new <name> [base]
   fleet doctor [--fix]
+  fleet init
   fleet update
-  fleet uninstall
+  fleet uninstall [--project]
   fleet version
   fleet help
-Run task, review and attack from inside a task worktree under .trees/.'
+Run task, review and attack from inside a task worktree under .trees/.
+init and uninstall --project work on the current Git checkout.'
 
 fail() {
     printf 'fleet: %s\n%s\n' "$1" "$usage_text" >&2
@@ -54,7 +56,16 @@ case "$command" in
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec bash "$engine/install.sh" --latest
         ;;
+    init)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        project_at "$PWD" || fail 'not inside a Git project'
+        FLEET_VERSION=$(version) exec "$engine/scripts/project_setup.sh" init "$project_top"
+        ;;
     uninstall)
+        if (( $# == 1 )) && [[ $1 == --project ]]; then
+            project_at "$PWD" || fail 'not inside a Git project'
+            exec "$engine/scripts/project_setup.sh" uninstall "$project_top"
+        fi
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec bash "$engine/install.sh" --uninstall
         ;;
