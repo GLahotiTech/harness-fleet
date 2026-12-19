@@ -281,6 +281,35 @@ class UpdateTests(tps.Base):
         self.ok("uninstall", "--project", cwd=self.repo)
         self.assertFalse((self.repo / ".fleet").exists())
 
+    # Scenario 10: the critique file and entry
+    def test_update_from_a_project_without_critique_adds_the_file_and_entry(self):
+        crit = ".fleet/prompts/critique.md"
+        rules = self.repo / ".codex/rules/fleet-command.rules"
+        old = rules.read_text().replace(' "critique",', "")
+        rules.write_text(old)
+        (self.repo / crit).unlink()
+        entry = "Bash(fleet critique *)"
+        settings = self.repo / ".claude/settings.json"
+        data = json.loads(settings.read_text())
+        data["permissions"]["allow"].remove(entry)
+        settings.write_text(json.dumps(data, indent=2) + "\n")
+        record = self.record()
+        del record["files"][crit]
+        record["files"][".codex/rules/fleet-command.rules"] = hashlib.sha256(old.encode()).hexdigest()
+        record["settings"][".claude/settings.json"]["allow"].remove(entry)
+        (self.repo / ".fleet/installed.json").write_text(json.dumps(record, indent=2) + "\n")
+        out = self.run_new("update", "--project")
+        self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
+        self.assertTrue((self.repo / crit).read_text().startswith("<!--"))
+        self.assertIn(entry, json.loads(settings.read_text())["permissions"]["allow"])
+        self.assertIn('"critique"', rules.read_text())
+        self.assertIn('"command(fleet critique)"', out.stdout)
+        # An edited critique file is kept on removal.
+        (self.repo / crit).write_text("Check the rollback.\n")
+        gone = self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertIn(f"kept: {crit}", gone.stdout)
+        self.assertEqual((self.repo / crit).read_text(), "Check the rollback.\n")
+
 
 if __name__ == "__main__":
     unittest.main()

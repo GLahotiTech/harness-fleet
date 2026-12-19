@@ -136,7 +136,9 @@ class FleetEntry(unittest.TestCase):
             (fake_bin / name).write_text("#!/bin/sh\nexit 0\n")
             (fake_bin / name).chmod(0o755)
         env = {"PATH": f"{fake_bin}:{os.environ['PATH']}"}
-        result = self.fleet("review", "codex", cwd=self.repo, fleet=ROOT / "bin/fleet", env=env)
+        brief = self.tmp / "brief.md"
+        brief.write_text("Do it.")
+        result = self.fleet("task", "codex", brief, cwd=self.repo, fleet=ROOT / "bin/fleet", env=env)
         self.assertEqual(result.returncode, 2)
         self.assertIn("linked worktree", result.stderr)
 

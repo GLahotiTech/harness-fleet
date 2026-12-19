@@ -14,6 +14,32 @@ export GIT_LITERAL_PATHSPECS=1
 worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
 fail() { worker_message "$*"; exit 2; }
 
+# Say how many changes in the checkout the review will not see.
+warn_uncommitted() {
+    local count
+    count=$({ GIT_OPTIONAL_LOCKS=0 git -C "$worktree" diff --name-only -z HEAD --
+              git -C "$worktree" ls-files -z --others --exclude-standard; } | tr -cd '\0' | wc -c) || return 0
+    (( count == 0 )) || worker_message "warning: $count uncommitted paths are not reviewed; commit them first"
+}
+
+# Where a run may happen. Runs that write need a linked worktree directly under .trees/; the others
+# take any checkout. No run may use a checkout that contains the home directory or overlaps a path
+# the box mounts.
+check_location() {
+    local home dir=${worktree%/} path
+    if (( write )) && [[ "${worktree%/*}" != "$main/.trees" || -L "$main/.trees" ||
+                         ! -f "$worktree/.git" || -L "$worktree/.git" ]]; then
+        fail "Expected a linked worktree directly under the primary checkout's .trees/: $worktree"
+    fi
+    home=$(realpath -m -- "$HOME")
+    [[ "$home/" != "$dir/"* ]] || fail "The checkout contains the home directory: $worktree"
+    for path in "$home/.claude" "$home/.codex" "$home/.gemini" "$home/.local/bin" "$home/.local/share/uv"; do
+        if [[ "$path/" == "$dir/"* || "$dir/" == "$path/"* ]]; then
+            fail "The checkout overlaps a path the sandbox mounts ($path): $worktree"
+        fi
+    done
+}
+
 parse_worker_args() {
     local base_ref positional program
     [[ $# -ge 2 ]] || usage
@@ -21,24 +47,25 @@ parse_worker_args() {
         command -v "$program" >/dev/null || fail "Required command missing: $program"
     done
     mode=$1
-    worktree=$(realpath -e -- "$2") || fail "Worktree does not exist: $2"
+    worktree=$(realpath -e -- "$2") || fail "Checkout does not exist: $2"
     shift 2
-    if ! project_at "$worktree" || [[ "$project_top" != "$worktree" ||
-           "${worktree%/*}" != "$main/.trees" || -L "$main/.trees" ||
-           ! -f "$worktree/.git" || -L "$worktree/.git" ]]; then
-        fail "Expected a linked worktree directly under the primary checkout's .trees/: $worktree"
-    fi
+    project_at "$worktree" && [[ "$project_top" == "$worktree" ]] ||
+        fail "Expected the top directory of a Git checkout of a project: $worktree"
 
     write=1
+    copy_changes=0
     sota=0
     tier_opt=
     effort_opt=
     case "$mode" in
-        task)
+        task | critique)
+            copy_changes=1
+            goal=
+            focus=
             positional=()
             while (( $# )); do
                 case "$1" in
-                    --read-only) write=0; shift ;;
+                    --read-only) [[ $mode == task ]] || usage; write=0; shift ;;
                     --sota) sota=1; shift ;;
                     --tier | --effort)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
@@ -61,7 +88,12 @@ parse_worker_args() {
             done
             [[ ${#positional[@]} -eq 1 ]] || usage
             brief=${positional[0]}
-            [[ -f "$brief" ]] || fail "Expected a brief file: $brief"
+            [[ -f "$brief" ]] || fail "Expected a brief or plan file: $brief"
+            if [[ $mode == critique ]]; then
+                write=0
+                # Only to find the project's critique rules: a critique has no diff.
+                base=$(default_branch) && base=$(git -C "$main" rev-parse --verify "$base^{commit}") || base=
+            fi
             ;;
         review|adversarial)
             base=
@@ -110,12 +142,19 @@ parse_worker_args() {
             fi
             base_ref=$base
             base=$(git -C "$worktree" rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "Unknown base: $base_ref"
-            git -C "$worktree" merge-base "$base" HEAD >/dev/null ||
+            merge_base=$(git -C "$worktree" merge-base "$base" HEAD) ||
                 fail "No merge base between $base_ref and HEAD"
             write=0
             ;;
         *) usage ;;
     esac
+    check_location
+    if [[ $mode == review || $mode == adversarial ]]; then
+        if git -C "$worktree" diff --quiet "$merge_base" HEAD --; then
+            fail "Nothing to review: HEAD has no changes since its merge base with $base_ref"
+        fi
+        warn_uncommitted
+    fi
     case $tier_opt in
         '' | entry | general | expert | sota) ;;
         *) fail "Invalid --tier: $tier_opt (must be entry, general, expert or sota)" ;;
@@ -131,6 +170,7 @@ parse_worker_args() {
 project_rules() {
     local path=.fleet/prompts/$mode.md
     rules=
+    [[ -n $base ]] || return 0
     project_blob "$base" "$path" "Project rules" "the base"
     (( blob_found )) || return 0
     # Lines that are one whole comment, such as the one fleet init writes, are no rules.
@@ -147,6 +187,7 @@ read_review_prompt() {
     fi
     [[ -z "$goal" ]] || prompt+=$'\n'"Goal: $goal"
     [[ -z "$focus" ]] || prompt+=$'\n'"Focus: $focus"
+    [[ $mode != critique ]] || prompt+=$'\n\nThe plan:\n'"$(<"$brief")"
 }
 
 parse_worker_timeout() {
@@ -374,7 +415,7 @@ copy_worker_tree() {
     local -a refs
     head=$(git -C "$worktree" rev-parse HEAD)
     refs=("$head")
-    if [[ "$mode" == task ]]; then
+    if ((copy_changes)); then
         capture_task_files "$head" || fail "Could not capture task files"
         if ((write)); then
             worktree_before=$(task_fingerprint "$head") || fail "Could not fingerprint worktree"
@@ -388,7 +429,7 @@ copy_worker_tree() {
     isolated_git init -q --object-format="$format" --template= "$work"
     isolated_git -C "$work" fetch -q --no-tags --no-write-fetch-head "$common_dir" "${refs[@]}"
     isolated_git -C "$work" checkout -q --detach "$head"
-    if [[ "$mode" == task ]]; then
+    if ((copy_changes)); then
         [[ ! -s "$run/uncommitted.patch" ]] ||
             isolated_git -C "$work" apply --binary "$run/uncommitted.patch"
         while IFS= read -r -d '' path; do

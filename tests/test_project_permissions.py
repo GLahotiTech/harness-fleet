@@ -17,7 +17,7 @@ TEMPLATE = ROOT / "templates/hooks/portable-edit-guard.sh"
 RULES = ROOT / "templates/project/fleet-command.rules"
 GUARD = ".fleet/hooks/portable-edit-guard.sh"
 CLAUDE, CODEX, AGY = ".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"
-ALLOWED = ["task", "review", "attack", "tree", "doctor", "version", "models", "quota"]
+ALLOWED = ["task", "review", "attack", "critique", "tree", "doctor", "version", "models", "quota"]
 ALLOW = [f"Bash(fleet {c} *)" for c in ALLOWED]
 
 
@@ -56,7 +56,7 @@ class Written(Permissions):
         self.assertEqual(entries[CLAUDE][0]["matcher"], "^(Edit|Write|NotebookEdit)$")
         self.assertEqual(entries[CODEX][0]["matcher"], "^apply_patch$")
         self.assertIn("--agy", entries[AGY][0]["hooks"][0]["command"])
-        self.assertEqual(sorted(ALLOWED), sorted(["task", "review", "attack", "tree", "doctor", "version", "models", "quota"]))
+        self.assertEqual(sorted(ALLOWED), sorted(["task", "review", "attack", "critique", "tree", "doctor", "version", "models", "quota"]))
         rules = "".join(line for line in RULES.read_text().splitlines() if line.startswith("prefix_rule"))
         for command in ("init", "update", "uninstall"):
             self.assertNotIn(command, rules)

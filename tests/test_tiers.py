@@ -104,6 +104,9 @@ class Tiers(unittest.TestCase):
         self.scratch = Path(scratch.name)
         self.env["TMPDIR"] = str(self.scratch)
         self.create_worktree()
+        (self.tree / "feature.txt").write_text("feature\n")
+        self.git("add", "feature.txt", cwd=self.tree)
+        self.git("commit", "-qm", "Feature", cwd=self.tree)
         self.fake_workers()
         wrapper = self.bin / "bwrap"
         wrapper.write_text(FAKE_BWRAP)

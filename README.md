@@ -73,11 +73,13 @@ The task worktree is under `.trees/` in the target project. Inspect the resultin
 
 For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal critique, approvals, verification, review rounds, and quota handoffs.
 
+Review, attack and `critique` also run from a primary checkout or any other checkout of the project, not only from a worktree under `.trees/`: they work on a copy and leave the checkout unchanged. So does `task --read-only`. A task that writes needs a worktree under `.trees/`. A checkout that contains your home directory, or overlaps a path the sandbox mounts (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.local/bin`, `~/.local/share/uv`, the Codex release directory), is refused. Review and attack read the committed diff: they warn how many uncommitted paths they do not see, and refuse when HEAD has no changes since its merge base with the base, before any quota query. `critique <plan.md>` asks a model to test a plan against the checkout, uncommitted and new files included; it uses Fleet's critique prompt, the plan, and the rules in `.fleet/prompts/critique.md` on the default branch, and the General tier unless you pass `--tier`. `codex review` without `--goal` uses Fleet's review prompt with the project's rules when the project has rules, and Codex's own review prompt otherwise.
+
 Use `--base <ref>` to choose the comparison base. The default is the default branch: `origin/HEAD`, else the local `main`, else `master`. It is never the branch that is checked out. Without any of them, pass `--base`. Each launcher has `--help`. `--tier entry|general|expert|sota` and `--effort low|medium|high` choose the model and effort. Without `--tier`, attack uses Expert and the other commands General; SOTA also needs `--sota`. The default effort is medium for every tier. `--effort` wins over `<CLI>_EFFORT`. `<CLI>_MODEL` names a model and is refused if it contradicts `--tier`; an empty `<CLI>_MODEL` or `<CLI>_EFFORT` counts as not set. With `agy` the effort is part of the model name, so `--effort` picks the model with that effort in the same tier and family as the tier's default. Every run prints its model, tier and effort on stderr. `<CLI>_TIMEOUT` overrides the timeout. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
 
 ## The `fleet` command
 
-From a clone, `bin/fleet` is a shorter way to run the scripts. Put `bin` on your `PATH` or call it by path. Run `task`, `review` and `attack` from inside the task worktree; the worktree is the current Git top level.
+From a clone, `bin/fleet` is a shorter way to run the scripts. Put `bin` on your `PATH` or call it by path. Run a task that writes from inside its task worktree. `review`, `attack`, `critique` and `task --read-only` work in any checkout of the project. The checkout is the current Git top level.
 
 ```bash
 cd "$project"
@@ -86,6 +88,7 @@ cd .trees/docs-example
 fleet task claude brief.md
 fleet review codex
 fleet attack agy -- 'Check failure and retry behavior'
+fleet critique codex plan.md
 fleet models
 fleet quota
 fleet doctor [--fix]
@@ -110,9 +113,9 @@ fleet uninstall --project
 
 - `.fleet/skills/fleet/SKILL.md`, a skill that tells an agent when and how to call `fleet`, linked from `.claude/skills/fleet` and `.agents/skills/fleet`.
 - A short block between `<!-- fleet:start -->` and `<!-- fleet:end -->` in `CLAUDE.md` and `AGENTS.md`, so an agent knows when to open the skill. A missing file is created, and the other name is linked to it. A `CLAUDE.md` that imports `@AGENTS.md` gets no block.
-- `.fleet/prompts/review.md` and `.fleet/prompts/adversarial.md`, where you write the project's own review and attack rules. `fleet review` and `fleet attack` add them to Fleet's prompts. They are read from the base commit (`--base`, or the default base), not from the branch, so a branch cannot weaken its own review. The base is trusted input. One-line comments, such as the one `init` writes, do not count as rules. A rules file must be a regular text file of at most 32 KiB, or the run stops.
+- `.fleet/prompts/review.md`, `.fleet/prompts/adversarial.md` and `.fleet/prompts/critique.md`, where you write the project's own review, attack and critique rules. `fleet review`, `fleet attack` and `fleet critique` add them to Fleet's prompts. Review and attack read them from the base commit (`--base`, or the default base), critique from the default branch, not from the branch, so a branch cannot weaken its own review. The base is trusted input. One-line comments, such as the one `init` writes, do not count as rules. A rules file must be a regular text file of at most 32 KiB, or the run stops.
 - `.fleet/hooks/portable-edit-guard.sh`, the edit guard, and its `PreToolUse` entry in `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`. The guards refuse edits to secret-like paths and to the primary checkout outside its `.trees/` worktrees. The exception is Markdown notes that Git ignores, directly in `.trees/` or under `.trees/briefs/`. They check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions. In a worktree outside `.trees/` the guard refuses every edit, so `init` refuses to run there.
-- Permissions that let an agent run `fleet task`, `review`, `attack`, `tree`, `doctor`, `version` and `models` without asking, so the orchestrator's own sandbox does not stop them: seven `Bash(fleet <command> *)` entries in `.claude/settings.json`, and `.codex/rules/fleet-command.rules`. `init`, `update` and `uninstall` still ask. For `agy`, `init` only prints the `command(fleet <command>)` rules and the file to add them to, `~/.gemini/antigravity-cli/settings.json`, because Fleet does not write to your home directory.
+- Permissions that let an agent run `fleet task`, `review`, `attack`, `critique`, `tree`, `doctor`, `version`, `models` and `quota` without asking, so the orchestrator's own sandbox does not stop them: nine `Bash(fleet <command> *)` entries in `.claude/settings.json`, and `.codex/rules/fleet-command.rules`. `init`, `update` and `uninstall` still ask. For `agy`, `init` only prints the `command(fleet <command>)` rules and the file to add them to, `~/.gemini/antigravity-cli/settings.json`, because Fleet does not write to your home directory.
 - `.fleet/tiers`, with comments only, for the project's changes to the model list.
 - `.fleet/VERSION` and `.fleet/installed.json`, the record of what init created.
 

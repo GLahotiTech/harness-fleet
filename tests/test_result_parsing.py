@@ -2,6 +2,7 @@
 
 import base64
 import json
+import re
 import sys
 import time
 import unittest
@@ -134,6 +135,7 @@ class ResultCase(unittest.TestCase):
             extra = (self.brief,) if mode == "task" else ()
             result = self.script(f"{tool}.sh", mode, self.tree, *extra, check=False)
             result.stderr = result.stderr.replace(NO_BUDGET.format(tool), "")
+            result.stderr = re.sub(r"\w+\.sh: warning: \d+ uncommitted paths[^\n]*\n", "", result.stderr)
             return result
         finally:
             self.env = saved

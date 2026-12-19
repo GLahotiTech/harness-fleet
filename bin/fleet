@@ -15,6 +15,8 @@ usage_text='Usage:
                 [--tier <tier>] [--effort <low|medium|high>]
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
                 [--tier <tier>] [--effort <low|medium|high>] [--] [focus text]
+  fleet critique <claude|codex|agy> <plan.md> [--sota]
+                [--tier <tier>] [--effort <low|medium|high>]
   fleet models
   fleet quota
   fleet tree new <name> [base]
@@ -24,7 +26,8 @@ usage_text='Usage:
   fleet uninstall [--project]
   fleet version
   fleet help
-Run task, review and attack from inside a task worktree under .trees/.
+A task that writes runs only inside a task worktree under .trees/. review, attack, critique and
+task --read-only run in any checkout of the project and leave it unchanged.
 init, update --project and uninstall --project work on the current Git checkout.'
 
 fail() {
@@ -108,7 +111,7 @@ case "$command" in
         project_at "$PWD" || fail 'not inside a Git project'
         exec "$engine/scripts/worktree.sh" "$main" "$@"
         ;;
-    task | review | attack)
+    task | review | attack | critique)
         (( $# )) || fail "missing CLI for $command"
         cli=$1
         shift
