@@ -118,6 +118,37 @@ class Base(unittest.TestCase):
         self.assertEqual(snapshot(cwd), before, "a refused run wrote something")
         return r
 
+    def fake_commands(self):
+        """Put the fake `mv` and `rm` first on PATH. They share one counter, so a run can stop at any call."""
+        fake = self.root / "fakebin"
+        fake.mkdir()
+        for name in ("mv", "rm"):
+            (fake / name).write_text(FAKE_COMMAND.replace("@NAME@", name))
+            (fake / name).chmod(0o755)
+        self.env["PATH"] = f"{fake}:{self.env['PATH']}"
+
+    def kill_points(self, start, command, at_least):
+        """Run command(cwd, **env) once on a copy of start; return the finished copy and, for each `mv` and `rm`,
+        the project as a kill at that call leaves it. Real kills at three calls show that the copies are right."""
+        record, whole, count = self.root / "recorded", self.root / "whole", self.root / "count"
+        record.mkdir()
+        shutil.copytree(start, whole, symlinks=True)
+        count.write_text("0")
+        r = command(whole, FAKE_MV_COUNT=str(count), FAKE_MV_RECORD=str(record))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        total = int(count.read_text())
+        self.assertGreaterEqual(total, at_least, "the fake commands did not see enough calls")
+        states = [record / str(n) for n in range(1, total + 1)]
+        self.assertEqual({p.name for p in record.iterdir()}, {p.name for p in states})
+        for n in sorted({1, (total + 1) // 2, total}):
+            killed = self.root / f"killed-{n}"
+            shutil.copytree(start, killed, symlinks=True)
+            count.write_text("0")
+            r = command(killed, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
+            self.assertEqual(r.returncode, -9, r.stderr)
+            self.assertEqual(snapshot(killed), snapshot(states[n - 1]), f"a kill at call {n} leaves something else")
+        return whole, states
+
     def init(self, repo):
         return self.ok("init", cwd=repo)
 
@@ -514,6 +545,11 @@ n=0
 [ ! -e "$FAKE_MV_COUNT" ] || read -r n <"$FAKE_MV_COUNT"
 n=$((n + 1))
 echo "$n" >"$FAKE_MV_COUNT"
+# The project as a kill at this call would leave it. A failed copy must not go unnoticed.
+if [ -n "$FAKE_MV_RECORD" ] && ! cp -a -- . "$FAKE_MV_RECORD/$n"; then
+    kill -9 "$PPID"
+    exit 1
+fi
 if [ "$n" = "$FAKE_MV_KILL_AT" ]; then
     kill -9 "$PPID"
     exit 1
