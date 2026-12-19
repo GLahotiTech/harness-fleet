@@ -9,6 +9,10 @@ source "${worker_script%/*}/worker_box.sh"
 
 usage() {
     local status=${1:-2}
+    if [[ -n "${FLEET_USAGE-}" ]]; then
+        printf '%s\n' "$FLEET_USAGE"
+        exit "$status"
+    fi
     printf '%s\n' 'Usage:
   scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota]
   scripts/claude.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]

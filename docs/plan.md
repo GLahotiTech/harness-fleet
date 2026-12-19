@@ -20,8 +20,8 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 ## Phases
 
 1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)), done. The quota gate, the launchers, the worktree fingerprint, the edit guard, the hook installer (with `--remove`), and the doc checker run on Bash and jq. The doctor checks for Bash 5.2 and jq 1.8.1. The tests stay in Python.
-2. **`fleet` entry point and install.** Add `install.sh` (the latest tag, or main until the first tag exists), the user-level layout, `fleet doctor --fix`, `fleet update`, and the removal of everything the install adds.
-3. **Project integration.** Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates, skill links, permissions, hooks), `fleet uninstall`, and `fleet update --project`.
+2. **`fleet` entry point and install** ([#43](https://github.com/GLahotiTech/harness-fleet/issues/43)), done. `fleet` runs today's launchers, the doctor (with `--fix`) and `tree new`. `install.sh` installs a clone's HEAD, or the latest tag (main until the first tag exists). `fleet update` and `fleet uninstall` act on the user install.
+3. **Project integration.** Add `fleet init` (vendor detection and login, instruction block, `.fleet/` templates, skill links, permissions, hooks), `fleet uninstall --project`, and `fleet update --project`.
 4. **Tiers and review commands.** Add the `.fleet/tiers` registry in place of the hardcoded model lists, `--tier`, `fleet models`, `fleet quota`, `fleet critique`, `fleet review` from the current directory, opt-in `--strict` with critical paths, and `fleet handoff`.
 5. **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command. Keep runs of the same CLI parallel.
 6. **macOS, paused.** See [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Phase 7 does not wait for it.

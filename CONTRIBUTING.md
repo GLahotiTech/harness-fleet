@@ -5,7 +5,7 @@ Open a GitHub issue for a reproducible bug or a feature proposal. For a bug, inc
 Run the checks from the repository root before submitting a pull request.
 
 ```bash
-for script in scripts/*.sh templates/hooks/*.sh; do
+for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do
     bash -n "$script" || exit
 done
 python3 -B -m unittest discover -s tests -v

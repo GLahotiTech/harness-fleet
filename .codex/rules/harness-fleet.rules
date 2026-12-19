@@ -5,6 +5,8 @@ prefix_rule(
         "bash",
         "-n",
         [
+            "bin/fleet",
+            "install.sh",
             "scripts/agy.sh",
             "scripts/claude.sh",
             "scripts/codex.sh",

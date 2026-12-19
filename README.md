@@ -19,13 +19,30 @@ git clone "$repo_url" harness-fleet
 cd harness-fleet
 ```
 
+Install Fleet for your user. This copies it to `~/.local/share/fleet` and links `fleet` into `~/.local/bin`. Nothing outside `~/.local` is touched and no shell file is edited. From a clone, it installs the clone's committed `HEAD`:
+
+```sh
+./install.sh
+```
+
+Without a clone, it installs the latest release (the highest `vX.Y.Z` tag, or `main` while there is no tag). To read the script first, download it, inspect it, then run it. To skip that, pipe it:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh -o install.sh
+less install.sh
+bash install.sh
+# or: curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
+```
+
+If `~/.local/bin` is not on your `PATH`, the script prints how to add it. Run `fleet update` to move to the latest release (it says so and changes nothing when you already have it, and it keeps the previous version). Run `fleet uninstall` to remove it. It deletes only what the install recorded and its own temporary files (`.stage`, `.current.tmp`, `.installed.tmp`), lists anything else it finds in `~/.local/share/fleet`, and leaves projects alone (hooks added with `install-hooks.sh` stay). If the `fleet` link is broken, run `./install.sh --uninstall` from a clone, or the same download with `bash -s -- --uninstall`.
+
 Install and sign in to at least one native agent CLI. Use the provider's setup guide for [Claude Code][claude], [Codex][codex], or [Google Antigravity][agy]. The Codex launcher requires the standalone layout with `bin/codex` and `bin/codex-exec-server`.
 
 ```sh
 ./scripts/doctor.sh
 ```
 
-The doctor checks the host and discovers CLI binaries. It reports unavailable CLIs individually. The launchers use `PATH` and fall back to `~/.local/bin`. Set `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, or `UV_BIN` to override discovery.
+The doctor checks the host and discovers CLI binaries. It reports unavailable CLIs individually. Run `./scripts/doctor.sh --fix` (or `fleet doctor --fix`) to also print the commands that would fix what it found. It never runs them. The launchers use `PATH` and fall back to `~/.local/bin`. Set `CLAUDE_BIN`, `CODEX_BIN`, `AGY_BIN`, or `UV_BIN` to override discovery.
 
 | CLI | File-based login used by the worker |
 | --- | --- |
@@ -57,6 +74,22 @@ The task worktree is under `.trees/` in the target project. Inspect the resultin
 For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal critique, approvals, verification, review rounds, and quota handoffs.
 
 Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
+
+## The `fleet` command
+
+From a clone, `bin/fleet` is a shorter way to run the scripts. Put `bin` on your `PATH` or call it by path. Run `task`, `review` and `attack` from inside the task worktree; the worktree is the current Git top level.
+
+```bash
+cd "$project"
+/path/to/harness-fleet/bin/fleet tree new docs-example   # prints the new worktree path
+cd .trees/docs-example
+fleet task claude brief.md
+fleet review codex
+fleet attack agy -- 'Check failure and retry behavior'
+fleet doctor [--fix]
+```
+
+`fleet help` lists the commands. The `scripts/` examples above keep working.
 
 ## Add interactive edit guards
 
