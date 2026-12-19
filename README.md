@@ -73,7 +73,7 @@ The task worktree is under `.trees/` in the target project. Inspect the resultin
 
 For the full process, see [Project workflow](WORKFLOW.md) for issues, proposal critique, approvals, verification, review rounds, and quota handoffs.
 
-Use `--base <ref>` to choose the comparison base. The default is the remote default branch, then the primary checkout's HEAD. Each launcher has `--help`. The `<CLI>_MODEL` and `<CLI>_TIMEOUT` environment variables override worker defaults. Claude and Codex also accept `<CLI>_EFFORT`. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
+Use `--base <ref>` to choose the comparison base. The default is the default branch: `origin/HEAD`, else the local `main`, else `master`. It is never the branch that is checked out. Without any of them, pass `--base`. Each launcher has `--help`. `--tier entry|general|expert|sota` and `--effort low|medium|high` choose the model and effort. Without `--tier`, attack uses Expert and the other commands General; SOTA also needs `--sota`. The default effort is medium for every tier. `--effort` wins over `<CLI>_EFFORT`. `<CLI>_MODEL` names a model and is refused if it contradicts `--tier`; an empty `<CLI>_MODEL` or `<CLI>_EFFORT` counts as not set. With `agy` the effort is part of the model name, so `--effort` picks the model with that effort in the same tier and family as the tier's default. Every run prints its model, tier and effort on stderr. `<CLI>_TIMEOUT` overrides the timeout. When the quota gate (`scripts/worker_quota.sh`) refuses a run, retry after the reported reset time or choose another CLI.
 
 ## The `fleet` command
 
@@ -86,8 +86,11 @@ cd .trees/docs-example
 fleet task claude brief.md
 fleet review codex
 fleet attack agy -- 'Check failure and retry behavior'
+fleet models
 fleet doctor [--fix]
 ```
+
+`fleet models` prints every model Fleet may run, with its family, tier and effort, and the default of each tier. Inside a project it also shows the changes from `.fleet/tiers`. The list ships in `templates/tiers`. A project adds a model, moves it to another tier, or switches it off with lines in `.fleet/tiers`, in the same form (`<cli> <model> <family> <tier> <effort> [default]`, or `<cli> <model> off`). A `default` ending makes it the tier's default; otherwise Fleet's default stays. Names use letters, digits, `.`, `_` and `-` only. The file is read from the default branch's last commit, so a branch cannot change its own models and a change counts once it is merged. A bad line stops the run and names its line number. A tier with no model is refused when it is used.
 
 `fleet help` lists the commands. The `scripts/` examples above keep working.
 
@@ -106,7 +109,8 @@ fleet uninstall --project
 - A short block between `<!-- fleet:start -->` and `<!-- fleet:end -->` in `CLAUDE.md` and `AGENTS.md`, so an agent knows when to open the skill. A missing file is created, and the other name is linked to it. A `CLAUDE.md` that imports `@AGENTS.md` gets no block.
 - `.fleet/prompts/review.md` and `.fleet/prompts/adversarial.md`, where you write the project's own review and attack rules. `fleet review` and `fleet attack` add them to Fleet's prompts. They are read from the base commit (`--base`, or the default base), not from the branch, so a branch cannot weaken its own review. The base is trusted input. One-line comments, such as the one `init` writes, do not count as rules. A rules file must be a regular text file of at most 32 KiB, or the run stops.
 - `.fleet/hooks/portable-edit-guard.sh`, the edit guard, and its `PreToolUse` entry in `.claude/settings.json`, `.codex/hooks.json` and `.agents/hooks.json`. The guards refuse edits to secret-like paths and to the primary checkout outside its `.trees/` worktrees. The exception is Markdown notes that Git ignores, directly in `.trees/` or under `.trees/briefs/`. They check matched direct-edit tools, including symlink destinations. Shell commands and other tools use the CLI's normal permissions. In a worktree outside `.trees/` the guard refuses every edit, so `init` refuses to run there.
-- Permissions that let an agent run `fleet task`, `review`, `attack`, `tree`, `doctor` and `version` without asking, so the orchestrator's own sandbox does not stop them: six `Bash(fleet <command> *)` entries in `.claude/settings.json`, and `.codex/rules/fleet-command.rules`. `init`, `update` and `uninstall` still ask. For `agy`, `init` only prints the `command(fleet <command>)` rules and the file to add them to, `~/.gemini/antigravity-cli/settings.json`, because Fleet does not write to your home directory.
+- Permissions that let an agent run `fleet task`, `review`, `attack`, `tree`, `doctor`, `version` and `models` without asking, so the orchestrator's own sandbox does not stop them: seven `Bash(fleet <command> *)` entries in `.claude/settings.json`, and `.codex/rules/fleet-command.rules`. `init`, `update` and `uninstall` still ask. For `agy`, `init` only prints the `command(fleet <command>)` rules and the file to add them to, `~/.gemini/antigravity-cli/settings.json`, because Fleet does not write to your home directory.
+- `.fleet/tiers`, with comments only, for the project's changes to the model list.
 - `.fleet/VERSION` and `.fleet/installed.json`, the record of what init created.
 
 Other settings keep their values and order. `init` refuses, and writes nothing, when a settings file is not one UTF-8 JSON document, has duplicate keys or a number that `jq` would round, or holds a null or wrong type where an object or list belongs. It needs jq 1.8.1 or newer. Claude Code and Codex ignore a project's permissions and hooks until you trust the project in them, so do that after `init`. Inspect and commit the generated files before you create a task worktree.

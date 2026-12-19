@@ -17,6 +17,7 @@ REVIEW = ".fleet/prompts/review.md"
 ADVERSARIAL = ".fleet/prompts/adversarial.md"
 GUARD = ".fleet/hooks/portable-edit-guard.sh"
 SKILL = ".fleet/skills/fleet/SKILL.md"
+TIERS = ".fleet/tiers"
 
 
 class UpdateTests(tps.Base):
@@ -223,6 +224,58 @@ class UpdateTests(tps.Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("fleet update --project", r.stdout)
         self.assertNotIn("(edited", r.stdout.split(REVIEW)[1].split("\n")[0])
+
+    # Scenario 10: the model registry files and entries
+    def test_init_writes_a_comments_only_tiers_file(self):
+        text = (self.repo / TIERS).read_text()
+        self.assertTrue(text.strip())
+        self.assertTrue(all(line.startswith("#") for line in text.splitlines() if line.strip()))
+        self.assertIn(TIERS, self.record()["files"])
+
+    def phase_three(self):
+        """Turn the project into one that Phase 3 set up: no tiers file, no models entries."""
+        rules = self.repo / ".codex/rules/fleet-command.rules"
+        old = rules.read_text().replace(', "models"', "")
+        rules.write_text(old)
+        (self.repo / TIERS).unlink()
+        entry = "Bash(fleet models *)"
+        settings = self.repo / ".claude/settings.json"
+        data = json.loads(settings.read_text())
+        data["permissions"]["allow"].remove(entry)
+        settings.write_text(json.dumps(data, indent=2) + "\n")
+        record = self.record()
+        del record["files"][TIERS]
+        record["files"][".codex/rules/fleet-command.rules"] = hashlib.sha256(old.encode()).hexdigest()
+        record["settings"][".claude/settings.json"]["allow"].remove(entry)
+        before = hashlib.sha256(settings.read_bytes()).hexdigest()
+        (self.repo / ".fleet/installed.json").write_text(json.dumps(record, indent=2) + "\n")
+        return before
+
+    def test_update_from_a_phase_three_project_adds_the_new_files_and_entries(self):
+        self.phase_three()
+        out = self.run_new("update", "--project")
+        self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
+        self.assertTrue((self.repo / TIERS).exists())
+        self.assertIn("Bash(fleet models *)", json.loads((self.repo / ".claude/settings.json").read_text())["permissions"]["allow"])
+        self.assertIn('"models"', (self.repo / ".codex/rules/fleet-command.rules").read_text())
+        self.assertIn('"command(fleet models)"', out.stdout)
+        self.assertIn(TIERS, self.record()["files"])
+        self.assertIn("Bash(fleet models *)", self.record()["settings"][".claude/settings.json"]["allow"])
+        self.assertIn("up to date", self.update())
+        self.assertNotIn("command(fleet", self.run_new("update", "--project").stdout)
+
+    def test_edited_tiers_file_is_kept_and_uninstall_leaves_nothing_else(self):
+        (self.repo / TIERS).write_text("claude newmodel claude general - default\n")
+        self.update()
+        self.assertEqual((self.repo / TIERS).read_text(), "claude newmodel claude general - default\n")
+        r = self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertIn(f"kept: {TIERS}", r.stdout)
+        left = [p for p in tps.snapshot(self.repo) if not p.startswith(".git")]
+        self.assertEqual(sorted(left), sorted([".fleet", ".fleet/installed.json", TIERS, "CLAUDE.md", "README", "sub", "sub/file"]))
+
+    def test_uninstall_after_init_removes_the_tiers_file(self):
+        self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertFalse((self.repo / ".fleet").exists())
 
 
 if __name__ == "__main__":

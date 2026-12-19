@@ -14,9 +14,9 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota]
-  scripts/claude.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]
-  scripts/claude.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]'
+  scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh review <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -85,43 +85,7 @@ check_claude_result() {
 
 parse_worker_args "$@"
 
-model=${CLAUDE_MODEL:-}
-if [[ -z "$model" ]]; then
-    if [[ "$mode" == adversarial ]]; then
-        model=opus
-    else
-        model=sonnet
-    fi
-fi
-case "$model" in
-    haiku) model_tier=entry ;;
-    sonnet) model_tier=general ;;
-    opus) model_tier=expert ;;
-    fable) model_tier=sota ;;
-    *) fail "Unknown or disallowed CLAUDE_MODEL: $model" ;;
-esac
-if [[ "$model_tier" == sota ]] && (( ! sota )); then
-    fail "Model $model is SOTA; pass --sota to use it"
-fi
-if [[ "$mode" == adversarial && "$model_tier" != expert && "$model_tier" != sota ]]; then
-    fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
-fi
-
-effort=${CLAUDE_EFFORT:-}
-if [[ -z "$effort" ]]; then
-    if [[ "$mode" != adversarial && "$model_tier" == entry ]]; then
-        effort=low
-    else
-        effort=medium
-    fi
-fi
-case "$effort" in
-    low|medium|high) ;;
-    *) fail "Invalid CLAUDE_EFFORT: $effort (must be low, medium, or high)" ;;
-esac
-if [[ "$mode" == adversarial && "$effort" == low ]]; then
-    fail "Adversarial mode does not allow CLAUDE_EFFORT=low"
-fi
+select_model claude
 
 parse_worker_timeout CLAUDE_TIMEOUT
 
@@ -164,6 +128,7 @@ else
     check_worker_quota claude "$claude_bin" "$model"
 fi
 
+announce_model
 copy_worker_tree
 build_worker_box
 

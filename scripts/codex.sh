@@ -17,9 +17,9 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota]
-  scripts/codex.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]
-  scripts/codex.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]'
+  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh review <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -28,43 +28,7 @@ if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
 fi
 parse_worker_args "$@"
 
-model=${CODEX_MODEL-}
-if [[ ! -v CODEX_MODEL ]]; then
-    if [[ "$mode" == adversarial ]]; then
-        model=gpt-6.2-sol
-    else
-        model=gpt-6.1-terra
-    fi
-fi
-case "$model" in
-    gpt-6-luna) model_tier=entry ;;
-    gpt-6.1-terra) model_tier=general ;;
-    gpt-6.2-sol) model_tier=expert ;;
-    gpt-6.3-astra) model_tier=sota ;;
-    *) fail "Unknown or disallowed CODEX_MODEL: $model" ;;
-esac
-if [[ "$model_tier" == sota ]] && (( ! sota )); then
-    fail "Model $model is SOTA; pass --sota to use it"
-fi
-if [[ "$mode" == adversarial && "$model_tier" != expert && "$model_tier" != sota ]]; then
-    fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
-fi
-
-effort=${CODEX_EFFORT-}
-if [[ ! -v CODEX_EFFORT ]]; then
-    if [[ "$mode" != adversarial && "$model_tier" == entry ]]; then
-        effort=low
-    else
-        effort=medium
-    fi
-fi
-case "$effort" in
-    low|medium|high) ;;
-    *) fail "Invalid CODEX_EFFORT: $effort (must be low, medium, or high)" ;;
-esac
-if [[ "$mode" == adversarial && "$effort" == low ]]; then
-    fail "Adversarial mode does not allow CODEX_EFFORT=low"
-fi
+select_model codex
 
 parse_worker_timeout CODEX_TIMEOUT
 
@@ -135,6 +99,7 @@ daemon_auto_start = false
 daemon_updates = false
 EOF
 
+announce_model
 copy_worker_tree
 build_worker_box
 box+=(

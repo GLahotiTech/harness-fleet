@@ -88,10 +88,10 @@ class QuotaCase(unittest.TestCase):
         """Start a recorded descendant and wait for it."""
         return f"bash -c 'echo $$ >>\"$1\"; {command}' sh '{self.pids}' &\nwait\n"
 
-    def gate(self, tool, body, minimum=3, model="", binary=None):
+    def gate(self, tool, body, minimum=3, model="", binary=None, family=""):
         started = time.monotonic()
         result = subprocess.run(
-            [self.setup / "scripts/worker_quota.sh", tool, binary or self.fake(body), str(minimum), model],
+            [self.setup / "scripts/worker_quota.sh", tool, binary or self.fake(body), str(minimum), model, family],
             env=self.env,
             text=True,
             capture_output=True,
@@ -123,12 +123,12 @@ class GateReaders(QuotaCase):
         reply = agy_reply(bucket(0.5, "5h"), bucket(0.2), bucket(0.0, "off", disabled=True))
         reply["command"]["data"]["groups"].append({"name": "Claude and GPT", "buckets": [bucket(0.9)]})
         self.assert_gate(
-            self.gate("agy", emit(reply), model="gemini-4-neon-low"),
+            self.gate("agy", emit(reply), model="gemini-4-neon-low", family="gemini"),
             0,
             "agy quota: 20% left in the tightest window (Gemini Models weekly), resets later",
         )
         self.assert_gate(
-            self.gate("agy", emit(reply), model="claude-opus-5-5-low"), 0, "90% left"
+            self.gate("agy", emit(reply), model="claude-opus-5-5-low", family="claude"), 0, "90% left"
         )
 
     def test_equality_is_low_despite_float_noise(self):

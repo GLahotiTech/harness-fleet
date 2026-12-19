@@ -85,7 +85,7 @@ def expect_model(cli, mode, model, sota):
         return "refused", ADVERSARIAL_REFUSAL
     if cli == "agy":
         return "ok", None
-    return "ok", "low" if rank == 0 and mode != "adversarial" else "medium"
+    return "ok", "medium"
 
 
 class Tiers(unittest.TestCase):
@@ -224,7 +224,7 @@ class Tiers(unittest.TestCase):
         self.run_table(cases)
 
     def test_empty_model_and_effort_variables(self):
-        # Claude and agy treat an empty variable as unset. Codex treats an empty one as a value.
+        # An empty variable means "not set" for all three CLIs.
         cases = []
         for mode in MODES:
             cases += [
@@ -235,14 +235,231 @@ class Tiers(unittest.TestCase):
                 (f"agy {mode} empty model", "agy", mode, (), {"AGY_MODEL": ""},
                  ("ok", DEFAULT_MODEL["agy"][mode], None)),
                 (f"codex {mode} empty model", "codex", mode, (), {"CODEX_MODEL": ""},
-                 ("refused", UNKNOWN_REFUSAL)),
+                 ("ok", DEFAULT_MODEL["codex"][mode], "medium")),
                 (f"codex {mode} empty effort", "codex", mode, (), {"CODEX_EFFORT": ""},
-                 ("refused", EFFORT_REFUSAL)),
+                 ("ok", DEFAULT_MODEL["codex"][mode], "medium")),
             ]
-        # An empty effort on an entry-level Claude model still gets that model's default.
         cases.append(("claude task empty effort lowest", "claude", "task", (),
-                      {"CLAUDE_MODEL": "haiku", "CLAUDE_EFFORT": ""}, ("ok", "haiku", "low")))
+                      {"CLAUDE_MODEL": "haiku", "CLAUDE_EFFORT": ""}, ("ok", "haiku", "medium")))
         self.run_table(cases)
+
+    # ---- scenario 3: project lines ----
+
+    def commit_tiers(self, text, cwd=None, branch=None):
+        cwd = cwd or self.repo
+        if branch:
+            self.git("checkout", "-qb", branch, cwd=cwd)
+        (cwd / ".fleet").mkdir(exist_ok=True)
+        (cwd / ".fleet/tiers").write_text(text)
+        self.git("add", ".fleet/tiers", cwd=cwd)
+        self.git("commit", "-qm", "tiers", cwd=cwd)
+
+    PROJECT_LINES = (
+        "# comment\n\n"
+        "claude newmodel claude general - default\n"
+        "claude haiku claude general -\n"
+        "claude opus off\n"
+        "codex gpt-6.1-terra off\n"
+        "agy gemini-4-hydrogen-medium gemini general medium\n"
+    )
+
+    def test_project_lines_add_move_and_switch_off(self):
+        self.commit_tiers(self.PROJECT_LINES)
+        self.run_table([
+            ("added default", "claude", "review", (), {}, ("ok", "newmodel", "medium")),
+            ("moved", "claude", "review", (), {"CLAUDE_MODEL": "haiku"}, ("ok", "haiku", "medium")),
+            ("moved tier", "claude", "review", ("--tier", "entry"), {}, ("refused", r"No entry model for claude")),
+            ("off", "claude", "review", (), {"CLAUDE_MODEL": "opus"}, ("refused", UNKNOWN_REFUSAL)),
+            ("tier left empty", "claude", "adversarial", (), {}, ("refused", r"No expert model for claude")),
+            ("codex off", "codex", "review", (), {}, ("refused", r"No general model for codex")),
+            ("shipped stays", "codex", "adversarial", (), {}, ("ok", "gpt-6.2-sol", "medium")),
+            ("agy default moved", "agy", "review", (), {}, ("ok", "gemini-4-hydrogen-medium", None)),
+        ])
+
+    def test_the_same_lines_on_a_task_branch_change_nothing(self):
+        self.commit_tiers(self.PROJECT_LINES, cwd=self.tree)
+        self.run_table([
+            ("sonnet", "claude", "review", (), {}, ("ok", "sonnet", "medium")),
+            ("opus", "claude", "review", (), {"CLAUDE_MODEL": "opus"}, ("ok", "opus", "medium")),
+        ])
+
+    def test_the_same_lines_on_the_branch_checked_out_in_the_primary_checkout_change_nothing(self):
+        # No remote: the default branch is the local main, not the branch that is checked out.
+        self.commit_tiers(self.PROJECT_LINES, branch="feature")
+        self.assertEqual(self.git("branch", "--show-current"), "feature")
+        self.run_table([
+            ("sonnet", "claude", "review", (), {}, ("ok", "sonnet", "medium")),
+            ("opus", "claude", "review", (), {"CLAUDE_MODEL": "opus"}, ("ok", "opus", "medium")),
+        ])
+
+    def test_a_broken_line_is_refused_with_its_number(self):
+        for text, number, word in (
+            ("# one\nclaude x claude bogus -\n", 2, "unknown tier"),
+            ("\n\nclaude sonnet\n", 3, "expected"),
+            ("claude a claude general - default\nclaude b claude general - default\n", 2, "two default"),
+            ("claude a claude general -\nclaude a claude expert -\n", 2, "twice"),
+            ("claude nothing off\n", 1, "not a model"),
+            ("claude a gpt general -\n", 1, "does not run"),
+            ("codex a gpt general low\n", 1, "effort must be -"),
+            ("agy a gemini general max\n", 1, "effort must be"),
+            ("cursor a claude general -\n", 1, "unknown CLI"),
+        ):
+            with self.subTest(text):
+                self.git("checkout", "-q", "main") if self.git("branch", "--show-current") != "main" else None
+                self.commit_tiers(text)
+                status, stderr, started, _, _ = self.launch("claude", "review")
+                self.assertEqual(status, 2, stderr)
+                self.assertFalse(started)
+                self.assertIn(f"line {number}: ", stderr)
+                self.assertIn(word, stderr)
+                self.git("reset", "-q", "--hard", "HEAD~1")
+
+    def test_a_link_or_a_large_or_binary_file_is_refused(self):
+        for label, data, word in (("binary", b"claude a claude general -\0\n", "NUL"), ("large", b"#" * 32769, "32 KiB")):
+            with self.subTest(label):
+                (self.repo / ".fleet").mkdir(exist_ok=True)
+                (self.repo / ".fleet/tiers").write_bytes(data)
+                self.git("add", ".fleet/tiers")
+                self.git("commit", "-qm", label)
+                status, stderr, started, _, _ = self.launch("claude", "review")
+                self.assertEqual(status, 2, stderr)
+                self.assertIn(word, stderr)
+                self.assertFalse(started)
+                self.git("reset", "-q", "--hard", "HEAD~1")
+        (self.repo / ".fleet").mkdir(exist_ok=True)
+        (self.repo / ".fleet/tiers").symlink_to("../tracked.txt")
+        self.git("add", ".fleet/tiers")
+        self.git("commit", "-qm", "link")
+        status, stderr, started, _, _ = self.launch("claude", "review")
+        self.assertEqual(status, 2, stderr)
+        self.assertIn("regular file", stderr)
+
+    def test_no_default_branch_stops_a_project_with_settings_and_not_one_without(self):
+        self.git("branch", "-m", "main", "work")
+        status, stderr, started, model, _ = self.launch("claude", "review", "--base", "work")
+        self.assertEqual((status, model), (0, "sonnet"), stderr)
+        status, stderr, started, _, _ = self.launch("claude", "review")
+        self.assertEqual(status, 2)
+        self.assertIn("No default branch", stderr)
+        (self.tree / ".fleet").mkdir()
+        (self.tree / ".fleet/config").write_text("")
+        status, stderr, started, _, _ = self.launch("claude", "review", "--base", "work")
+        self.assertEqual(status, 2)
+        self.assertIn("no default branch to read them from", stderr)
+        self.assertFalse(started)
+
+    def test_the_model_name_rule_keeps_codex_toml_safe(self):
+        self.commit_tiers("codex my.model_1-x gpt general -\n")
+        status, stderr, started, model, _ = self.launch("codex", "task", CODEX_MODEL="my.model_1-x")
+        self.assertEqual((status, model), (0, "my.model_1-x"), stderr)
+        for name in ('x"\nsandbox_mode = "off', "a b", "-x", 'q"', "x\\y", "x\ty", "é"):
+            with self.subTest(name):
+                self.commit_tiers(f"codex {name} gpt general -\n")
+                status, stderr, started, _, _ = self.launch("codex", "task")
+                self.assertEqual(status, 2, stderr)
+                self.assertFalse(started)
+                self.git("reset", "-q", "--hard", "HEAD~1")
+            with self.subTest("env " + name):
+                status, stderr, started, _, _ = self.launch("codex", "task", CODEX_MODEL=name)
+                self.assertEqual(status, 2, stderr)
+                self.assertRegex(stderr, UNKNOWN_REFUSAL)
+                self.assertFalse(started)
+
+    # ---- scenario 4: --tier and --effort ----
+
+    def test_tier_and_effort_pick_the_model_and_effort(self):
+        by_tier = {
+            "claude": {"entry": "haiku", "general": "sonnet", "expert": "opus", "sota": "fable"},
+            "codex": {"entry": "gpt-6-luna", "general": "gpt-6.1-terra", "expert": "gpt-6.2-sol", "sota": "gpt-6.3-astra"},
+        }
+        agy = {
+            "entry": {"": "gemini-4-hydrogen-low", "low": "gemini-4-hydrogen-low"},
+            "general": {"": "gemini-4-hydrogen-medium", "medium": "gemini-4-hydrogen-medium",
+                        "high": "gemini-4-hydrogen-high"},
+            "expert": {"": "gemini-4-neon-medium", "medium": "gemini-4-neon-medium",
+                       "high": "gemini-4-neon-high", "low": "gemini-4-neon-low"},
+            "sota": {"": "gemini-4-carbon-medium", "medium": "gemini-4-carbon-medium",
+                     "high": "gemini-4-carbon-high", "low": "gemini-4-carbon-low"},
+        }
+        cases = []
+        for mode in MODES:
+            for tier in ("entry", "general", "expert", "sota"):
+                ok_tier = mode != "adversarial" or tier in ("expert", "sota")
+                for cli in ("claude", "codex"):
+                    for effort in ("", "low", "medium", "high"):
+                        flags = ("--tier", tier, "--sota") + (("--effort", effort) if effort else ())
+                        label = f"{cli} {mode} {tier} {effort}"
+                        if not ok_tier:
+                            cases.append((label, cli, mode, flags, {}, ("refused", ADVERSARIAL_REFUSAL)))
+                        elif mode == "adversarial" and effort == "low":
+                            cases.append((label, cli, mode, flags, {}, ("refused", ADVERSARIAL_REFUSAL)))
+                        else:
+                            cases.append((label, cli, mode, flags, {}, ("ok", by_tier[cli][tier], effort or "medium")))
+                for effort in ("", "low", "medium", "high"):
+                    flags = ("--tier", tier, "--sota") + (("--effort", effort) if effort else ())
+                    label = f"agy {mode} {tier} {effort}"
+                    if not ok_tier or (mode == "adversarial" and effort == "low"):
+                        cases.append((label, "agy", mode, flags, {}, ("refused", ADVERSARIAL_REFUSAL)))
+                    elif effort in agy[tier]:
+                        cases.append((label, "agy", mode, flags, {}, ("ok", agy[tier][effort], None)))
+                    else:
+                        cases.append((label, "agy", mode, flags, {}, ("refused", r"No agy \w+ model")))
+        self.run_table(cases)
+
+    def test_attack_defaults_to_expert_and_the_option_wins_over_the_variable(self):
+        self.run_table([
+            ("attack default", "claude", "adversarial", (), {}, ("ok", "opus", "medium")),
+            ("review default", "claude", "review", (), {}, ("ok", "sonnet", "medium")),
+            ("option wins", "claude", "review", ("--effort", "high"), {"CLAUDE_EFFORT": "low"}, ("ok", "sonnet", "high")),
+            ("variable", "codex", "review", (), {"CODEX_EFFORT": "high"}, ("ok", "gpt-6.1-terra", "high")),
+            ("bad variable ignored when option given", "codex", "review", ("--effort", "low"),
+             {"CODEX_EFFORT": "max"}, ("ok", "gpt-6.1-terra", "low")),
+            ("agy model name, no option", "agy", "review", (), {"AGY_MODEL": "claude-sonnet-5-5-high"},
+             ("ok", "claude-sonnet-5-5-high", None)),
+            ("agy named model, unknown effort", "agy", "adversarial", (), {"AGY_MODEL": "gemini-pro-orchestrator-neon"},
+             ("ok", "gemini-pro-orchestrator-neon", None)),
+            ("agy family stays", "agy", "review", ("--effort", "high"), {"AGY_MODEL": "claude-sonnet-5-5-medium"},
+             ("refused", r"contradicts --effort")),
+        ])
+
+    def test_refusals_come_before_any_quota_query(self):
+        # A quota query would add a second stderr line (the fake CLIs fail), and run_table counts lines.
+        quota = {"WORKER_QUOTA_MIN": "3"}
+        cases = [
+            ("sota without --sota", "claude", "review", ("--tier", "sota"), quota, ("refused", SOTA_REFUSAL)),
+            ("sota agy", "agy", "review", ("--tier", "sota"), quota, ("refused", SOTA_REFUSAL)),
+            ("tier contradicts model", "claude", "review", ("--tier", "expert"), quota | {"CLAUDE_MODEL": "sonnet"},
+             ("refused", r"contradicts --tier expert")),
+            ("tier contradicts agy model", "agy", "review", ("--tier", "general"), quota | {"AGY_MODEL": "gemini-4-neon-low"},
+             ("refused", r"contradicts --tier general")),
+            ("attack general", "codex", "adversarial", ("--tier", "general"), quota, ("refused", ADVERSARIAL_REFUSAL)),
+            ("attack entry agy", "agy", "adversarial", ("--tier", "entry"), quota, ("refused", ADVERSARIAL_REFUSAL)),
+            ("attack low", "claude", "adversarial", ("--effort", "low"), quota, ("refused", ADVERSARIAL_REFUSAL)),
+            ("attack low agy", "agy", "adversarial", ("--effort", "low"), quota, ("refused", ADVERSARIAL_REFUSAL)),
+            ("bad tier", "claude", "review", ("--tier", "huge"), quota, ("refused", r"Invalid --tier")),
+            ("bad effort", "claude", "review", ("--effort", "max"), quota, ("refused", r"Invalid --effort")),
+            ("agy no such effort", "agy", "review", ("--tier", "entry", "--effort", "high"), quota,
+             ("refused", r"No agy entry model")),
+        ]
+        self.run_table(cases)
+
+    def test_the_run_names_cli_model_tier_and_effort(self):
+        status, stderr, *_ = self.launch("codex", "review", "--tier", "expert", "--effort", "high")
+        self.assertEqual(status, 0, stderr)
+        self.assertIn("codex.sh: model gpt-6.2-sol, tier expert, effort high", stderr.splitlines())
+
+    def test_the_agy_quota_pool_follows_the_registry_family(self):
+        # A project may run a model of any name in the other family: the family decides, not the name.
+        self.commit_tiers("agy gemini-x-low gemini entry low\nagy claude-y-low claude entry low\n")
+        bin_log = self.scratch / "quota-args"
+        agy = self.bin / "agy"
+        agy.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{bin_log}'\n"
+                       "echo '{\"command\":{\"data\":{\"groups\":[{\"name\":\"Gemini Models\",\"buckets\":"
+                       "[{\"window\":\"w\",\"remaining_fraction\":0.01}]},{\"name\":\"Claude and GPT\",\"buckets\":"
+                       "[{\"window\":\"w\",\"remaining_fraction\":0.9}]}]}}}'\n")
+        for model, code in (("gemini-x-low", 2), ("claude-y-low", 0)):
+            status, stderr, *_ = self.launch("agy", "review", AGY_MODEL=model, WORKER_QUOTA_MIN="3")
+            self.assertEqual(status, code, (model, stderr))
 
 
 if __name__ == "__main__":

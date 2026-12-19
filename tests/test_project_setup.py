@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
     def make_repo(self, name, files=None):
         repo = self.root / name
         repo.mkdir()
-        self.git("init", "-qb", "trunk", cwd=repo)
+        self.git("init", "-qb", "main", cwd=repo)
         (repo / "README").write_text("readme\n")
         (repo / "sub").mkdir()
         (repo / "sub" / "file").write_text("x\n")

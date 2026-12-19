@@ -24,6 +24,54 @@ project_base() {
     fi
 }
 
+# The default branch: origin/HEAD, else the local main, else master. Never the branch that is checked
+# out. Prints the full ref and fails when there is none. Needs $main.
+default_branch() {
+    local ref
+    if ref=$(git -C "$main" symbolic-ref -q refs/remotes/origin/HEAD) &&
+       git -C "$main" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+        printf '%s\n' "$ref"
+        return 0
+    fi
+    for ref in refs/heads/main refs/heads/master; do
+        if git -C "$main" rev-parse --verify --quiet "$ref^{commit}" >/dev/null; then
+            printf '%s\n' "$ref"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# project_blob <commit> <path> <label> <where>: read a project file from a commit, never from a work
+# tree. Sets blob_found (0 when the path is absent there, which is no error) and blob, the text.
+# Anything else odd stops the run: a link, a directory, or a large or binary file. Needs $main and fail.
+project_blob() {
+    local commit=$1 path=$2 label=$3 where=$4 part= segment listing meta mode_bits type size oid nul
+    local -a segments
+    blob_found=0 blob=
+    IFS=/ read -r -a segments <<<"$path"
+    for segment in "${segments[@]}"; do
+        part+=${part:+/}$segment
+        listing=$(git -C "$main" ls-tree -z --long "$commit" -- "$part" | tr '\0' '\n') ||
+            fail "Could not read $part from $where"
+        [[ -n $listing ]] || return 0
+        meta=${listing%%$'\t'*}
+        read -r mode_bits type oid size <<<"$meta"
+        if [[ $part == "$path" ]]; then
+            [[ $mode_bits == 100644 || $mode_bits == 100755 ]] ||
+                fail "$label $path in $where must be a regular file (found mode $mode_bits)"
+        else
+            [[ $type == tree ]] || fail "$label: $part in $where is not a directory"
+        fi
+    done
+    (( size <= 32768 )) || fail "$label $path in $where is larger than 32 KiB"
+    nul=$(git -C "$main" cat-file blob "$oid" | tr -d -c '\0' | wc -c) ||
+        fail "Could not read $path from $where"
+    (( nul == 0 )) || fail "$label $path in $where contains a NUL byte"
+    blob=$(git -C "$main" cat-file blob "$oid") || fail "Could not read $path from $where"
+    blob_found=1
+}
+
 worker_binary() {
     local tool=$1 override=$2 candidate
     if [[ -n "$override" ]]; then

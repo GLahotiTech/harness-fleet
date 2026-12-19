@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Read the available quota before launching a worker task.
 #
-# Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model]
+# Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model [family]]
 #
 # A run that starts on an empty quota dies half way and the task is done again, so the launchers
 # refuse to start unless every window that applies to the model has more than <min_percent> left.
 # Windows (all read-only queries, no model call):
-#   agy     `agy usage --json`: the model group (Gemini, or Claude and GPT); skip disabled windows
+#   agy     `agy usage --json`: the model group, by the model's family in the registry (gemini, else Claude
+#           and GPT); skip disabled windows
 #   codex   app-server `account/rateLimits/read`: the 5 h and the weekly window
 #   claude  `claude -p /usage`: session and weekly windows that apply to the model.
 #           CLAUDE_CODE_OAUTH_TOKEN in the environment selects the worker account.
@@ -25,7 +26,7 @@ export LC_ALL=C
 exec {report}>&2 2>/dev/null
 
 usage() {
-    printf 'Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model]\n' >&"$report"
+    printf 'Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model [family]]\n' >&"$report"
     exit 1
 }
 
@@ -59,8 +60,8 @@ interrupted() {
     exit "$1"
 }
 
-(($# == 3 || $# == 4)) || usage
-tool=$1 binary=$2 minimum=$3 model=${4-}
+(($# >= 3 && $# <= 5)) || usage
+tool=$1 binary=$2 minimum=$3 model=${4-} family=${5-}
 [[ "$tool" == @(agy|claude|codex) && "$minimum" =~ ^[0-9]{1,3}$ ]] || usage
 minimum=$((10#$minimum))
 
@@ -107,7 +108,7 @@ number='def number: type == "number" and isfinite and (isnan | not);'
 
 agy_windows() {
     local wanted=Gemini
-    [[ "$model" != claude-* ]] || wanted=Claude
+    [[ -z "$family" || "$family" == gemini ]] || wanted=Claude
     run_cli usage --json
     windows=$(jq -cs --arg wanted "$wanted" "$number"'
         if length != 1 or (.[0].command.data.groups | type) != "array" then error("no groups") else . end

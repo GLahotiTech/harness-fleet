@@ -22,13 +22,15 @@ fleet tree new <name> [base]                  # new worktree .trees/<name> on br
 fleet review <claude|codex|agy> [--base <ref>] [--goal <text>]
 fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--] [focus text]
 fleet task <claude|codex|agy> <brief.md> [--read-only]
+fleet models                                  # the models, tiers and defaults, with this project's changes
 fleet doctor
 ```
 
 - Workers run only in a linked worktree under `.trees/` of the primary checkout. Run `fleet review`, `attack` and `task` from inside one. Make it with `fleet tree new`. Do not edit files in the primary checkout.
-- `review` and `attack` read the COMMITTED changes against the base (default: the remote default branch, or else the primary checkout's HEAD). Commit first. Uncommitted work is not reviewed.
+- `review` and `attack` read the COMMITTED changes against the base (default: the default branch, that is origin/HEAD, else main, else master). Commit first. Uncommitted work is not reviewed.
 - `review` looks for defects. `attack` tries to break the change; use it for risky changes.
 - `task` runs a worker on a brief and returns a patch. `--read-only` makes it answer without changing files; use it to critique a plan (put the plan in the brief).
+- `--tier entry|general|expert|sota` and `--effort low|medium|high` choose the model and effort on `task`, `review` and `attack`. Defaults: General (Expert for `attack`) at medium effort. SOTA also needs `--sota`; ask the maintainer first. `.fleet/tiers` changes the model list.
 - A run takes minutes. Use a long timeout or run it in the background and wait for it. Do not start the same run twice.
 
 ## Write a brief

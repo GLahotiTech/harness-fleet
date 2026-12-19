@@ -16,9 +16,9 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/agy.sh task <worktree> <brief.md> [--read-only] [--sota]
-  scripts/agy.sh review <worktree> [--base <ref>] [--goal <text>] [--sota]
-  scripts/agy.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]'
+  scripts/agy.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/agy.sh review <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/agy.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -27,42 +27,12 @@ if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
 fi
 parse_worker_args "$@"
 
-model=${AGY_MODEL:-}
-if [[ -z "$model" ]]; then
-    if [[ "$mode" == adversarial ]]; then
-        model=gemini-4-neon-medium
-    else
-        model=gemini-4-hydrogen-medium
-    fi
-fi
-case "$model" in
-    gemini-4-hydrogen-low)
-        model_tier=entry ;;
-    gemini-4-hydrogen-medium|gemini-4-hydrogen-high|claude-sonnet-5-5-low|claude-sonnet-5-5-medium|claude-sonnet-5-5-high)
-        model_tier=general ;;
-    gemini-4-neon-low|gemini-4-neon-medium|gemini-4-neon-high|gemini-pro-orchestrator-neon|claude-opus-5-5-low|claude-opus-5-5-medium|claude-opus-5-5-high)
-        model_tier=expert ;;
-    gemini-4-carbon-low|gemini-4-carbon-medium|gemini-4-carbon-high|gemini-pro-orchestrator|gemini-pro-orchestrator-argon)
-        model_tier=sota ;;
-    *)
-        fail "Unknown or disallowed AGY_MODEL: $model" ;;
-esac
-if [[ "$model_tier" == sota ]] && (( ! sota )); then
-    fail "Model $model is SOTA; pass --sota to use it"
-fi
-if [[ "$mode" == adversarial ]]; then
-    if [[ "$model_tier" != expert && "$model_tier" != sota ]]; then
-        fail "Adversarial mode requires an Expert or SOTA model, got $model ($model_tier)"
-    fi
-    if [[ "$model" == *-low ]]; then
-        fail "Adversarial mode does not allow -low models: $model"
-    fi
-fi
+select_model agy
 
 parse_worker_timeout AGY_TIMEOUT
 agy_bin=$(worker_binary agy "${AGY_BIN:-}") ||
     fail "Expected a native agy executable on PATH or at AGY_BIN"
-check_worker_quota agy "$agy_bin" "$model"
+check_worker_quota agy "$agy_bin" "$model" "$model_family"
 
 init_worker_run
 
@@ -71,6 +41,7 @@ login=$HOME/.gemini/antigravity-cli/antigravity-oauth-token
 mkdir -p "$run/gemini/antigravity-cli"
 cp -- "$login" "$run/gemini/antigravity-cli/"
 
+announce_model
 copy_worker_tree
 build_worker_box
 

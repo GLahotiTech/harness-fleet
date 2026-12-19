@@ -43,7 +43,7 @@ class PortableSetup(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "fixture@example.com",
             "WORKER_QUOTA_MIN": "0",
         }
-        self.git("init", "-qb", "trunk", f"--object-format={self.object_format}")
+        self.git("init", "-qb", "main", f"--object-format={self.object_format}")
         (self.repo / "tracked.txt").write_text("base\n")
         (self.repo / ".gitignore").write_text("ignored.txt\n")
         self.git("add", ".")
@@ -202,12 +202,12 @@ for reply in replies:
     def test_remote_default_and_explicit_review_base(self):
         self.prepare_worker()
         remote = self.git("rev-parse", "HEAD", cwd=self.tree)
-        self.git("update-ref", "refs/remotes/origin/trunk", remote)
-        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        self.git("update-ref", "refs/remotes/origin/main", remote)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
         self.env["FAKE_BASE"] = remote
         self.script("agy.sh", "review", self.tree)
         self.env["FAKE_BASE"] = self.git("rev-parse", "HEAD")
-        self.script("agy.sh", "review", self.tree, "--base", "trunk")
+        self.script("agy.sh", "review", self.tree, "--base", "main")
 
     def test_concurrent_change_keeps_patch_without_applying(self):
         self.prepare_worker()

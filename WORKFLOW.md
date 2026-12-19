@@ -68,7 +68,7 @@ Findings or changes, verification actually performed, and remaining gaps.
 
 ## Choose a model tier and effort
 
-Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in their lists.
+Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in Fleet's list (`fleet models`; a project can change it in `.fleet/tiers`). Choose the tier with `--tier` and the effort with `--effort`.
 
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |
@@ -81,8 +81,8 @@ These are the models the launchers accept today. Names change as vendors release
 
 Effort is separate from tier:
 
-- Claude and Codex take `CLAUDE_EFFORT` and `CODEX_EFFORT` (`low`, `medium`, or `high`). Use `low` for Entry-tier steps and `medium` for everything else. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly.
-- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`.
+- `--effort low|medium|high`, or for Claude and Codex `CLAUDE_EFFORT` and `CODEX_EFFORT`. Use `medium` for every tier. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly. The option wins over the variable.
+- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`; `--effort` picks the model with that effort in the same tier and family.
 - Never use `xhigh`, `max`, or `ultra`.
 - Adversarial review requires an Expert or SOTA model and not `low` effort.
 

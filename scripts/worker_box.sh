@@ -6,6 +6,7 @@ worker_name=${worker_script##*/}
 worker_dir=${worker_script%/*}
 setup_dir=${worker_dir%/*}
 source "$worker_dir/project.sh"
+source "$worker_dir/registry.sh"
 # Every path given to Git here is a plain name, whatever pathspec settings the caller exported.
 unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_LITERAL_PATHSPECS=1
@@ -30,6 +31,8 @@ parse_worker_args() {
 
     write=1
     sota=0
+    tier_opt=
+    effort_opt=
     case "$mode" in
         task)
             positional=()
@@ -37,6 +40,11 @@ parse_worker_args() {
                 case "$1" in
                     --read-only) write=0; shift ;;
                     --sota) sota=1; shift ;;
+                    --tier | --effort)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        shift 2
+                        ;;
                     --)
                         shift
                         while (( $# )); do
@@ -72,6 +80,11 @@ parse_worker_args() {
                         shift 2
                         ;;
                     --sota) sota=1; shift ;;
+                    --tier | --effort)
+                        [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
+                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        shift 2
+                        ;;
                     --)
                         shift
                         break
@@ -91,7 +104,8 @@ parse_worker_args() {
                 focus="$*"
             fi
             if [[ -z "$base" ]]; then
-                base=$(git -C "$main" rev-parse --verify "$(project_base)^{commit}") ||
+                base=$(default_branch) || fail "No default branch (origin/HEAD, main or master) to review against; pass --base"
+                base=$(git -C "$main" rev-parse --verify "$base^{commit}") ||
                     fail "Could not resolve a default base; pass --base"
             fi
             base_ref=$base
@@ -102,33 +116,25 @@ parse_worker_args() {
             ;;
         *) usage ;;
     esac
+    case $tier_opt in
+        '' | entry | general | expert | sota) ;;
+        *) fail "Invalid --tier: $tier_opt (must be entry, general, expert or sota)" ;;
+    esac
+    case $effort_opt in
+        '' | low | medium | high) ;;
+        *) fail "Invalid --effort: $effort_opt (must be low, medium, or high)" ;;
+    esac
 }
 
 # The project's own rules, from the base commit and never from the branch, so a branch cannot weaken
 # its own review. Only a path that is absent in the base means "no rules"; anything else odd stops the run.
 project_rules() {
-    local path=.fleet/prompts/$mode.md part entry meta mode_bits type size oid listing nul
+    local path=.fleet/prompts/$mode.md
     rules=
-    for part in .fleet .fleet/prompts "$path"; do
-        listing=$(git -C "$worktree" ls-tree -z --long "$base" -- "$part" | tr '\0' '\n') ||
-            fail "Could not read $part from the base commit"
-        [[ -n $listing ]] || return 0
-        entry=$listing
-        meta=${entry%%$'\t'*}
-        read -r mode_bits type oid size <<<"$meta"
-        if [[ $part == "$path" ]]; then
-            [[ $mode_bits == 100644 || $mode_bits == 100755 ]] ||
-                fail "Project rules $path in the base must be a regular file (found mode $mode_bits)"
-        else
-            [[ $type == tree ]] || fail "Project rules: $part in the base is not a directory"
-        fi
-    done
-    (( size <= 32768 )) || fail "Project rules $path in the base are larger than 32 KiB"
-    nul=$(git -C "$worktree" cat-file blob "$oid" | tr -d -c '\0' | wc -c) ||
-        fail "Could not read $path from the base commit"
-    (( nul == 0 )) || fail "Project rules $path in the base contain a NUL byte"
+    project_blob "$base" "$path" "Project rules" "the base"
+    (( blob_found )) || return 0
     # Lines that are one whole comment, such as the one fleet init writes, are no rules.
-    rules=$(git -C "$worktree" cat-file blob "$oid" | sed '/^<!--.*-->\r\{0,1\}$/{/-->.*-->/!d}') || fail "Could not read $path from the base commit"
+    rules=$(sed '/^<!--.*-->\r\{0,1\}$/{/-->.*-->/!d}' <<<"$blob") || fail "Could not read $path from the base commit"
 }
 
 read_review_prompt() {
@@ -161,7 +167,7 @@ parse_worker_timeout() {
 }
 
 # Refuse to start a run on an empty quota: it would die half way and the task would be done again.
-# check_worker_quota <agy|claude|codex> <binary> [model]: every window that applies to the model needs more
+# check_worker_quota <agy|claude|codex> <binary> [model] [family]: every window that applies to the model needs more
 # than WORKER_QUOTA_MIN percent left (default 3; 0 skips the check). A quota that cannot be read warns
 # and goes on. INT, TERM or HUP stops the check and the run. Detail: scripts/worker_quota.sh.
 check_worker_quota() {
@@ -173,7 +179,7 @@ check_worker_quota() {
     # The gate starts with INT ignored, so every signal is forwarded as TERM.
     traps=$(trap -p INT TERM HUP)
     trap 'interrupted=1; [[ -z "${!-}" ]] || kill -TERM "$!" 2>/dev/null || true' INT TERM HUP
-    "$worker_dir/worker_quota.sh" "$1" "$2" "$minimum" "${3:-}" &
+    "$worker_dir/worker_quota.sh" "$1" "$2" "$minimum" "${3:-}" "${4:-}" &
     gate=$!
     ((!interrupted)) || kill -TERM "$gate" 2>/dev/null || true
     while :; do
