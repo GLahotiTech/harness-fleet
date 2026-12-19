@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -262,6 +263,15 @@ class InitAndUninstall(Base):
         self.assertTrue((repo / ".fleet/installed.json").is_file())
         self.ok("uninstall", "--project", cwd=repo / "sub")
         self.assertEqual(snapshot(repo), before)
+
+    def test_ignored_paths_are_named(self):
+        ignored = {".claude/settings.json", ".fleet/VERSION", ".fleet/installed.json"}
+        repo = self.make_repo("ignoring", {".gitignore": "".join(f"/{rel}\n" for rel in sorted(ignored)).encode()})
+        warning = r"(?m)^fleet: warning: Git ignores (.*); other checkouts will not get them\.$"
+        found = re.search(warning, self.ok("init", cwd=repo).stderr)
+        self.assertIsNotNone(found)
+        self.assertEqual(sorted(found[1].split(" ")), sorted(ignored))
+        self.assertNotRegex(self.ok("init", cwd=self.make_repo("plain")).stderr, warning)
 
     def test_uninstall_without_install(self):
         repo = self.make_repo("repo")

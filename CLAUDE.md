@@ -19,7 +19,7 @@ for script in bin/fleet install.sh scripts/*.sh templates/hooks/*.sh; do bash -n
 python3 -B tests/run.py
 ```
 
-`tests/run.py [jobs]` runs the discovered tests in parallel, and `python3 -B -m unittest discover -s tests -v` runs them one after another. CI sets `FLEET_REQUIRE_BWRAP=1`, so the real bwrap test fails there instead of skipping. Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. Tests use temp Git repos, fake logins and fake CLI binaries; the real bwrap smoke test skips without user namespaces. `./scripts/doctor.sh` checks the host and CLI discovery.
+`tests/run.py [jobs]` runs the discovered tests in parallel. While you work, `python3 -B tests/run.py --changed [base]` runs only the test modules that your changes since `base` (default `main`) can affect, and everything when it cannot tell; pass the parent branch as `base` on a stacked branch. Before you open a pull request, run everything. The table in `tests/run.py` maps files to test modules: update it when a test starts to use another script. `python3 -B -m unittest discover -s tests -v` runs the tests one after another. CI sets `FLEET_REQUIRE_BWRAP=1`, so the real bwrap test fails there instead of skipping. Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. Tests use temp Git repos, fake logins and fake CLI binaries; the real bwrap smoke test skips without user namespaces. `./scripts/doctor.sh` checks the host and CLI discovery.
 
 ## Architecture
 

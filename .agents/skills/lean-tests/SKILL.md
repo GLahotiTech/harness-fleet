@@ -61,7 +61,7 @@ Let the measurements decide the order. Prefer the largest saving for the least e
 4. Test pure logic by calling the script or function directly. Keep at least one test of each path through the real entry point.
 5. Split a test that dominates a parallel run.
 
-`tests/run.py` runs the tests in parallel, as CI does, and lists the slowest. The minimum time is the total CPU time divided by the CPUs, or the longest single test. Use about half the cores on a computer you share:
+`tests/run.py` runs the tests in parallel, as CI does, and lists the slowest. The minimum time is the total CPU time divided by the CPUs, or the longest single test. `--changed` runs only the modules that a change can affect; never use it to measure or for the final check. Use about half the cores on a computer you share:
 
 ```bash
 python3 -B tests/run.py "$(( ($(nproc) + 1) / 2 ))"
