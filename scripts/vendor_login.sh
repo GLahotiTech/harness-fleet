@@ -40,9 +40,10 @@ for cli in claude codex agy; do
         offered=0
         if (( interactive )); then
             answer=
-            # Ctrl-C here means no, for this CLI and the ones after it.
+            # Ctrl-C here means no, for this CLI and the ones after it. A trapped signal does not end `read`,
+            # so a subshell, where the trap is off, does the reading.
             trap 'interactive=0' INT
-            read -r -p "Log in to ${name[$cli]} now? [y/N] " answer || answer=
+            answer=$(read -r -p "Log in to ${name[$cli]} now? [y/N] " reply && printf '%s' "$reply") || answer=
             trap - INT
             (( interactive )) || { answer=; echo; }
             if [[ $answer == [yY] || ${answer,,} == yes ]]; then
