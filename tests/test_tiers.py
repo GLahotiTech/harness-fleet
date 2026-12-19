@@ -425,6 +425,17 @@ class Tiers(unittest.TestCase):
              ("refused", r"contradicts --effort")),
         ])
 
+    def test_the_session_effort_that_claude_code_sets_is_ignored(self):
+        inside = {"CLAUDECODE": "1", "CLAUDE_EFFORT": "max"}
+        self.run_table([
+            ("default", "claude", "review", (), inside, ("ok", "sonnet", "medium")),
+            ("option", "claude", "review", ("--effort", "low"), inside, ("ok", "sonnet", "low")),
+            ("strict", "claude", "review", ("--strict",), inside, ("ok", "opus", "high")),
+            ("outside", "claude", "review", (), {"CLAUDE_EFFORT": "max"}, ("refused", "Invalid CLAUDE_EFFORT")),
+        ])
+        self.assertIn("ignoring CLAUDE_EFFORT", self.launch("claude", "review", **inside)[1])
+        self.assertNotIn("ignoring", self.launch("claude", "review", "--effort", "low", **inside)[1])
+
     def test_refusals_come_before_any_quota_query(self):
         # A quota query would add a second stderr line (the fake CLIs fail), and run_table counts lines.
         quota = {"WORKER_QUOTA_MIN": "3"}

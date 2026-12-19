@@ -112,6 +112,13 @@ registry_load() {
 select_model() {
     local cli=$1 upper=${1^^} var evar want key k
     var=${upper}_MODEL evar=${upper}_EFFORT
+    # Claude Code sets CLAUDE_EFFORT to its own session's effort in every command it runs. That is no
+    # choice for the worker.
+    if [[ $cli == claude && -n ${CLAUDECODE:-} && -n ${CLAUDE_EFFORT:-} ]]; then
+        [[ -n $effort_opt ]] ||
+            worker_message "ignoring CLAUDE_EFFORT, which Claude Code sets for its own session; use --effort"
+        unset CLAUDE_EFFORT
+    fi
     if (( strict )); then
         # Strict: Expert (or SOTA) at high effort. What the caller asked for explicitly may not be lower.
         [[ -z $tier_opt || $tier_opt == expert || $tier_opt == sota ]] ||
