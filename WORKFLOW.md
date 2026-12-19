@@ -145,7 +145,7 @@ When the review is clear or the limit is reached, bring the maintainer the remai
 
 ## Hand off a step
 
-If quota blocks a run, record the reset time. Give another harness the same brief, recorded base, and current worktree state. Choose a substitute that fits the step and preserves reviewer independence where available. Include any accepted changes and unresolved findings in the handoff. Inspect any saved patch before applying it.
+If quota blocks a run, record the reset time. `fleet handoff <cli>` runs the saved step of the last run (same brief, base, goal, tier and strictness) on another CLI. Without a saved step, give another harness the same brief, recorded base, and current worktree state. Choose a substitute that fits the step and preserves reviewer independence where available. Include any accepted changes and unresolved findings in the handoff. Inspect any saved patch before applying it.
 
 For a weak result, narrow the brief or use a more capable model. After two unsuccessful revisions, bring the specific blocker to the maintainer.
 

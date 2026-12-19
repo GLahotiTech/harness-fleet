@@ -31,6 +31,7 @@ parse_worker_args "$@"
 select_model agy
 
 parse_worker_timeout AGY_TIMEOUT
+save_step agy
 agy_bin=$(worker_binary agy "${AGY_BIN:-}") ||
     fail "Expected a native agy executable on PATH or at AGY_BIN"
 check_worker_quota agy "$agy_bin" "$model" "$model_family"

@@ -18,6 +18,7 @@ usage_text='Usage:
                 [--tier <tier>] [--effort <low|medium|high>] [--] [focus text]
   fleet critique <claude|codex|agy> <plan.md> [--sota]
                 [--tier <tier>] [--effort <low|medium|high>]
+  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--sota]
   fleet models
   fleet quota
   fleet config critical <add|rm|ls> [<glob>]
@@ -30,6 +31,7 @@ usage_text='Usage:
   fleet help
 A task that writes runs only inside a task worktree under .trees/. review, attack, critique and
 task --read-only run in any checkout of the project and leave it unchanged.
+handoff runs the saved step of the newest run (or of --from) on another CLI at the same tier.
 init, update --project and uninstall --project work on the current Git checkout.'
 
 fail() {
@@ -101,6 +103,12 @@ case "$command" in
             registry_load
         fi
         registry_print
+        ;;
+    handoff)
+        (( $# )) || fail 'missing CLI for handoff'
+        project_at "$PWD" || fail 'not inside a Git project'
+        export FLEET_USAGE=$usage_text
+        exec "$engine/scripts/handoff.sh" "$project_top" "$@"
         ;;
     quota)
         (( $# == 0 )) || fail "unexpected argument: $1"

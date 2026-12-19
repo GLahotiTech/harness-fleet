@@ -41,7 +41,7 @@ SET_COMMAND=(
 # Containers a settings file can have that init may have created, outermost first.
 SET_CONTAINERS=(file hooks portable-edit-guard PreToolUse permissions permissions.allow)
 # Commands an agent may run without asking. init, update and uninstall are not among them.
-ALLOWED=(task review attack critique tree doctor version models quota)
+ALLOWED=(task review attack critique tree doctor version models quota handoff)
 
 fail() { printf 'fleet: %s\n' "$*" >&2; exit 2; }
 
@@ -821,8 +821,26 @@ find_guard_users() {
     done
 }
 
+# The steps that runs saved for fleet handoff, in this checkout's Git directory and in every
+# worktree's. Needs no record. A link in place of a directory is removed, never followed.
+remove_steps() {
+    local common dir
+    common=$(git rev-parse --path-format=absolute --git-common-dir) || return 0
+    for dir in "$common/fleet-handoff" "$common"/worktrees/*/fleet-handoff; do
+        if [[ -L $dir ]]; then
+            rm -f -- "$dir"
+        elif [[ -d $dir ]]; then
+            rm -rf -- "$dir"
+        else
+            continue
+        fi
+        echo "  removed: ${dir#"$common"/}"
+    done
+}
+
 uninstall() {
     local rel i d sum remaining
+    remove_steps
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
     ! record_lost || fail "$RECORD is missing; $restore"
     if [[ ! -e $RECORD && ! -L $RECORD ]]; then

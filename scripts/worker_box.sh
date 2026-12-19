@@ -13,7 +13,115 @@ unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_LITERAL_PATHSPECS=1
 
 worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
-fail() { worker_message "$*"; exit 2; }
+# A refusal ends the step too: say which kind, from fixed words only.
+fail() {
+    local text=${*,,}
+    worker_message "$*"
+    if [[ -n ${step_file-} ]]; then
+        case $text in
+            *interrupted*) step_how=signal ;;
+            *quota*) step_how=refused:quota ;;
+            *login* | *"logged in"* | *credentials* | *token* | *expiresat*) step_how=refused:login ;;
+            *) step_how=refused:other ;;
+        esac
+    fi
+    exit 2
+}
+
+# ---- The saved step, for fleet handoff ----
+# Each run saves what it was asked to do in the checkout's own Git directory (one file per CLI, in
+# fleet-handoff/; fleet uninstall --project names the directory too) and records how it ended. Nothing
+# from the login or the environment goes in. The run ID keeps an older run from writing into a newer step.
+
+# Replace the step of this CLI (stdin is the new step), or with $1 = end add the end to our own step.
+step_write() {
+    local file=$step_dir/$step_cli.json tmp
+    (
+        umask 077
+        flock 9
+        tmp=$step_dir/.$step_cli.$run_id.tmp
+        if [[ ${1-} == end ]]; then
+            [[ $(jq -r '.run_id // empty' "$file" 2>/dev/null) == "$run_id" ]] || exit 0
+            jq --arg how "$step_end_how" --arg reason "$step_end_reason" \
+                '.end = {how: $how, reason: $reason}' "$file" >"$tmp"
+        else
+            cat >"$tmp"
+        fi
+        mv -f -T -- "$tmp" "$file"
+    ) 9>"$step_dir/$step_cli.lock"
+}
+
+# save_step <cli>: call once the options are valid.
+save_step() {
+    local gitdir evar=${1^^}_EFFORT step_chosen=false
+    step_cli=$1 step_file= step_how=
+    # An effort is chosen by --effort or the variable; agy takes its effort from the model.
+    [[ -z $effort_opt && ( $1 == agy || -z ${!evar:-} ) ]] || step_chosen=true
+    run_id=$(date +%s%N)-$$-$RANDOM
+    trap on_exit EXIT
+    trap 'step_signal 129' HUP
+    trap 'step_signal 130' INT
+    trap 'step_signal 143' TERM
+    gitdir=$(git -C "$worktree" rev-parse --absolute-git-dir) || gitdir=
+    step_dir=$gitdir/fleet-handoff
+    if [[ -z $gitdir || -L $step_dir ]] || { [[ ! -d $step_dir ]] && ! mkdir -m 700 -- "$step_dir"; }; then
+        worker_message "warning: the step could not be saved, so it cannot be handed off"
+        return 0
+    fi
+    chmod 700 -- "$step_dir" || true
+    jq -n --arg run_id "$run_id" --arg cli "$step_cli" --arg mode "$mode" --argjson write "$write" \
+        --rawfile brief "${brief:-/dev/null}" --arg base "$([[ $mode == @(review|adversarial) ]] && printf %s "$base")" \
+        --arg goal "$goal" --arg focus "$focus" --arg tier "$model_tier" --arg effort "$effort" \
+        --argjson chosen "$step_chosen" \
+        --argjson strict "$strict" --arg head "$(git -C "$worktree" rev-parse HEAD)" '{
+            version: 1, run_id: $run_id, cli: $cli, mode: $mode, read_only: ($write == 0),
+            brief: (if $mode == "task" or $mode == "critique" then $brief else null end),
+            base: (if $base == "" then null else $base end), goal: $goal, focus: $focus,
+            tier: $tier, effort: $effort, effort_chosen: $chosen, strict: ($strict == 1),
+            head: $head, end: null}' | step_write || {
+        worker_message "warning: the step could not be saved, so it cannot be handed off"
+        return 0
+    }
+    step_file=$step_dir/$step_cli.json
+}
+
+# How the run ended, from step_how (set by fail and by signals) and the exit code.
+finish_step() {
+    local code=$1
+    [[ -n ${step_file-} ]] || return 0
+    step_end_reason=
+    case ${step_how-} in
+        signal | refused:signal) step_end_how=signal ;;
+        refused:*) step_end_how=refused step_end_reason=${step_how#refused:} ;;
+        *)
+            if (( code == 0 )); then step_end_how=finished
+            elif (( code == 2 )); then step_end_how=refused step_end_reason=other
+            else step_end_how=failed
+            fi ;;
+    esac
+    step_write end 2>/dev/null || true
+}
+
+step_signal() {
+    trap '' HUP INT TERM
+    step_how=signal
+    if [[ -n ${box_pid-} ]]; then
+        # Wait for it, so that nothing still runs in the copy when on_exit removes it. timeout kills it after 10 s.
+        kill -TERM "$box_pid" 2>/dev/null || true
+        wait "$box_pid" || true
+    fi
+    exit "$1"
+}
+
+on_exit() {
+    local code=$?
+    finish_step "$code"
+    if [[ -n ${run-} ]]; then
+        chmod -R u+rwX -- "$run"
+        rm -rf -- "$run"
+    fi
+    return "$code"
+}
 
 # Say how many changes in the checkout the review will not see.
 warn_uncommitted() {
@@ -294,7 +402,7 @@ check_worker_quota() {
 
 init_worker_run() {
     run=$(mktemp -d)
-    trap 'chmod -R u+rwX -- "$run"; rm -rf -- "$run"' EXIT
+    trap on_exit EXIT
     work=$run/work
 }
 
@@ -574,7 +682,16 @@ run_worker_box() {
         runner=()
     fi
 
-    timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}"
+    # In the background, so that a signal reaches the trap at once (see step_signal). Without job
+    # control (set -m) the worker and everything it runs would ignore SIGINT.
+    local code=0
+    set -m
+    timeout -k 10 "$1" "${runner[@]}" bwrap "${box[@]}" "${@:2}" <&0 &
+    box_pid=$!
+    set +m
+    wait "$box_pid" || code=$?
+    box_pid=
+    return "$code"
 }
 
 # Are all parents of a path real directories? 0 yes, 1 one is a symlink, 2 one is missing or not a directory.
