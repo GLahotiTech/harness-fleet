@@ -128,18 +128,17 @@ class Base(unittest.TestCase):
 class InitAndUninstall(Base):
     # Scenarios 1 and 2
     def test_init_then_uninstall_restores_the_tree(self):
-        # The empty layout has no text, so one text is enough. Fleet never looks at whether its files are
-        # committed, so one committed case is enough.
+        # Every layout starts with a settings file for half of the texts and without one for the others.
+        # The empty layout has no text, so it needs only these two cases. Fleet never looks at whether its
+        # files are committed, so one committed case is enough.
         cases = [
-            (text_name, name, files, False)
-            for text_name, text in TEXTS.items()
-            for name, files in layouts(text).items()
-            if files or text_name == "newline"
+            (text_name, name, files, False, (i + j) % 2 == 0)
+            for i, (text_name, text) in enumerate(TEXTS.items())
+            for j, (name, files) in enumerate(layouts(text).items())
+            if files or i < 2
         ]
-        cases.append(("newline", "separate", layouts(TEXTS["newline"])["separate"], True))
-        for index, (text_name, name, files, committed) in enumerate(cases):
-            # Every other case starts without a settings file.
-            settings = index % 2 == 0
+        cases.append(("newline", "separate", layouts(TEXTS["newline"])["separate"], True, True))
+        for text_name, name, files, committed, settings in cases:
             with self.subTest(text=text_name, layout=name, committed=committed, settings=settings):
                 present = {**files, ".claude/settings.json": b"{}"} if settings else files
                 repo = self.make_repo(f"{text_name}-{name}-{committed}", present)

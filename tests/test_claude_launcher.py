@@ -354,8 +354,9 @@ class ClaudeLauncherSha256(ClaudeLauncher):
     object_format = "sha256"
 
 
+_kept = ClaudeLauncher.test_task_patch_still_returns_after_a_failed_or_unparsed_result.__name__
 for _name in dir(ClaudeLauncher):
-    if _name.startswith("test") and _name != "test_task_patch_still_returns_after_a_failed_or_unparsed_result":
+    if _name.startswith("test") and _name != _kept:
         setattr(ClaudeLauncherSha256, _name, None)
 
 
