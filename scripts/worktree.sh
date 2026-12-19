@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Create a linked task branch from the target project's base.
+# Create the worktree .trees/<name> on a new branch task/<name> and print its path.
+# Usage: worktree.sh <primary-checkout> <name> [base] (fleet tree new <name> [base])
 set -euo pipefail
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 source "${script%/*}/project.sh"
