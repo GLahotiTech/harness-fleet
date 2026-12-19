@@ -226,6 +226,35 @@ class Config(unittest.TestCase):
                 self.assertEqual(got, {})
                 self.assertFalse(self.called.exists())
 
+    def test_a_branch_cannot_hide_a_critical_submodule(self):
+        def pin(cwd, commit):
+            self.git("update-index", "--add", "--cacheinfo", f"160000,{commit},vendor/lib", cwd=cwd)
+
+        modules = '[submodule "lib"]\n\tpath = vendor/lib\n\turl = ./lib\n'
+        self.write(self.tree, ".gitmodules", modules + "\tignore = all\n")
+        self.git("add", ".gitmodules", cwd=self.tree)
+        pin(self.tree, "1" * 40)
+        self.git("commit", "-qm", "Pin", cwd=self.tree)
+        pin(self.tree, "2" * 40)
+        self.git("commit", "-qm", "Move the pin", cwd=self.tree)
+        self.commit_config("critical=vendor/*\n")
+        # The submodule is the only change after this base, so it must also not count as an empty diff.
+        result, got = self.launch("claude", "review", "--base", "task/sample~1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("critical path: vendor/lib", result.stderr)
+        self.assertEqual(self.argv(got, "--effort"), "high")
+
+    def test_settings_in_the_base_count_when_there_is_no_default_branch(self):
+        self.git("branch", "-m", "main", "trunk")
+        self.git("switch", "-qc", "other")
+        for cwd in (self.repo, self.tree):
+            self.git("rm", "-q", ".fleet/config", cwd=cwd)
+            self.git("commit", "-qm", "Drop the config", cwd=cwd)
+        result, got = self.launch("claude", "review", "--base", "trunk")
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no default branch", result.stderr)
+        self.assertEqual(got, {})
+
     def test_config_is_not_run(self):
         marker = self.scratch / "ran"
         self.commit_config(f"critical=$(touch {marker})\ntimeout=$(touch {marker})\n")

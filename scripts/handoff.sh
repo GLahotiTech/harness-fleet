@@ -98,7 +98,7 @@ args=("$mode" "$top")
 case $mode in
     task | critique)
         jq -j .brief "$best" >"$tmp/brief.md"
-        [[ $read_only == false ]] || args+=(--read-only)
+        [[ $mode != task || $read_only == false ]] || args+=(--read-only)
         args+=("$tmp/brief.md")
         ;;
     *)

@@ -12,6 +12,9 @@ source "$worker_dir/config.sh"
 unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_LITERAL_PATHSPECS=1
 
+# The exit and signal traps use these, so a variable of the same name in the caller's environment must not count.
+run= box_pid= step_file= step_how=
+
 worker_message() { printf '%s: %s\n' "$worker_name" "$*" >&2; }
 # A refusal ends the step too: say which kind, from fixed words only.
 fail() {
@@ -298,13 +301,18 @@ parse_worker_args() {
             base=$(git -C "$worktree" rev-parse --verify --quiet --end-of-options "$base^{commit}") || fail "Unknown base: $base_ref"
             merge_base=$(git -C "$worktree" merge-base "$base" HEAD) ||
                 fail "No merge base between $base_ref and HEAD"
+            # Without a default branch, deleting the settings on the branch must not switch them off.
+            if ! default_branch >/dev/null &&
+               [[ -n $(git -C "$worktree" ls-tree --name-only "$base" -- .fleet/config .fleet/tiers) ]]; then
+                fail "$no_settings_ref"
+            fi
             write=0
             ;;
         *) usage ;;
     esac
     check_location
     if [[ $mode == review || $mode == adversarial ]]; then
-        if git -C "$worktree" diff --quiet "$merge_base" HEAD --; then
+        if git -C "$worktree" diff --quiet --no-ext-diff --ignore-submodules=none "$merge_base" HEAD --; then
             fail "Nothing to review: HEAD has no changes since its merge base with $base_ref"
         fi
         warn_uncommitted

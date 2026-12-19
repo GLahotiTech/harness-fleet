@@ -222,6 +222,23 @@ class Handoff(unittest.TestCase):
         self.assertTrue(self.step("agy")["read_only"])
         self.assertIn("Do the thing.\nTwice.\n", got["stdin"] + got["args"])
 
+    def test_a_critique_is_handed_on_with_its_plan(self):
+        self.launch("claude", "critique", self.brief, FAKE_QUOTA_LOW="1")
+        result, got = self.handoff("codex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("The plan:\nDo the thing.\nTwice.", got["stdin"] + got["args"])
+        self.assertEqual(self.step("codex")["mode"], "critique")
+
+    def test_a_refused_run_ignores_variables_of_the_caller(self):
+        keep = self.scratch / "keep"
+        keep.mkdir()
+        (keep / "file").write_text("mine\n")
+        for cli in ("claude", "codex", "agy"):
+            with self.subTest(cli=cli):
+                result, _ = self.launch(cli, "review", run=str(keep), **{f"{cli.upper()}_BIN": "/nonexistent"})
+                self.assertEqual(result.returncode, 2)
+                self.assertTrue((keep / "file").exists())
+
     def test_an_entry_task_is_handed_to_agy_at_the_entry_tier(self):
         self.launch("claude", "task", self.brief, "--tier", "entry", FAKE_QUOTA_LOW="1")
         result, _ = self.handoff("agy")
@@ -330,6 +347,13 @@ class Handoff(unittest.TestCase):
         for cwd in (self.tree, other, self.repo):
             self.assertFalse(self.step_dir(cwd).exists(), cwd)
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_a_refused_uninstall_keeps_the_steps(self):
+        self.launch("claude", "review")
+        (self.repo / ".fleet").symlink_to(self.scratch)
+        result, _ = self.run_in([self.setup / "bin/fleet", "uninstall", "--project"], self.repo)
+        self.assertEqual(result.returncode, 2)
+        self.assertTrue((self.step_dir() / "claude.json").exists())
 
     def test_uninstall_project_does_not_follow_a_link_in_place_of_the_steps(self):
         outside = self.scratch / "outside"

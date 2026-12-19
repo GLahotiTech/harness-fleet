@@ -84,7 +84,7 @@ registry_load() {
         else
             for d in "$@"; do
                 [[ ! -e $d/.fleet/tiers && ! -e $d/.fleet/config ]] ||
-                    fail "This project has Fleet settings, but no default branch to read them from (origin/HEAD, main or master). Create a branch named main, or run: git remote set-head origin <branch>"
+                    fail "$no_settings_ref"
             done
         fi
     fi

@@ -69,7 +69,7 @@ config_load() {
     else
         for d in "$@"; do
             [[ ! -e $d/.fleet/config ]] ||
-                fail "This project has Fleet settings, but no default branch to read them from (origin/HEAD, main or master). Create a branch named main, or run: git remote set-head origin <branch>"
+                fail "$no_settings_ref"
         done
     fi
 }
@@ -85,11 +85,11 @@ critical_match() {
 }
 
 # critical_paths <git dir> <from> <to>: print the critical paths changed between two commits, one per
-# NUL. Both sides of a rename count.
+# NUL. Both sides of a rename count, and so does a submodule that the branch's .gitmodules says to ignore.
 critical_paths() {
     local path
     (( ${#cfg_critical[@]} )) || return 0
-    git -C "$1" diff --name-only --no-renames -z "$2" "$3" -- |
+    git -C "$1" diff --name-only --no-renames --ignore-submodules=none -z "$2" "$3" -- |
         while IFS= read -r -d '' path; do
             ! critical_match "$path" || printf '%s\0' "$path"
         done

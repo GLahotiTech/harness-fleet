@@ -840,10 +840,10 @@ remove_steps() {
 
 uninstall() {
     local rel i d sum remaining
-    remove_steps
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
     ! record_lost || fail "$RECORD is missing; $restore"
     if [[ ! -e $RECORD && ! -L $RECORD ]]; then
+        remove_steps
         if fleet_blank; then
             rm -rf -- "$STAGE"
             rmdir -- .fleet
@@ -855,6 +855,7 @@ uninstall() {
     fi
     need_jq
     load_record
+    remove_steps
     guard_users=()
     for rel in "${!rec_set[@]}"; do remove_settings "$rel"; done
     find_guard_users

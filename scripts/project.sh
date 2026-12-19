@@ -24,6 +24,8 @@ project_base() {
     fi
 }
 
+no_settings_ref='This project has Fleet settings, but no default branch to read them from (origin/HEAD, main or master). Create a branch named main, or run: git remote set-head origin <branch>'
+
 # The default branch: origin/HEAD, else the local main, else master. Never the branch that is checked
 # out. Prints the full ref and fails when there is none. Needs $main.
 default_branch() {
