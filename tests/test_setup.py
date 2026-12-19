@@ -512,20 +512,17 @@ exit $code
         self.assertIn("Expected a Codex release", result.stderr)
 
     def test_hook_conflicts_fail_before_installing_any_file(self):
-        self.create_worktree()
-        rejected = self.script("install-hooks.sh", self.tree, check=False)
-        self.assertEqual(rejected.returncode, 2)
-        self.assertFalse((self.tree / ".claude").exists())
         config = self.repo / ".codex/hooks.json"
         config.parent.mkdir()
         config.write_text('{"hooks":null}')
-        rejected = self.script("install-hooks.sh", self.repo, check=False)
+        rejected = self.script("project_setup.sh", "init", self.repo, check=False)
         self.assertEqual(rejected.returncode, 2)
         self.assertEqual(config.read_text(), '{"hooks":null}')
         self.assertFalse((self.repo / ".claude").exists())
+        self.assertFalse((self.repo / ".fleet").exists())
 
     def test_hook_locates_primary_checkout_from_the_worktree_copy(self):
-        self.script("install-hooks.sh", self.repo)
+        self.script("project_setup.sh", "init", self.repo)
         self.git("add", ".")
         self.git("commit", "-qm", "Enable edit guards")
         self.create_worktree()
@@ -533,7 +530,7 @@ exit $code
         alias.symlink_to(self.repo, target_is_directory=True)
         gitfile = self.tree / ".git"
         gitfile.write_text(gitfile.read_text().replace(str(self.repo), str(alias)))
-        guard = self.tree / ".claude/hooks/portable-edit-guard.sh"
+        guard = self.tree / ".fleet/hooks/portable-edit-guard.sh"
         payload = {
             "cwd": str(alias / ".trees/sample"),
             "tool_name": "Write",
@@ -550,14 +547,14 @@ exit $code
         claude = self.repo / ".claude/settings.json"
         claude.parent.mkdir()
         claude.write_text('{"permissions":{"allow":["Read"]}}')
-        self.script("install-hooks.sh", self.repo)
+        self.script("project_setup.sh", "init", self.repo)
         original = claude.read_bytes()
-        self.script("install-hooks.sh", self.repo)
+        self.script("project_setup.sh", "init", self.repo)
         self.assertEqual(claude.read_bytes(), original)
-        self.assertEqual(json.loads(original)["permissions"], {"allow": ["Read"]})
+        self.assertEqual(json.loads(original)["permissions"]["allow"][0], "Read")
         self.assertTrue((self.repo / ".codex/hooks.json").is_file())
         self.assertTrue((self.repo / ".agents/hooks.json").is_file())
-        guard = self.repo / ".claude/hooks/portable-edit-guard.sh"
+        guard = self.repo / ".fleet/hooks/portable-edit-guard.sh"
         (self.tree / "link").symlink_to(self.repo / "tracked.txt")
 
         def edit(cwd, path):
@@ -583,9 +580,9 @@ exit $code
 
     def test_guard_allows_orchestrator_notes_in_trees(self):
         self.create_worktree()
-        self.script("install-hooks.sh", self.repo)
-        guard = self.repo / ".claude/hooks/portable-edit-guard.sh"
-        copy = self.tree / ".claude/hooks/portable-edit-guard.sh"
+        self.script("project_setup.sh", "init", self.repo)
+        guard = self.repo / ".fleet/hooks/portable-edit-guard.sh"
+        copy = self.tree / ".fleet/hooks/portable-edit-guard.sh"
         copy.parent.mkdir(parents=True)
         shutil.copy2(guard, copy)
         trees = self.repo / ".trees"
@@ -683,7 +680,7 @@ class PortableSetupSha256(PortableSetup):
 
 class OwnInstall(unittest.TestCase):
     def test_installed_guard_matches_the_release_template(self):
-        # This repo's own guard is what scripts/install-hooks.sh writes from the template.
+        # This repo's own guard is a copy of the template, kept in sync by hand (see CLAUDE.md).
         template = SETUP / "templates/hooks/portable-edit-guard.sh"
         installed = SETUP / ".claude/hooks/portable-edit-guard.sh"
         self.assertEqual(installed.read_bytes(), template.read_bytes())
@@ -763,7 +760,7 @@ class OwnPermissions(unittest.TestCase):
             for marker in markers:
                 self.assertIn(marker, joined)
 
-    def test_install_hooks_is_idempotent_with_permissions(self):
+    def test_init_then_uninstall_keeps_the_repo_permissions(self):
         with tempfile.TemporaryDirectory(prefix="hooks-perms-") as tmp:
             repo = Path(tmp)
             env = {
@@ -777,9 +774,9 @@ class OwnPermissions(unittest.TestCase):
             original_text = (SETUP / ".claude/settings.json").read_text(encoding="utf-8")
             settings_path.write_text(original_text, encoding="utf-8")
 
-            installer = SETUP / "scripts/install-hooks.sh"
-            subprocess.run([str(installer), str(repo)], check=True, env=env)
-            subprocess.run([str(installer), str(repo)], check=True, env=env)
+            installer = SETUP / "scripts/project_setup.sh"
+            subprocess.run([str(installer), "init", str(repo)], check=True, env=env, capture_output=True)
+            subprocess.run([str(installer), "uninstall", str(repo)], check=True, env=env, capture_output=True)
             self.assertEqual(
                 load_strict_json(settings_path),
                 json.loads(original_text),

@@ -13,11 +13,13 @@ usage_text='Usage:
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--] [focus text]
   fleet tree new <name> [base]
   fleet doctor [--fix]
-  fleet update
-  fleet uninstall
+  fleet init
+  fleet update [--project]
+  fleet uninstall [--project]
   fleet version
   fleet help
-Run task, review and attack from inside a task worktree under .trees/.'
+Run task, review and attack from inside a task worktree under .trees/.
+init, update --project and uninstall --project work on the current Git checkout.'
 
 fail() {
     printf 'fleet: %s\n%s\n' "$1" "$usage_text" >&2
@@ -51,10 +53,30 @@ case "$command" in
         exec "$engine/scripts/doctor.sh" "$@"
         ;;
     update)
+        if (( $# == 1 )) && [[ $1 == --project ]]; then
+            project_at "$PWD" || fail 'not inside a Git project'
+            FLEET_VERSION=$(version) exec "$engine/scripts/project_setup.sh" update "$project_top"
+        fi
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec bash "$engine/install.sh" --latest
         ;;
+    init)
+        (( $# == 0 )) || fail "unexpected argument: $1"
+        project_at "$PWD" || fail 'not inside a Git project'
+        FLEET_VERSION=$(version) "$engine/scripts/project_setup.sh" init "$project_top" || {
+            status=$?
+            # Die by the same signal, as the old exec did, so a caller sees a killed run.
+            (( status > 128 && status < 160 )) && kill -s "$(kill -l "$status")" $$
+            exit "$status"
+        }
+        # Advice only: its result never changes the exit status of init.
+        "$engine/scripts/vendor_login.sh" || true
+        ;;
     uninstall)
+        if (( $# == 1 )) && [[ $1 == --project ]]; then
+            project_at "$PWD" || fail 'not inside a Git project'
+            exec "$engine/scripts/project_setup.sh" uninstall "$project_top"
+        fi
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec bash "$engine/install.sh" --uninstall
         ;;

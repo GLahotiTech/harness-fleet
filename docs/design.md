@@ -65,9 +65,9 @@ Installing and using Fleet does not need Python.
 
 ```text
 .fleet/
-  config          shell key=value: default reviewers, base, critical paths, timeouts
-  tiers           model registry: model, CLI, family, tier, default effort
-  prompts/        review.md, adversarial.md, critique.md (editable)
+  config          shell key=value: default reviewers, base, critical paths, timeouts (Phase 4)
+  tiers           model registry: model, CLI, family, tier, default effort (Phase 4)
+  prompts/        review.md, adversarial.md (editable; critique.md comes with Phase 4). They add to Fleet's own prompts and never replace them.
   skills/fleet/   the fleet skill (canonical copy)
   hooks/          edit guard used by the project's agent settings
   VERSION         engine version that wrote the templates
@@ -78,23 +78,22 @@ Installing and using Fleet does not need Python.
 - Agents and maintainers can edit everything under `.fleet/` to fit the project. `fleet update --project` shows a diff against the new templates and never overwrites local edits silently.
 - Skills are stored once in `.fleet/skills/` and linked per skill, so a project's other skills are left alone. If `.agents/skills` is already a link to `.claude/skills`, only one link is created.
 - The engine stays at user level. It holds the sandbox, the patch gate, and the quota checks, so an agent constrained by them cannot weaken them by editing project files. Workers can never change `.fleet/`, because the patch gate refuses dotfile paths.
-- `fleet init --vendor` also copies the engine into `.fleet/engine/`, for teams that want a pinned copy with no user install, such as in CI.
+- Later: `fleet init --vendor` would also copy the engine into `.fleet/engine/`, for teams that want a pinned copy with no user install, such as in CI.
 
 ## Init
 
-`fleet init [--suggest]` runs these steps, then shows the whole change as a diff. It never commits.
+`fleet init` runs these steps, then shows the whole change as a diff. It never commits.
 
 1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces. `fleet doctor --fix` prints the exact remedy for each missing piece.
-2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and offers to run it. At least one CLI is required, and two families make reviews independent.
+2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet asks and then runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and never runs it. This step comes last and does not change whether init succeeds. Two families make reviews independent.
 3. **Instruction file.** Fleet adds one marked block (`<!-- fleet:start -->` … `<!-- fleet:end -->`) to the project's own instruction file:
    - neither file exists: create `CLAUDE.md` with the block, and link `AGENTS.md` to it;
    - only `CLAUDE.md`: append to it, and link `AGENTS.md` to it;
    - only `AGENTS.md`: append to it, and link `CLAUDE.md` to it;
    - one already links to the other: append to the real file;
    - both are separate files: append the same block to each, and say so.
-   The block is a fixed template of about eight lines. It points to the skill and says to critique plans, review with another family before a pull request, choose tiers, and hand off on quota. Running init again leaves it unchanged, and `fleet uninstall --project` removes it.
-4. **Permissions and hooks.** Fleet allows `fleet *` in `.claude/settings.json` and in the Codex and `agy` rules, so the orchestrator's own sandbox does not block the nested worker sandbox. It also installs the edit guard hooks.
-5. **Optional: `--suggest`.** A Low-tier read-only worker proposes project facts: the test command, likely critical paths, and pitfalls worth recording. These come back as a patch for you to review.
+   The block is a fixed template of about eight lines. It points to the skill and says to critique plans, review with another family before a pull request, and hand off on quota. Running init again leaves it unchanged, and `fleet uninstall --project` removes it.
+4. **Permissions and hooks.** Fleet allows only `task`, `review`, `attack`, `tree`, `doctor` and `version` (`Bash(fleet <command> *)` in `.claude/settings.json`, and `.codex/rules/fleet-command.rules`), so the orchestrator's own sandbox does not block the nested worker sandbox. `init`, `update` and `uninstall` still ask. It never writes to the home directory, so for `agy` it prints the rules and the settings file to add them to. It also installs the edit guard at `.fleet/hooks/` with its entries in the three CLI settings files, and tells you to trust the project in Claude Code and Codex.
 
 ## Credentials
 
@@ -107,7 +106,7 @@ Fleet uses the login that each CLI already has.
 ## Commands
 
 ```text
-fleet init [--suggest] [--vendor]      set up this project
+fleet init                             set up this project
 fleet doctor [--fix]                   check host, sandbox, CLIs, logins
 fleet quota                            remaining quota and reset time per CLI and tier
 fleet models                           print the tier registry

@@ -393,7 +393,7 @@ do_uninstall() {
         echo 'Left in place:'
         printf '  %s\n' "${left[@]}"
     fi
-    echo 'Projects keep any hooks added with install-hooks.sh; this did not touch them.'
+    echo 'Projects keep what fleet init set up; run fleet uninstall --project in each one first.'
 }
 
 main() {

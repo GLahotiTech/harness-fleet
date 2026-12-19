@@ -463,7 +463,7 @@ class Uninstall(InstallBase):
         r = self.pipe(args=["--uninstall"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(snapshot(self.home), {})
-        self.assertIn("install-hooks.sh", r.stdout)
+        self.assertIn("fleet uninstall --project", r.stdout)
 
     def test_fleet_uninstall_removes_its_own_engine(self):
         self.assertEqual(self.pipe().returncode, 0)
@@ -471,9 +471,9 @@ class Uninstall(InstallBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(snapshot(self.home), {})
 
-    def test_fleet_uninstall_rejects_project_for_now(self):
+    def test_fleet_uninstall_project_leaves_the_engine(self):
         self.assertEqual(self.pipe().returncode, 0)
-        r = subprocess.run([str(self.link), "uninstall", "--project"], capture_output=True, text=True, env=self.env())
+        r = subprocess.run([str(self.link), "uninstall", "--project"], capture_output=True, text=True, env=self.env(), cwd=self.tmp)
         self.assertEqual(r.returncode, 2)
         self.assertTrue((self.base / "current").is_symlink())
 
