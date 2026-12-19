@@ -96,6 +96,7 @@ fleet doctor [--fix]
 ```bash
 cd "$project"
 fleet init
+fleet update --project
 fleet uninstall --project
 ```
 
@@ -114,7 +115,9 @@ When the files are written, `fleet init` checks each vendor CLI. It prints the i
 
 Running `fleet init` again changes nothing, adds back what is missing and leaves edited files alone. It refuses, and writes nothing, when a target holds other content, a link goes elsewhere, the markers are broken or the record is invalid. Git-ignored paths get a warning, because other checkouts would not receive them.
 
-`fleet uninstall --project` removes only what the record names and Fleet's fixed paths: its links, the block if you did not edit it, files that still equal what init wrote, and then the directories init made. It removes the settings entries and the empty lists and objects that the record says init added, and nothing else, so an equal entry or empty list that was there before stays. A settings file comes back byte for byte when nobody changed it since init and it was `{}` or in `jq`'s two-space layout; with any other formatting its values and order are equal but the spacing is `jq`'s. A file init created goes only when nothing else is in it. The edit guard stays, and is listed, while any command in the three files still names it, also when a file cannot be read as JSON. It lists edited files and blocks and leaves them. An instruction file that init created goes only when nothing else is in it. `.fleet/.tmp` is reserved for staging. Another `init` or `uninstall --project` in the same checkout is refused while one is running.
+`fleet update --project` moves a project that `init` set up to the templates of the installed Fleet. For each file and the instruction block it compares the file, the record's baseline and the new template. A file that equals the new template is done. An unedited file is replaced (the guard keeps its execute bit). An edited file is kept; when the template changed too, the diff from your file to the new template is shown, and nothing is merged. A kept file keeps its baseline, so the next update still sees the edit. A template Fleet no longer has is deleted if unedited, otherwise kept and no longer recorded. Like `init`, it adds back what is missing, but it does not change settings entries that already exist. `.fleet/VERSION` always moves to the new version. Additions are recorded first and new baselines last, so a killed update can be repeated, and `fleet uninstall --project` after one still removes files that equal the current template. Without an install it exits 2 and writes nothing. It shows the change as a diff and commits nothing.
+
+`fleet uninstall --project` removes only what the record names and Fleet's fixed paths: its links, the block if you did not edit it, files that still equal what init wrote, and then the directories init made. It removes the settings entries and the empty lists and objects that the record says init added, and nothing else, so an equal entry or empty list that was there before stays. A settings file comes back byte for byte when nobody changed it since init and it was `{}` or in `jq`'s two-space layout; with any other formatting its values and order are equal but the spacing is `jq`'s. A file init created goes only when nothing else is in it. The edit guard stays, and is listed, while any command in the three files still names it, also when a file cannot be read as JSON. It lists edited files and blocks and leaves them. An instruction file that init created goes only when nothing else is in it. `.fleet/.tmp` is reserved for staging. Another `init`, `update --project` or `uninstall --project` in the same checkout is refused while one is running.
 
 ## Interactive project permissions
 

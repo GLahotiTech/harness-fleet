@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Set up the Git checkout <dir> for Fleet (init) or take Fleet out of it again (uninstall).
-# Usage: project_setup.sh <init|uninstall> <dir>
+# Set up the Git checkout <dir> for Fleet (init), move it to this engine's templates (update) or take Fleet
+# out of it again (uninstall).
+# Usage: project_setup.sh <init|update|uninstall> <dir>
 # Nothing is committed. Everything this script writes or deletes is in the fixed lists below; the record
 # .fleet/installed.json (repository content, not trusted) can only narrow what uninstall removes.
 # Order: lock, check, stage whole files in .fleet/.tmp, write the record, then one `mv` per file, so a run
-# that is killed leaves whole files and can be repeated or removed.
+# that is killed leaves whole files and can be repeated or removed. update records additions first in the
+# same way, and the new baselines of replaced files last.
 set -euo pipefail
 
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
@@ -29,6 +31,7 @@ find_root='root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$root" ]'
 SETTINGS=(.claude/settings.json .codex/hooks.json .agents/hooks.json)
 SET_KEY=(hooks hooks portable-edit-guard)
 SET_MATCHER=('^(Edit|Write|NotebookEdit)$' '^apply_patch$' '^(write_file|edit_file)$')
+# Removal finds our entries by these exact values: a release that changes one must also know the old one.
 SET_COMMAND=(
     "\"\$CLAUDE_PROJECT_DIR/$GUARD\" || exit 2"
     "$find_root && \"\$root/$GUARD\" || exit 2"
@@ -56,6 +59,16 @@ template() {
         .fleet/skills/fleet/SKILL.md) cat -- "$tpl/SKILL.md" ;;
         "$GUARD") cat -- "$engine/templates/hooks/portable-edit-guard.sh" ;;
         *) cat -- "$tpl/${1##*/}" ;;
+    esac
+}
+
+# False when this engine no longer ships the template of <path>.
+template_exists() {
+    case $1 in
+        .fleet/VERSION) true ;;
+        .fleet/skills/fleet/SKILL.md) [[ -f $tpl/SKILL.md ]] ;;
+        "$GUARD") [[ -f $engine/templates/hooks/portable-edit-guard.sh ]] ;;
+        *) [[ -f $tpl/${1##*/} ]] ;;
     esac
 }
 
@@ -282,7 +295,7 @@ plan_files() {
         elif [[ -z ${rec_file[$rel]-} ]]; then
             fail "Refusing: $rel exists with other content and Fleet did not create it"
         elif [[ $(file_sha "$rel") == "${rec_file[$rel]}" ]]; then
-            kept+=("$rel (from another Fleet version, left alone)")
+            kept+=("$rel (from another Fleet version; run fleet update --project)")
         else
             kept+=("$rel (edited, left alone)")
         fi
@@ -431,10 +444,16 @@ stage_all() {
     for i in "${!put_kind[@]}"; do
         s=$STAGE/$i
         case ${put_kind[i]} in
-            file)
+            file | replace)
+                [[ ${put_kind[i]} == file ]] || cp -p -- "${put_rel[i]}" "$s"
                 template "${put_rel[i]}" >"$s"
                 [[ ${put_rel[i]} != "$GUARD" ]] || chmod 755 -- "$s" ;;
-            chmod) ;;
+            chmod | delete) ;;
+            newblock)
+                read -r n _ <<<"${put_arg[i]}"
+                cp -p -- "${put_rel[i]}" "$s"
+                { head -n "$((n - 1))" -- "${put_rel[i]}"; cat -- "$tpl/block.md"
+                  tail -n "+$((${put_arg[i]#* } + 1))" -- "${put_rel[i]}"; } >"$s" ;;
             settings)
                 if [[ -e ${put_rel[i]} ]]; then cp -p -- "${put_rel[i]}" "$s"; else : >"$s"; chmod 644 -- "$s"; fi
                 printf '%s\n' "${set_doc[${put_rel[i]}]}" >"$s" ;;
@@ -455,7 +474,8 @@ show_plan() {
         case ${put_kind[i]} in
             link | ilink) printf 'new link %s -> %s\n' "$rel" "${put_arg[i]}" ;;
             chmod) printf 'make %s executable\n' "$rel" ;;
-            append | settings)
+            delete) printf 'delete %s (Fleet no longer has this template)\n' "$rel" ;;
+            append | settings | replace | newblock)
                 if [[ -e $rel ]]; then
                     diff -u --label "a/$rel" --label "b/$rel" -- "$rel" "$STAGE/$i" || true
                 else
@@ -526,6 +546,126 @@ next_steps() {
     for c in "${ALLOWED[@]}"; do printf '  "command(fleet %s)"\n' "$c"; done
 }
 
+# ---- update ----
+
+# Each template against the file and its baseline in the record. VERSION goes last. New baselines go to
+# post_file, post_drop and post_block, which join the record only after the files are in place.
+plan_update_files() {
+    local rel want have base order=()
+    for rel in "${FILES[@]}"; do [[ $rel == .fleet/VERSION ]] || order+=("$rel"); done
+    order+=(.fleet/VERSION)
+    for rel in "${order[@]}"; do
+        safe_parents "$rel" || fail "Refusing: a symbolic link or file is in the way of $rel"
+        [[ ! -L $rel ]] || fail "Refusing: $rel is a symbolic link"
+        [[ ! -e $rel || -f $rel ]] || fail "Refusing: $rel is not a regular file"
+        base=${rec_file[$rel]-}
+        if ! template_exists "$rel"; then
+            [[ -n $base ]] || continue
+            post_drop+=("$rel")
+            [[ -e $rel ]] || continue
+            if [[ $(file_sha "$rel") == "$base" ]]; then
+                put_kind+=(delete) put_rel+=("$rel") put_arg+=("")
+            else
+                kept+=("$rel (edited, and Fleet no longer has this template; no longer recorded)")
+            fi
+            continue
+        fi
+        want=$(template_sha "$rel")
+        if [[ ! -e $rel ]]; then
+            rec_file[$rel]=$want
+            put_kind+=(file) put_rel+=("$rel") put_arg+=("")
+            continue
+        fi
+        have=$(file_sha "$rel")
+        if [[ $have == "$want" ]]; then
+            # Without a baseline it was there before init, so it stays the user's.
+            [[ -z $base ]] || post_file[$rel]=$want
+            if [[ $rel == "$GUARD" && ! -x $rel ]]; then put_kind+=(chmod) put_rel+=("$rel") put_arg+=(""); fi
+        elif [[ -z $base && $rel != .fleet/VERSION ]]; then
+            fail "Refusing: $rel exists with other content and Fleet did not create it"
+        elif [[ $rel == .fleet/VERSION || $have == "$base" ]]; then
+            [[ -z $base ]] || post_file[$rel]=$want
+            put_kind+=(replace) put_rel+=("$rel") put_arg+=("")
+        elif [[ $base == "$want" ]]; then
+            :  # edited, and the template did not change
+        else
+            kept+=("$rel (edited, and the template changed too; the diff to the new template is shown)")
+            conflicts+=$(diff -u --label "a/$rel" --label "b/$rel (new template)" -- "$rel" <(template "$rel") || true)$'\n'
+        fi
+    done
+}
+
+# The block in each instruction file init put it in, by the same rule as a file.
+plan_update_blocks() {
+    local name want have base
+    want=$(file_sha "$tpl/block.md")
+    for name in "${!rec_bcreated[@]}"; do
+        [[ -f $name && ! -L $name ]] || continue
+        find_block "$name" || fail "Refusing: the fleet markers in $name are repeated, unmatched or not whole lines"
+        (( blk_s > 0 )) || continue
+        have=$(block_sha "$name" "$blk_s" "$blk_e")
+        base=${rec_bsha[$name]}
+        if [[ $have == "$want" ]]; then
+            post_block[$name]=$want
+        elif [[ $have == "$base" ]]; then
+            post_block[$name]=$want
+            put_kind+=(newblock) put_rel+=("$name") put_arg+=("$blk_s $blk_e")
+        elif [[ $base != "$want" ]]; then
+            kept+=("$name (the fleet block was edited, and the template changed too; the diff to the new block is shown)")
+            conflicts+=$(diff -u --label "a/$name" --label "b/$name (new block)" -- \
+                <(sed -n "${blk_s},${blk_e}p" -- "$name" | tr -d '\r') "$tpl/block.md" || true)$'\n'
+        fi
+    done
+}
+
+update() {
+    local i conflicts= post_drop=()
+    local -A post_file=() post_block=()
+    [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
+    [[ -f $RECORD && ! -L $RECORD ]] || fail 'Fleet is not set up here; run fleet init first.'
+    need_jq
+    for i in .claude .agents .codex; do
+        [[ ! -L $i ]] || fail "Refusing: $i is a symbolic link"
+        [[ ! -e $i || -d $i ]] || fail "Refusing: $i is not a directory"
+    done
+    load_record
+    plan_update_files
+    plan_links
+    plan_update_blocks
+    plan_instructions
+    plan_settings
+    for i in "${!put_rel[@]}"; do [[ ${put_kind[i]} == @(delete|replace|newblock|chmod) ]] || note_dirs "${put_rel[i]}"; done
+    warn_ignored
+    stage_all
+    record_json >"$STAGE/additions"
+    for i in "${!post_file[@]}"; do rec_file[$i]=${post_file[$i]}; done
+    for i in "${!post_block[@]}"; do rec_bsha[$i]=${post_block[$i]}; done
+    for i in "${post_drop[@]}"; do unset "rec_file[$i]"; done
+    record_json >"$STAGE/record"
+    if (( ${#put_rel[@]} == 0 )) && cmp -s "$STAGE/record" "$RECORD"; then
+        rm -rf -- "$STAGE"
+        echo 'Fleet is already up to date here; nothing to change.'
+        report_kept
+        printf '%s' "$conflicts"
+        return 0
+    fi
+    show_plan
+    printf '%s' "$conflicts"
+    cmp -s "$STAGE/additions" "$RECORD" || mv -T -- "$STAGE/additions" "$RECORD"
+    for i in "${!put_kind[@]}"; do
+        case ${put_kind[i]} in
+            chmod) chmod 755 -- "${put_rel[i]}"; continue ;;
+            delete) rm -f -- "${put_rel[i]}"; continue ;;
+        esac
+        [[ ${put_rel[i]} != */* ]] || mkdir -p -- "${put_rel[i]%/*}"
+        mv -T -- "$STAGE/$i" "${put_rel[i]}"
+    done
+    mv -T -- "$STAGE/record" "$RECORD"
+    rm -rf -- "$STAGE"
+    echo 'Fleet is updated here. Nothing was committed.'
+    report_kept
+}
+
 # An old jq rounds large numbers, which would change a user's settings.
 need_jq() {
     [[ $(jq -nc '[12345678901234567891]' 2>/dev/null) == '[12345678901234567891]' ]] || fail 'jq 1.8.1 or newer is required'
@@ -539,7 +679,7 @@ report_kept() {
 # ---- uninstall ----
 
 remove_block() {
-    local name=$1 n=${rec_bnl[$1]} pre=$STAGE/pre post=$STAGE/post new=$STAGE/new
+    local sum name=$1 n=${rec_bnl[$1]} pre=$STAGE/pre post=$STAGE/post new=$STAGE/new
     [[ -f $name && ! -L $name ]] || { unset "rec_bcreated[$name]" "rec_bnl[$name]" "rec_bsha[$name]"; return 0; }
     if ! find_block "$name"; then
         kept+=("$name (fleet markers are broken)")
@@ -549,7 +689,8 @@ remove_block() {
         unset "rec_bcreated[$name]" "rec_bnl[$name]" "rec_bsha[$name]"
         return 0
     fi
-    if [[ $(block_sha "$name" "$blk_s" "$blk_e") != "${rec_bsha[$name]}" ]]; then
+    sum=$(block_sha "$name" "$blk_s" "$blk_e")
+    if [[ $sum != "${rec_bsha[$name]}" && $sum != "$(file_sha "$tpl/block.md")" ]]; then
         kept+=("$name (the fleet block was edited)")
         return 0
     fi
@@ -680,7 +821,7 @@ uninstall() {
             unset "rec_file[$rel]"
         elif [[ $rel == "$GUARD" ]] && (( ${#guard_users[@]} )); then
             kept+=("$rel (still named in ${guard_users[*]})")
-        elif [[ $(file_sha "$rel") == "${rec_file[$rel]}" ]]; then
+        elif [[ $rel == .fleet/VERSION || $(file_sha "$rel") == "${rec_file[$rel]}" ]] || { template_exists "$rel" && template "$rel" | cmp -s - "$rel"; }; then
             rm -f -- "$rel"
             removed+=("$rel")
             unset "rec_file[$rel]"
@@ -713,10 +854,10 @@ uninstall() {
 }
 
 main() {
-    [[ $# == 2 && $1 == @(init|uninstall) ]] || fail 'usage: project_setup.sh <init|uninstall> <dir>'
+    [[ $# == 2 && $1 == @(init|update|uninstall) ]] || fail 'usage: project_setup.sh <init|update|uninstall> <dir>'
     cd -- "$2"
     exec {lock}<.
-    flock -n "$lock" || fail 'Another fleet init or uninstall is running in this checkout.'
+    flock -n "$lock" || fail 'Another fleet init, update or uninstall is running in this checkout.'
     "$1"
 }
 

@@ -1,0 +1,219 @@
+"""Exercise `fleet update --project` with temporary repositories and a copy of the engine with new templates."""
+
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_project_setup as tps  # noqa: E402
+
+ROOT = tps.ROOT
+REVIEW = ".fleet/prompts/review.md"
+ADVERSARIAL = ".fleet/prompts/adversarial.md"
+GUARD = ".fleet/hooks/portable-edit-guard.sh"
+SKILL = ".fleet/skills/fleet/SKILL.md"
+
+
+class UpdateTests(tps.Base):
+    def setUp(self):
+        super().setUp()
+        self.engine = self.root / "engine2"
+        for d in ("bin", "scripts", "templates"):
+            shutil.copytree(ROOT / d, self.engine / d)
+        (self.engine / "VERSION").write_text("v-new\n")
+        self.repo = self.make_repo("proj", {"CLAUDE.md": b"Rules.\n"})
+        self.ok("init", cwd=self.repo)
+
+    def run_new(self, *args, cwd=None):
+        return subprocess.run(
+            [str(self.engine / "bin" / "fleet"), *args], cwd=cwd or self.repo, env=self.env,
+            capture_output=True, text=True, timeout=120,
+        )
+
+    def update(self):
+        r = self.run_new("update", "--project")
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        return r.stdout
+
+    def tpl_edit(self, rel, text):
+        (self.engine / "templates" / rel).write_text(text)
+
+    def new_block(self):
+        return (ROOT / "templates/project/block.md").read_text().replace("<!-- fleet:end -->", "New line.\n<!-- fleet:end -->")
+
+    def record(self):
+        return json.loads((self.repo / ".fleet/installed.json").read_text())
+
+    def test_not_installed(self):
+        bare = self.make_repo("bare")
+        before = tps.snapshot(bare)
+        r = self.run_new("update", "--project", cwd=bare)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("fleet init", r.stderr)
+        self.assertEqual(tps.snapshot(bare), before)
+
+    def test_unedited_files_move_and_uninstall_works(self):
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        self.tpl_edit("project/block.md", self.new_block())
+        guard = self.engine / "templates/hooks/portable-edit-guard.sh"
+        guard.write_text(guard.read_text() + "\n# newer\n")
+        out = self.update()
+        self.assertIn("new review rules", out)
+        self.assertEqual((self.repo / REVIEW).read_text(), "<!-- new review rules -->\n")
+        self.assertTrue((self.repo / GUARD).read_text().endswith("# newer\n"))
+        self.assertTrue(os.access(self.repo / GUARD, os.X_OK))
+        self.assertIn("New line.", (self.repo / "CLAUDE.md").read_text())
+        self.assertEqual((self.repo / ".fleet/VERSION").read_text(), "v-new\n")
+        self.assertEqual(self.record()["files"][REVIEW], hashlib.sha256(b"<!-- new review rules -->\n").hexdigest())
+        self.assertEqual(self.update().count("diff --git"), 0)
+        self.assertIn("up to date", self.update())
+        self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertEqual(tps.snapshot(self.repo), tps.snapshot(self.make_repo("again", {"CLAUDE.md": b"Rules.\n"})))
+
+    def test_edited_file_is_kept_with_diff_and_stays_edited(self):
+        (self.repo / REVIEW).write_text("My rules.\n")
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        out = self.update()
+        self.assertIn("edited", out)
+        self.assertIn("+<!-- new review rules -->", out)
+        self.assertEqual((self.repo / REVIEW).read_text(), "My rules.\n")
+        self.assertEqual((self.repo / ".fleet/VERSION").read_text(), "v-new\n")
+        out = self.update()  # the second run still sees the edit
+        self.assertIn("+<!-- new review rules -->", out)
+        self.assertEqual((self.repo / REVIEW).read_text(), "My rules.\n")
+        r = self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertIn(REVIEW, r.stdout)
+        self.assertEqual((self.repo / REVIEW).read_text(), "My rules.\n")
+
+    def test_edit_with_unchanged_template_is_kept_silently(self):
+        (self.repo / REVIEW).write_text("My rules.\n")
+        self.tpl_edit("project/adversarial.md", "<!-- changed -->\n")
+        out = self.update()
+        self.assertNotIn(REVIEW, out)
+        self.assertEqual((self.repo / REVIEW).read_text(), "My rules.\n")
+
+    def test_edited_block_is_kept_with_diff(self):
+        path = self.repo / "CLAUDE.md"
+        path.write_text(path.read_text().replace("Second opinions", "My second opinions", 1))
+        edited = path.read_bytes()
+        self.tpl_edit("project/block.md", self.new_block())
+        out = self.update()
+        self.assertIn("+New line.", out)
+        self.assertEqual(path.read_bytes(), edited)
+
+    def test_removed_template(self):
+        (self.engine / "templates/project/adversarial.md").unlink()
+        self.update()
+        self.assertFalse((self.repo / ADVERSARIAL).exists())
+        self.assertNotIn(ADVERSARIAL, self.record()["files"])
+        (self.repo / REVIEW).write_text("Mine.\n")
+        (self.engine / "templates/project/review.md").unlink()
+        out = self.update()
+        self.assertIn(REVIEW, out)
+        self.assertEqual((self.repo / REVIEW).read_text(), "Mine.\n")
+        self.assertNotIn(REVIEW, self.record()["files"])
+
+    def test_killed_update_can_be_repeated_and_removed(self):
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        self.tpl_edit("project/adversarial.md", "<!-- new attack rules -->\n")
+        # State after a kill: one file placed, the record and VERSION still old.
+        (self.repo / REVIEW).write_text("<!-- new review rules -->\n")
+        r = self.run_new("uninstall", "--project")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertFalse((self.repo / REVIEW).exists())
+        self.assertFalse((self.repo / ".fleet").exists())
+
+    def test_killed_update_repeat(self):
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        self.tpl_edit("project/adversarial.md", "<!-- new attack rules -->\n")
+        (self.repo / REVIEW).write_text("<!-- new review rules -->\n")
+        out = self.update()
+        self.assertNotIn("edited", out)
+        self.assertEqual((self.repo / ADVERSARIAL).read_text(), "<!-- new attack rules -->\n")
+        self.assertEqual(self.record()["files"][REVIEW], hashlib.sha256(b"<!-- new review rules -->\n").hexdigest())
+
+    def test_a_file_from_before_init_is_never_recorded(self):
+        # It equals the new template by chance, or the old one when init ran.
+        for text in (b"<!-- new review rules -->\n", (ROOT / "templates/project/review.md").read_bytes()):
+            with self.subTest(text):
+                repo = self.make_repo(f"own-{len(text)}", {REVIEW: (ROOT / "templates/project/review.md").read_bytes()})
+                self.ok("init", cwd=repo)
+                (repo / REVIEW).write_bytes(text)
+                (self.engine / "templates/project/review.md").write_bytes(text)
+                r = self.run_new("update", "--project", cwd=repo)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(self.run_new("uninstall", "--project", cwd=repo).returncode, 0)
+                self.assertEqual((repo / REVIEW).read_bytes(), text)
+
+    def test_missing_parts_come_back(self):
+        done = tps.snapshot(self.repo)
+        (self.repo / SKILL).unlink()
+        (self.repo / ".claude/skills/fleet").unlink()
+        (self.repo / "AGENTS.md").unlink()
+        (self.repo / "CLAUDE.md").write_bytes(b"Rules.\n")
+        self.ok("update", "--project", cwd=self.repo)
+        self.assertEqual(tps.snapshot(self.repo), done)
+
+    def test_update_killed_at_every_write(self):
+        """The old install lacks one file and one settings file that the new engine has, and has one it dropped."""
+        before = tps.snapshot(self.make_repo("pristine", {"CLAUDE.md": b"Rules.\n"}))
+        (self.repo / ADVERSARIAL).unlink()
+        (self.repo / ".agents/hooks.json").unlink()
+        rec = self.record()
+        del rec["files"][ADVERSARIAL]
+        del rec["settings"][".agents/hooks.json"]
+        (self.repo / ".fleet/installed.json").write_text(json.dumps(rec))
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        self.tpl_edit("project/block.md", self.new_block())
+        (self.engine / "templates/project/fleet-command.rules").unlink()
+        fake = self.root / "fakebin"
+        fake.mkdir()
+        for name in ("mv", "rm"):
+            (fake / name).write_text(tps.FAKE_COMMAND.replace("@NAME@", name))
+            (fake / name).chmod(0o755)
+        self.env["PATH"] = f"{fake}:{self.env['PATH']}"
+        count = self.root / "count"
+        whole = self.root / "whole"
+        shutil.copytree(self.repo, whole, symlinks=True)
+        self.assertEqual(self.run_new("update", "--project", cwd=whole).returncode, 0)
+        done = tps.snapshot(whole)
+        for n in range(1, 60):
+            with self.subTest(kill_at=n):
+                run, removal = self.root / "run", self.root / "removal"
+                for path in (run, removal):
+                    shutil.rmtree(path, ignore_errors=True)
+                shutil.copytree(self.repo, run, symlinks=True)
+                count.write_text("0")
+                self.env.update(FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
+                r = self.run_new("update", "--project", cwd=run)
+                del self.env["FAKE_MV_COUNT"], self.env["FAKE_MV_KILL_AT"]
+                if r.returncode == 0:
+                    self.assertEqual(tps.snapshot(run), done)
+                    self.assertGreater(n, 6)
+                    break
+                self.assertEqual(r.returncode, -9, r.stderr)
+                shutil.copytree(run, removal, symlinks=True)
+                again = self.run_new("update", "--project", cwd=run)
+                self.assertEqual(again.returncode, 0, again.stderr)
+                self.assertEqual(tps.snapshot(run), done)
+                gone = self.run_new("uninstall", "--project", cwd=removal)
+                self.assertEqual(gone.returncode, 0, gone.stderr)
+                self.assertEqual(tps.snapshot(removal), before)
+        else:
+            self.fail("update never finished")
+
+    def test_init_names_update(self):
+        self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
+        r = self.run_new("init")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("fleet update --project", r.stdout)
+        self.assertNotIn("(edited", r.stdout.split(REVIEW)[1].split("\n")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

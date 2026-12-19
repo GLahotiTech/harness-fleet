@@ -147,7 +147,7 @@ class Update(InstallBase):
     # Scenario F4.4
     def test_unknown_options_are_refused(self):
         self.assertEqual(self.pipe().returncode, 0)
-        r = subprocess.run([str(self.link), "update", "--project"], capture_output=True, text=True, env=self.env())
+        r = subprocess.run([str(self.link), "update", "--all"], capture_output=True, text=True, env=self.env())
         self.assertEqual(r.returncode, 2)
         self.assertIn("fleet update", r.stderr)
         r = self.run_script(ROOT / "install.sh", args=["--latest", "--project"])
