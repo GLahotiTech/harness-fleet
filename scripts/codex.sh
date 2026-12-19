@@ -18,8 +18,9 @@ usage() {
     fi
     printf '%s\n' 'Usage:
   scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/codex.sh review <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/codex.sh adversarial <worktree> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
+  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
 
@@ -37,10 +38,10 @@ codex_bin=$(worker_binary codex "${CODEX_BIN:-}") ||
 bin_dir=$(dirname -- "$codex_bin")
 release=$(dirname -- "$bin_dir")
 box_home=$(realpath -- "$HOME")
-# The linked worktree is inside main, so this also rejects any overlap with the worktree.
+# The release directory is mounted read-only at its own path, so it may not overlap the checkout.
 if [[ "${bin_dir##*/}" != bin || "$box_home/.codex/" == "${release%/}/"* ||
       "$box_home/.local/bin/" == "${release%/}/"* ||
-      "$release/" == "$main/"* || "$main/" == "${release%/}/"* ||
+      "$release/" == "$worktree/"* || "$worktree/" == "${release%/}/"* ||
       ! -f "$codex_bin" || ! -x "$codex_bin" || ! -f "$release/bin/codex-exec-server" || ! -x "$release/bin/codex-exec-server" ]]; then
     fail "Expected a Codex release with bin/codex and bin/codex-exec-server: $release"
 fi
@@ -110,16 +111,19 @@ box+=(
 )
 
 args=(-)
-if [[ "$mode" == review && -z "$goal" ]]; then
-    args=(review --base "$base")
-    input=/dev/null
-elif [[ "$mode" == task ]]; then
+if [[ "$mode" == task ]]; then
     input=$brief
 else
-    [[ "$mode" != review ]] || args=(review -)
     read_review_prompt
-    input=$run/prompt
-    printf '%s' "$prompt" >"$input"
+    if [[ "$mode" == review && -z "$goal" && -z "$rules" ]]; then
+        # No project rules and no goal: Codex's own review prompt does the job.
+        args=(review --base "$base")
+        input=/dev/null
+    else
+        [[ "$mode" != review ]] || args=(review -)
+        input=$run/prompt
+        printf '%s' "$prompt" >"$input"
+    fi
 fi
 
 status=0

@@ -16,7 +16,7 @@ tpl=$engine/templates/project
 version=${FLEET_VERSION:-unknown}
 
 GUARD=.fleet/hooks/portable-edit-guard.sh
-FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/tiers .fleet/VERSION
+FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/prompts/critique.md .fleet/tiers .fleet/VERSION
     "$GUARD" .codex/rules/fleet-command.rules)
 LINKS=(.claude/skills/fleet .agents/skills/fleet)
 LINK_TARGET=../../.fleet/skills/fleet
@@ -41,7 +41,7 @@ SET_COMMAND=(
 # Containers a settings file can have that init may have created, outermost first.
 SET_CONTAINERS=(file hooks portable-edit-guard PreToolUse permissions permissions.allow)
 # Commands an agent may run without asking. init, update and uninstall are not among them.
-ALLOWED=(task review attack tree doctor version models)
+ALLOWED=(task review attack critique tree doctor version models)
 
 fail() { printf 'fleet: %s\n' "$*" >&2; exit 2; }
 

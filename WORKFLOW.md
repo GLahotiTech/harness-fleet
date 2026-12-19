@@ -93,8 +93,11 @@ Apply the same split to the project's own work: reading and mechanical edits use
 Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available.
 
 ```bash
-./scripts/agy.sh task "$tree" /path/to/proposal-critique.md --read-only
+./scripts/agy.sh critique "$tree" /path/to/proposal.md
+fleet critique agy /path/to/proposal.md
 ```
+
+`critique` runs in any checkout of the project, on a copy that includes uncommitted and new files, and adds the project's `.fleet/prompts/critique.md` from the default branch. The plan text is the file you pass. `task --read-only` with a brief still works.
 
 Check findings against the source and revise the plan where needed. Ask the maintainer only what the code, docs, and issue cannot answer, each question with a recommendation. Show the proposal, what the critique changed, and the questions, not the raw critique. When the maintainer changes the plan, critique the changed plan again before implementing it. After plan approval, write the acceptance scenarios and confirm them with the maintainer before implementing. Cover the main path and relevant failures or regressions.
 
