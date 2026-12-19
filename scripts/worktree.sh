@@ -3,6 +3,7 @@
 set -euo pipefail
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 source "${script%/*}/project.sh"
+source "${script%/*}/config.sh"
 
 fail() { printf 'worktree.sh: %s\n' "$*" >&2; exit 2; }
 [[ $# == 2 || $# == 3 ]] || fail 'Usage: worktree.sh <primary-checkout> <name> [base]'
@@ -12,7 +13,12 @@ name=$2
 [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] &&
     git check-ref-format "refs/heads/task/$name" || fail "Invalid task name: $name"
 [[ "$name" != briefs ]] || fail "Invalid task name: $name (reserved for briefs in .trees/briefs)"
-base=${3:-$(project_base)}
+if [[ -n ${3-} ]]; then
+    base=$3
+else
+    config_load "$main"
+    base=${cfg_base:-$(project_base)}
+fi
 commit=$(git -C "$main" rev-parse --verify --quiet --end-of-options "$base^{commit}") ||
     fail "Unknown base: $base"
 [[ ! -L "$main/.trees" ]] || fail '.trees must be a real directory.'

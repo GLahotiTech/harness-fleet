@@ -117,6 +117,8 @@ Inspect the returned changes before running them. Set up dependencies in the tas
 
 Every change gets at least one review by a different model family than the writer before the pull request opens, docs-only changes included. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request.
 
+A change to a critical path (`critical=` in `.fleet/config`, or any review run with `--strict`) needs two strict reviews, `fleet review <cli> --strict`, from two different model families. The writer's family may be one of them. Each command runs one review and ends by asking for the second.
+
 For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A General-tier model at medium effort is fine, for example:
 
 ```bash

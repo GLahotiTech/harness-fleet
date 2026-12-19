@@ -10,6 +10,7 @@ prefix_rule(
             "scripts/agy.sh",
             "scripts/claude.sh",
             "scripts/codex.sh",
+            "scripts/config.sh",
             "scripts/doctor.sh",
             "scripts/project.sh",
             "scripts/project_setup.sh",

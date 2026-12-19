@@ -7,11 +7,12 @@ self=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${self%/*/*}
 source "$engine/scripts/project.sh"
 source "$engine/scripts/registry.sh"
+source "$engine/scripts/config.sh"
 
 usage_text='Usage:
   fleet task <claude|codex|agy> <brief.md> [--read-only] [--sota]
                 [--tier <tier>] [--effort <low|medium|high>]
-  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
+  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--strict]
                 [--tier <tier>] [--effort <low|medium|high>]
   fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
                 [--tier <tier>] [--effort <low|medium|high>] [--] [focus text]
@@ -19,6 +20,7 @@ usage_text='Usage:
                 [--tier <tier>] [--effort <low|medium|high>]
   fleet models
   fleet quota
+  fleet config critical <add|rm|ls> [<glob>]
   fleet tree new <name> [base]
   fleet doctor [--fix]
   fleet init
@@ -103,6 +105,13 @@ case "$command" in
     quota)
         (( $# == 0 )) || fail "unexpected argument: $1"
         exec "$engine/scripts/quota.sh"
+        ;;
+    config)
+        [[ ${1-} == critical && ${2-} == @(add|rm) && $# == 3 || ${1-} == critical && ${2-} == ls && $# == 2 ]] ||
+            fail 'expected: config critical <add|rm|ls> [<glob>]'
+        project_at "$PWD" || fail 'not inside a Git project'
+        fail() { printf 'fleet: %s\n' "$1" >&2; exit 2; }
+        config_critical "$project_top" "$2" "${3-}"
         ;;
     tree)
         [[ ${1-} == new ]] || fail 'expected: tree new <name> [base]'

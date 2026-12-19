@@ -41,7 +41,7 @@ class FleetEntry(unittest.TestCase):
         (self.engine / "bin").mkdir(parents=True)
         (self.engine / "scripts").mkdir()
         shutil.copy2(ROOT / "bin/fleet", self.engine / "bin/fleet")
-        for name in ("project.sh", "registry.sh"):
+        for name in ("project.sh", "registry.sh", "config.sh"):
             shutil.copy2(ROOT / "scripts" / name, self.engine / "scripts" / name)
         for name in ("claude", "codex", "agy", "doctor"):
             path = self.engine / f"scripts/{name}.sh"
@@ -194,7 +194,7 @@ class FleetEntry(unittest.TestCase):
         (self.repo / "bin").mkdir()
         shutil.copy2(ROOT / "bin/fleet", self.repo / "bin/fleet")
         (self.repo / "scripts").mkdir()
-        for name in ("project.sh", "registry.sh"):
+        for name in ("project.sh", "registry.sh", "config.sh"):
             shutil.copy2(ROOT / "scripts" / name, self.repo / "scripts" / name)
         result = self.fleet("version", cwd=self.repo, fleet=self.repo / "bin/fleet")
         self.assertEqual(result.stdout, "v0.1.0\n")
