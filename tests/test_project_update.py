@@ -122,11 +122,30 @@ class UpdateTests(tps.Base):
 
     def test_init_again_after_a_template_was_removed(self):
         (self.engine / "templates/project/adversarial.md").unlink()
-        before = tps.snapshot(self.repo)
-        r = self.run_new("init")
-        self.assertEqual((r.returncode, r.stderr), (0, ""))
-        self.assertIn(f"kept: {ADVERSARIAL} (from another Fleet version; run fleet update --project)", r.stdout)
-        self.assertEqual(tps.snapshot(self.repo), before)
+        (self.engine / "templates/project/review.md").unlink()
+        (self.repo / REVIEW).write_text("Mine.\n")
+
+        def init_changes_nothing():
+            before = tps.snapshot(self.repo)
+            r = self.run_new("init")
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+            self.assertEqual(tps.snapshot(self.repo), before)
+            return r.stdout
+
+        out = init_changes_nothing()
+        self.assertIn(f"kept: {ADVERSARIAL} (from another Fleet version; run fleet update --project)", out)
+        self.assertIn(f"kept: {REVIEW} (edited, left alone)", out)
+        saved = (self.repo / ADVERSARIAL).read_bytes()
+        (self.repo / ADVERSARIAL).unlink()
+        init_changes_nothing()
+        (self.repo / ADVERSARIAL).write_bytes(saved)
+        self.update()
+        self.assertFalse((self.repo / ADVERSARIAL).exists())
+        init_changes_nothing()
+        self.assertEqual((self.repo / REVIEW).read_text(), "Mine.\n")
+
+    def test_first_init_without_a_template_writes_nothing(self):
+        (self.engine / "templates/project/adversarial.md").unlink()
         fresh = self.make_repo("fresh")
         before = tps.snapshot(fresh)
         r = self.run_new("init", cwd=fresh)

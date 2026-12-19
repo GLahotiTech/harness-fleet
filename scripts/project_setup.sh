@@ -332,8 +332,12 @@ plan_files() {
     for rel in "${FILES[@]}"; do
         safe_parents "$rel" || fail "Refusing: a symbolic link or file is in the way of $rel"
         want=${tpl_sha[$rel]-}
-        # A template this Fleet no longer ships is no problem for a file that is already here: update removes it.
-        [[ -n $want || ( -n ${rec_file[$rel]-} && -f $rel && ! -L $rel ) ]] || fail "The template for $rel is missing"
+        if [[ -z $want ]]; then
+            # This Fleet no longer ships the template. A project that is already set up needs only update,
+            # which removes the file if it is still here and recorded.
+            (( have_record )) || fail "The template for $rel is missing"
+            [[ -n ${rec_file[$rel]-} && ( -e $rel || -L $rel ) ]] || continue
+        fi
         if [[ -L $rel ]]; then
             fail "Refusing: $rel is a symbolic link"
         elif [[ ! -e $rel ]]; then
