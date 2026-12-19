@@ -332,7 +332,12 @@ plan_files() {
     for rel in "${FILES[@]}"; do
         safe_parents "$rel" || fail "Refusing: a symbolic link or file is in the way of $rel"
         want=${tpl_sha[$rel]-}
-        [[ -n $want ]] || fail "The template for $rel is missing"
+        if [[ -z $want ]]; then
+            # This Fleet no longer ships the template. A project that is already set up needs only update,
+            # which removes the file if it is still here and recorded.
+            (( have_record )) || fail "The template for $rel is missing"
+            [[ -n ${rec_file[$rel]-} && ( -e $rel || -L $rel ) ]] || continue
+        fi
         if [[ -L $rel ]]; then
             fail "Refusing: $rel is a symbolic link"
         elif [[ ! -e $rel ]]; then
@@ -340,7 +345,7 @@ plan_files() {
             put_kind+=(file) put_rel+=("$rel") put_arg+=("")
         elif [[ ! -f $rel ]]; then
             fail "Refusing: $rel is not a regular file"
-        elif same_as_template "$rel"; then
+        elif [[ -n $want ]] && same_as_template "$rel"; then
             [[ -z ${rec_file[$rel]-} ]] || rec_file[$rel]=$want
             if [[ $rel == "$GUARD" && ! -x $rel ]]; then put_kind+=(chmod) put_rel+=("$rel") put_arg+=(""); fi
         elif [[ -z ${rec_file[$rel]-} ]]; then
