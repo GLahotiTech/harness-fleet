@@ -120,6 +120,20 @@ class UpdateTests(tps.Base):
         self.assertEqual((self.repo / REVIEW).read_text(), "Mine.\n")
         self.assertNotIn(REVIEW, self.record()["files"])
 
+    def test_init_again_after_a_template_was_removed(self):
+        (self.engine / "templates/project/adversarial.md").unlink()
+        before = tps.snapshot(self.repo)
+        r = self.run_new("init")
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertIn(f"kept: {ADVERSARIAL} (from another Fleet version; run fleet update --project)", r.stdout)
+        self.assertEqual(tps.snapshot(self.repo), before)
+        fresh = self.make_repo("fresh")
+        before = tps.snapshot(fresh)
+        r = self.run_new("init", cwd=fresh)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn(f"The template for {ADVERSARIAL} is missing", r.stderr)
+        self.assertEqual(tps.snapshot(fresh), before)
+
     def test_killed_update_can_be_repeated_and_removed(self):
         self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
         self.tpl_edit("project/adversarial.md", "<!-- new attack rules -->\n")
