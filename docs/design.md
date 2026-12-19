@@ -52,10 +52,10 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and adds `~/.local/bin` to `PATH` in the startup file of the login shell if needed, in a marked block that uninstall removes. `docs/install.md` shows the download-inspect-run variant.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and adds `~/.local/bin` to `PATH` in the startup file of the login shell if needed, with one marked line that uninstall removes. `docs/install.md` shows the download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`. From a clone it installs that clone's `HEAD`.
 
-`fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names and the PATH block, lists anything else, and does not look at projects.
+`fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names and its PATH line, lists anything else, and does not look at projects.
 
 Installing and using Fleet does not need Python.
 

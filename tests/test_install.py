@@ -474,7 +474,7 @@ class StartupFiles(InstallBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r
 
-    def test_each_shell_gets_one_block_and_uninstall_restores_the_file(self):
+    def test_each_shell_gets_one_line_and_uninstall_restores_the_file(self):
         zdot = self.home / "zdot"
         for shell, name, extra in (("/usr/bin/zsh", ".zshrc", {}), ("/bin/bash", ".bashrc", {}), ("/bin/sh", ".profile", {}),
                                    ("/usr/bin/zsh", "zdot/.zshrc", {"ZDOTDIR": str(zdot)})):
@@ -483,8 +483,10 @@ class StartupFiles(InstallBase):
                 rc.chmod(0o600)
                 self.assertIn(f"in {rc}.", self.install(shell, **extra).stdout)
                 once = rc.read_text()
-                self.assertTrue(once.startswith("# mine\n# >>> fleet >>>\n"))
-                self.assertIn("already has the fleet block", self.install(shell, **extra).stdout)
+                self.assertTrue(once.startswith("# mine\ncase "))
+                self.assertTrue(once.endswith("# added by the Fleet installer\n"))
+                self.assertEqual(once.count("\n"), 2)
+                self.assertIn("already has the Fleet line", self.install(shell, **extra).stdout)
                 self.assertEqual(rc.read_text(), once)
                 self.uninstall(**extra)
                 self.assertEqual(rc.read_text(), "# mine\n")
@@ -492,7 +494,7 @@ class StartupFiles(InstallBase):
                 self.assertEqual([p.name for p in rc.parent.glob(rc.name + "*")], [rc.name])
                 rc.unlink()
 
-    def test_the_block_puts_fleet_on_the_path_once(self):
+    def test_the_line_puts_fleet_on_the_path_once(self):
         rc = self.rc(".bashrc")
         self.install("/bin/bash")
         for shell in ("bash", "zsh", "dash"):
@@ -506,13 +508,13 @@ class StartupFiles(InstallBase):
     def test_last_line_without_a_newline_stays_whole(self):
         rc = self.rc(".bashrc", "alias x=y")
         self.install("/bin/bash")
-        self.assertTrue(rc.read_text().startswith("alias x=y\n# >>> fleet >>>\n"))
+        self.assertTrue(rc.read_text().startswith("alias x=y\ncase "))
 
     def test_a_linked_startup_file_stays_a_link(self):
         real = self.rc("dotfiles/zshrc")
         (self.home / ".zshrc").symlink_to("dotfiles/zshrc")
         self.install("/usr/bin/zsh")
-        self.assertIn("fleet", real.read_text())
+        self.assertIn("added by the Fleet installer", real.read_text())
         self.uninstall()
         self.assertEqual(os.readlink(self.home / ".zshrc"), "dotfiles/zshrc")
         self.assertEqual(real.read_text(), "# mine\n")
@@ -537,21 +539,26 @@ class StartupFiles(InstallBase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(rc.read_text(), "# mine\n")
 
-    def test_uninstall_keeps_an_edited_block_and_one_that_other_programs_need(self):
+    def test_uninstall_ignores_a_file_without_exactly_the_line(self):
         rc = self.rc(".bashrc")
         self.install("/bin/bash")
-        other = self.home / ".local/bin/other"
-        other.write_text("x")
-        before = rc.read_text()
-        self.assertIn("other programs", self.uninstall().stdout)
-        self.assertEqual(rc.read_text(), before)
-        other.unlink()
-        rc.write_text(before.replace("export", "export  "))
-        self.assertIn(f"in {rc}", self.uninstall().stdout)
-        self.assertIn("export  ", rc.read_text())
-        rc.write_text(before)
-        self.uninstall()  # it also cleans up when Fleet is gone already
-        self.assertEqual(rc.read_text(), "# mine\n")
+        line = rc.read_text().splitlines()[1]
+        for text in ("# mine\n", "# mine\n" + line.replace("export", "export  ") + "\n", f"# mine\n  {line}\n", f"echo '{line}'\n"):
+            with self.subTest(text=text):
+                rc.write_text(text)
+                before = rc.stat()
+                r = self.uninstall()
+                self.assertEqual(rc.read_text(), text)
+                self.assertEqual((rc.stat().st_ino, rc.stat().st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+                self.assertNotIn(".bashrc", r.stdout + r.stderr)
+
+    def test_uninstall_says_when_other_programs_lose_the_path(self):
+        rc = self.rc(".bashrc", "")
+        self.install("/bin/bash")
+        (self.home / ".local/bin/other").write_text("x")
+        r = self.uninstall()
+        self.assertEqual(rc.read_text(), "")
+        self.assertIn("other programs are in it", r.stdout)
 
     def test_fish_gets_a_file_of_its_own(self):
         conf = self.home / ".config/fish/conf.d"

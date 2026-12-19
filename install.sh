@@ -6,8 +6,8 @@
 #   and `.installed.tmp` there are reserved for a run in progress, and a later run removes them.
 # Run from a clone it installs that clone's HEAD. Otherwise it installs the latest release.
 # --latest (`fleet update`) always installs the latest release, and needs an existing install.
-# An install also puts ~/.local/bin on PATH, with a marked block in the startup file of the login shell,
-# unless it is there already or FLEET_NO_MODIFY_PATH is set. --uninstall removes the block.
+# An install also puts ~/.local/bin on PATH, with one marked line in the startup file of the login shell,
+# unless it is there already or FLEET_NO_MODIFY_PATH is set. --uninstall removes exactly that line.
 # Everything is in functions and `main` is the last line, so a cut-off download runs nothing.
 set -euo pipefail
 
@@ -342,11 +342,10 @@ on_exit() {
 
 # ---- PATH ----
 
-RC_START='# >>> fleet >>>'
-RC_END='# <<< fleet <<<'
-RC_BLOCK="$RC_START"'
-case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
-'"$RC_END"
+# The comment marks the line as Fleet's. Uninstall looks for the whole line, so never change it: an older
+# install would keep its line.
+RC_MARK='# added by the Fleet installer'
+RC_LINE='case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac '$RC_MARK
 FISH_FILE='# Written by the Fleet installer, which removes it on uninstall.
 contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH'
 
@@ -383,48 +382,45 @@ add_to_path() {
         *) rc=$HOME/.profile ;;
     esac
     [[ -f $rc && -r $rc && -w $rc ]] || return 0
-    if grep -qxF -- "$RC_START" "$rc"; then
-        path_note="$rc already has the fleet block for your PATH. New terminals will find fleet."
+    if grep -qaF -- "$RC_MARK" "$rc"; then
+        path_note="$rc already has the Fleet line for your PATH. New terminals will find fleet."
         return 0
     fi
     last=$(tail -c 1 -- "$rc" | od -An -tx1) || return 0
-    # The block must start on a line of its own.
+    # It must be a line of its own.
     [[ -z $last || $last == *0a ]] || newline=$'\n'
-    { printf '%s%s\n' "$newline" "$RC_BLOCK" >>"$rc"; } 2>/dev/null || return 0
+    { printf '%s%s\n' "$newline" "$RC_LINE" >>"$rc"; } 2>/dev/null || return 0
     path_note="Added ~/.local/bin to your PATH in $rc. New terminals will find fleet."
 }
 
-# Takes the block out of <file>, if it is exactly what add_to_path wrote. Fails if it cannot.
-# The new file replaces the old one in one step, and a link to a file elsewhere stays a link.
-remove_block() {
-    local real tmp n
-    n=$(grep -nxF -m 1 -- "$RC_START" "$1" | cut -d: -f1) && [[ -n $n ]] || return 1
-    [[ $(sed -n "$n,$((n + 2))p" -- "$1") == "$RC_BLOCK" ]] || return 1
+# Takes Fleet's line out of <file>. The new file replaces the old one in one step, and a link stays a link.
+remove_line() {
+    local real tmp
     real=$(realpath -e -- "$1") && [[ -w $real ]] && tmp=$(mktemp -- "$real.fleet-XXXXXX") || return 1
-    cp -p -- "$real" "$tmp" && sed "$n,$((n + 2))d" -- "$real" >"$tmp" && mv -fT -- "$tmp" "$real" && return 0
+    # grep gives 1 when no other line is left.
+    cp -p -- "$real" "$tmp" && { grep -avxF -- "$RC_LINE" "$real" >"$tmp" || (($? == 1)); } &&
+        mv -fT -- "$tmp" "$real" && return 0
     rm -f -- "$tmp"
     return 1
 }
 
-# Undoes add_to_path, and adds to left what it leaves in place. Other programs in ~/.local/bin may
-# count on that PATH, so with any there everything stays.
+# Undoes add_to_path. A file without exactly Fleet's line is not touched and not mentioned.
 remove_from_path() {
-    local rc reason='you can remove it' others=0
+    local rc undone=0
     startup_files
-    if [[ -d $bindir && -n $(ls -A -- "$bindir") ]]; then
-        others=1
-        reason="other programs in $bindir may need it"
-    fi
     for rc in "${rc_files[@]}"; do
-        [[ -f $rc && -r $rc ]] && grep -qxF -- "$RC_START" "$rc" || continue
-        if ((!others)) && remove_block "$rc"; then removed=1; else left+=("the lines from '$RC_START' to '$RC_END' in $rc ($reason)"); fi
+        [[ -f $rc && -r $rc ]] && grep -qaxF -- "$RC_LINE" "$rc" || continue
+        if remove_line "$rc"; then undone=1; else left+=("the line with '$RC_MARK' in $rc (cannot write the file)"); fi
     done
-    if [[ -f $fish_file && ! -L $fish_file ]]; then
-        if ((!others)) && [[ $(<"$fish_file") == "$FISH_FILE" ]] && rm -f -- "$fish_file"; then
-            removed=1
-        else
-            left+=("$fish_file ($reason)")
-        fi
+    if [[ -f $fish_file && ! -L $fish_file && $(<"$fish_file") == "$FISH_FILE" ]]; then
+        if rm -f -- "$fish_file"; then undone=1; else left+=("$fish_file"); fi
+    fi
+    ((undone)) || return 0
+    removed=1
+    if [[ -d $bindir && -n $(ls -A -- "$bindir") ]]; then
+        echo "Took $bindir off your PATH, but other programs are in it. To keep it there, add to your startup file:"
+        # shellcheck disable=SC2016
+        echo '  export PATH="$HOME/.local/bin:$PATH"'
     fi
 }
 

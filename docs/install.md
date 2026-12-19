@@ -43,7 +43,7 @@ Fleet is copied to `~/.local/share/fleet`, and `fleet` is linked into `~/.local/
 
 ### PATH
 
-If `~/.local/bin` is not on your `PATH`, the script adds a block between `# >>> fleet >>>` and `# <<< fleet <<<` to the startup file of your login shell: `~/.zshrc` (or the one in `$ZDOTDIR`), `~/.bashrc`, or `~/.profile` for other shells. For fish it writes `fleet.fish` in `~/.config/fish/conf.d`. New terminals then find `fleet`; for the current one, run the `export PATH` line it prints.
+If `~/.local/bin` is not on your `PATH`, the script adds one line, which ends with `# added by the Fleet installer`, to the startup file of your login shell: `~/.zshrc` (or the one in `$ZDOTDIR`), `~/.bashrc`, or `~/.profile` for other shells. For fish it writes `fleet.fish` in `~/.config/fish/conf.d`. New terminals then find `fleet`; for the current one, run the `export PATH` line it prints.
 
 It never creates a startup file. If yours does not exist or cannot be written, it prints the line to add. To keep your files as they are, set `FLEET_NO_MODIFY_PATH`:
 
@@ -110,7 +110,7 @@ fleet uninstall --project
 fleet uninstall
 ```
 
-`fleet uninstall` deletes only what the install recorded and its own temporary files (`.stage`, `.current.tmp`, `.installed.tmp`). It also removes the [PATH block](#path), unless you edited it or other programs are in `~/.local/bin`, which may need it. It looks in the files named above, so set `ZDOTDIR` or `XDG_CONFIG_HOME` as you did for the install. It lists anything else it finds in `~/.local/share/fleet` and does not touch projects. What stays in a project is listed under [Remove Fleet from a project](project-setup.md#remove-fleet-from-a-project).
+`fleet uninstall` deletes only what the install recorded and its own temporary files (`.stage`, `.current.tmp`, `.installed.tmp`). It also removes its [PATH line](#path). If that exact line is not there, it does not touch the startup file. If other programs are in `~/.local/bin`, it prints how to keep the directory on your `PATH`. It looks in the files named above, so set `ZDOTDIR` or `XDG_CONFIG_HOME` as you did for the install. It lists anything else it finds in `~/.local/share/fleet` and does not touch projects. What stays in a project is listed under [Remove Fleet from a project](project-setup.md#remove-fleet-from-a-project).
 
 If the `fleet` link is broken, run `./install.sh --uninstall` from a clone, or the download above with `| bash -s -- --uninstall`.
 
