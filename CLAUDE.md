@@ -30,6 +30,7 @@ Single test: `python3 -B -m unittest tests.test_setup.<Class>.<test_name> -v`. T
 - Task mode stages the worker's result in a separate Git dir and checks the patch before applying it to the originating worktree; refused patches are saved and their path printed. Workers never commit or push.
 - `scripts/worker_quota.sh` (Bash and jq) is the quota gate that refuses runs when a CLI's quota is low. `scripts/worker_prompts/` holds review/adversarial prompts.
 - `scripts/project_setup.sh` (init and uninstall, Bash and jq) writes the project's Fleet skill, instruction block, prompts and record from `templates/project/`, with `flock`, staging in `.fleet/.tmp` and one `mv` per file; the record `.fleet/installed.json` only narrows what removal touches. `read_review_prompt` in `scripts/worker_box.sh` adds `.fleet/prompts/<mode>.md` from the base commit.
+- `scripts/vendor_login.sh` runs after a successful `fleet init`: for each CLI it prints the install command (the list in `scripts/project.sh`, shared with doctor), checks the login with a timeout and discards the output, and offers `<cli> login` on a terminal. It always exits 0.
 - `scripts/install-hooks.sh` (install and `--remove`, Bash and jq) + `templates/hooks/portable-edit-guard.sh` install interactive edit guards into a target project's CLI settings.
 - Env overrides: `CLAUDE_BIN`/`CODEX_BIN`/`AGY_BIN`/`UV_BIN`, `<CLI>_MODEL`, `<CLI>_TIMEOUT`, `<CLI>_EFFORT` (Claude, Codex).
 - `AGENTS.md` is a symlink to this file, so Codex and `agy` read the same instructions. Edit `CLAUDE.md` only.

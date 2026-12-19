@@ -59,7 +59,14 @@ case "$command" in
     init)
         (( $# == 0 )) || fail "unexpected argument: $1"
         project_at "$PWD" || fail 'not inside a Git project'
-        FLEET_VERSION=$(version) exec "$engine/scripts/project_setup.sh" init "$project_top"
+        FLEET_VERSION=$(version) "$engine/scripts/project_setup.sh" init "$project_top" || {
+            status=$?
+            # Die by the same signal, as the old exec did, so a caller sees a killed run.
+            (( status > 128 && status < 160 )) && kill -s "$(kill -l "$status")" $$
+            exit "$status"
+        }
+        # Advice only: its result never changes the exit status of init.
+        "$engine/scripts/vendor_login.sh" || true
         ;;
     uninstall)
         if (( $# == 1 )) && [[ $1 == --project ]]; then
