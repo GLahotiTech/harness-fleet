@@ -150,6 +150,16 @@ class UpdateTests(tps.Base):
                 self.assertEqual(self.run_new("uninstall", "--project", cwd=repo).returncode, 0)
                 self.assertEqual((repo / REVIEW).read_bytes(), text)
 
+    def test_a_version_file_from_before_init_is_not_replaced(self):
+        own = (self.repo / ".fleet/VERSION").read_bytes()
+        repo = self.make_repo("own-version", {".fleet/VERSION": own})
+        self.ok("init", cwd=repo)
+        before = tps.snapshot(repo)
+        r = self.run_new("update", "--project", cwd=repo)
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn(".fleet/VERSION exists with other content", r.stderr)
+        self.assertEqual(tps.snapshot(repo), before)
+
     def test_missing_parts_come_back(self):
         done = tps.snapshot(self.repo)
         (self.repo / SKILL).unlink()

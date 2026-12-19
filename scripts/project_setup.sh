@@ -589,10 +589,10 @@ plan_update_files() {
             # Without a baseline it was there before init, so it stays the user's.
             [[ -z $base ]] || post_file[$rel]=$want
             if [[ $rel == "$GUARD" && ! -x $rel ]]; then put_kind+=(chmod) put_rel+=("$rel") put_arg+=(""); fi
-        elif [[ -z $base && $rel != .fleet/VERSION ]]; then
+        elif [[ -z $base ]]; then
             fail "Refusing: $rel exists with other content and Fleet did not create it"
         elif [[ $rel == .fleet/VERSION || $have == "$base" ]]; then
-            [[ -z $base ]] || post_file[$rel]=$want
+            post_file[$rel]=$want
             put_kind+=(replace) put_rel+=("$rel") put_arg+=("")
         elif [[ $base == "$want" ]]; then
             :  # edited, and the template did not change
