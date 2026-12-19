@@ -16,26 +16,28 @@ on the subscriptions you already have.
 
 <br>
 
-<img src="docs/assets/run.svg" width="800" alt="Fleet copies your repository into a sandbox, where another AI model works. You get a review or a checked patch.">
+<img src="docs/assets/run.svg" width="800" alt="Another AI model works on a copy of your repository and returns a review or a checked patch.">
 
 *[Every step of a run](docs/architecture.md#what-happens-in-a-run)*
 
 </div>
 
-You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, and you get back a review or a checked patch.
+Ask your usual agent for "a second opinion on this branch" or to "have another model do this task". It runs `fleet` for you.
 
 **For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported.
 
-More than 2,500 commits have been made with this workflow.
+**Used on real work.** More than 2,500 commits have been made with this setup, most of them in a system that handles critical financial data.
+
+**Small on purpose.** Today's best models work out most things themselves, and too many rules, tools and skills [can hold them back](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools). Fleet adds only what a model cannot give itself: a second view, a sandbox and a check on the result.
 
 ## Why
 
 - 🔍 **A model tends to miss its own mistakes.** The assumptions that caused a bug also hide it in review. A model from another AI lab brings different ones.
 - 🎯 **Not every task needs your best model.** Give routine work to a cheaper one, and keep the strongest for design and hard problems.
 - 🔋 **One subscription runs out while another sits unused.** See who has quota left, and hand a step to another model with one command.
-- 🛡️ **A second agent loose in your repository is a risk.** Fleet's workers get a copy, and their patches are checked before they reach your files.
+- 🛡️ **A second agent loose in your repository is a risk.** Fleet gives it a copy and checks its patch.
 
-A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. The next review, by Codex, found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56).
+A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. Then Codex found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56).
 
 ## Quick start
 
@@ -64,7 +66,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
 
    > Commit this and get a second opinion on the branch from another model.
 
-Or do it yourself. A review compares the commits of a branch with your default branch, so it needs a branch with at least one commit of its own:
+Or do it yourself. A review needs a branch with at least one commit of its own:
 
 ```sh
 fleet tree new my-change     # a new branch in .trees/my-change
@@ -73,7 +75,7 @@ cd .trees/my-change
 fleet review codex
 ```
 
-For a branch you already have, check it out and run `fleet review codex` there.
+For an existing branch, check it out and run `fleet review codex` there.
 
 More: [install, update and remove](docs/install.md), [what `fleet init` changes](docs/project-setup.md).
 
@@ -117,12 +119,10 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 ## More
 
-- [FAQ](docs/faq.md)
 - Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md), [safety](docs/safety.md)
-- [Architecture](docs/architecture.md): how it works inside
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
 - [Design](docs/design.md) and [launch plan](docs/plan.md): where Fleet is going
-- [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [Apache License 2.0](LICENSE)
+- [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md)
 
 [claude]: https://code.claude.com/docs/en/overview
 [codex]: https://github.com/openai/codex

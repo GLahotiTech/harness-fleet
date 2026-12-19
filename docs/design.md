@@ -15,7 +15,7 @@ Why it works:
 - **Keep working when quota runs out.** A stand-in from another vendor picks up the same brief at the same tier.
 - **Safe to delegate.** Each worker runs in a sandbox on a disposable copy. Fleet checks every returned patch before it touches your worktree.
 
-More than 2,500 commits have been made with this workflow, in this repository and in a private production project.
+More than 2,500 commits have been made with this setup, most of them in a private production system that handles critical financial data.
 
 ## Concepts
 
