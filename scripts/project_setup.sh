@@ -24,6 +24,7 @@ DIRS=(.fleet .fleet/skills .fleet/skills/fleet .fleet/prompts .fleet/hooks .clau
     .codex .codex/rules)
 NAMES=(CLAUDE.md AGENTS.md)
 RECORD=.fleet/installed.json
+EMPTY_SHA=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  # of a file without content
 STAGE=.fleet/.tmp
 
 # Settings files that get the edit guard (and for Claude Code the allow entries). Each has the key that
@@ -54,26 +55,54 @@ kept=() removed=()
 ALLOW_ENTRIES=()
 for c in "${ALLOWED[@]}"; do ALLOW_ENTRIES+=("Bash(fleet $c *)"); done
 
-template() {
+# Sets tpl_file to the template of <path>. VERSION has none.
+template_file() {
     case $1 in
-        .fleet/VERSION) printf '%s\n' "$version" ;;
-        .fleet/skills/fleet/SKILL.md) cat -- "$tpl/SKILL.md" ;;
-        "$GUARD") cat -- "$engine/templates/hooks/portable-edit-guard.sh" ;;
-        *) cat -- "$tpl/${1##*/}" ;;
+        .fleet/skills/fleet/SKILL.md) tpl_file=$tpl/SKILL.md ;;
+        "$GUARD") tpl_file=$engine/templates/hooks/portable-edit-guard.sh ;;
+        *) tpl_file=$tpl/${1##*/} ;;
     esac
+}
+
+template() {
+    local tpl_file
+    if [[ $1 == .fleet/VERSION ]]; then printf '%s\n' "$version"; return; fi
+    template_file "$1"
+    cat -- "$tpl_file"
+}
+
+same_as_template() {
+    local tpl_file
+    if [[ $1 == .fleet/VERSION ]]; then template "$1" | cmp -s - "$1"; return; fi
+    template_file "$1"
+    cmp -s -- "$tpl_file" "$1"
 }
 
 # False when this engine no longer ships the template of <path>.
 template_exists() {
-    case $1 in
-        .fleet/VERSION) true ;;
-        .fleet/skills/fleet/SKILL.md) [[ -f $tpl/SKILL.md ]] ;;
-        "$GUARD") [[ -f $engine/templates/hooks/portable-edit-guard.sh ]] ;;
-        *) [[ -f $tpl/${1##*/} ]] ;;
-    esac
+    local tpl_file
+    [[ $1 != .fleet/VERSION ]] || return 0
+    template_file "$1"
+    [[ -f $tpl_file ]]
 }
 
-template_sha() { local sum; sum=$(template "$1" | sha256sum); printf '%s\n' "${sum%% *}"; }
+# Fills tpl_sha with the hash of every template this engine ships, with one sha256sum for all files.
+declare -A tpl_sha=()
+load_template_shas() {
+    local rel tpl_file sum i=0 rels=() paths=()
+    for rel in "${FILES[@]}"; do
+        [[ $rel != .fleet/VERSION ]] && template_exists "$rel" || continue
+        template_file "$rel"
+        rels+=("$rel") paths+=("$tpl_file")
+    done
+    while IFS= read -r -d '' sum; do
+        tpl_sha[${rels[i++]}]=${sum%% *}
+    done < <(sha256sum --zero -- "${paths[@]}")
+    (( i == ${#rels[@]} )) || fail 'Could not read the templates'
+    sum=$(template .fleet/VERSION | sha256sum)
+    tpl_sha[.fleet/VERSION]=${sum%% *}
+}
+
 file_sha() { local sum; sum=$(sha256sum -- "$1"); printf '%s\n' "${sum%% *}"; }
 
 other_name() { if [[ $1 == CLAUDE.md ]]; then echo AGENTS.md; else echo CLAUDE.md; fi; }
@@ -93,7 +122,12 @@ fresh_stage() { rm -rf -- "$STAGE"; mkdir -p -- "$STAGE"; }
 
 fleet_blank() { [[ -d .fleet && ! -L .fleet && $(ls -A .fleet) == @(|.tmp) ]]; }
 
-json_list() { jq -nc '$ARGS.positional' --args -- "$@"; }
+# Only for the constants in this script: they hold nothing that JSON must escape.
+json_list() {
+    local x out=
+    for x; do out+=",\"$x\""; done
+    printf '[%s]\n' "${out:1}"
+}
 
 # The containers of a settings file that init can create (see SET_CONTAINERS).
 set_containers() {
@@ -108,10 +142,12 @@ set_containers() {
 }
 
 settings_map() {
-    local i c
+    local i out= containers
     for i in "${!SETTINGS[@]}"; do
-        while read -r c; do printf '%s\t%s\n' "${SETTINGS[i]}" "$c"; done < <(set_containers "$i")
-    done | jq -Rn '[inputs | split("\t")] | group_by(.[0]) | map({key: .[0][0], value: map(.[1])}) | from_entries'
+        mapfile -t containers < <(set_containers "$i")
+        out+=",\"${SETTINGS[i]}\":$(json_list "${containers[@]}")"
+    done
+    printf '{%s}\n' "${out:1}"
 }
 
 # json_problem <file>: checks that jq can read and write the file without changing a value. On success
@@ -123,14 +159,17 @@ json_problem() {
     jevents=$(jq -n --stream '[inputs | select(length == 2)] | length' -- "$1" 2>&1) || { jmsg=${jevents%%$'\n'*}; return 1; }
 }
 
-# The checks both programs start with.
+# The checks both programs start with. jq writes "<skipped: too deep>" for values nested more than 256 levels
+# and still succeeds, so refuse those before anything is written.
 JSON_CHECKS='
-[inputs] as $docs
+{matcher: $matcher, hooks: [{type: "command", command: $command}]} as $entry
+| [inputs] as $docs
 | (if $absent then [{}] else $docs end) as $docs
 | if ($docs | length) != 1 then error("expected exactly one JSON document") else $docs[0] end
 | if ([tostream | select(length == 2)] | length) != $events then error("duplicate JSON key") else . end
 | if any(.. | numbers; isnan or isinfinite) then error("a number that jq cannot keep") else . end
 | if type != "object" then error("expected a JSON object") else . end
+| if any(paths; length > 250) then error("values nested too deeply") else . end
 | (if has($key) then .[$key] else {} end) as $hooks
 | if ($hooks | type) != "object" then error("expected \($key) to be an object")
   elif ($hooks | has("PreToolUse")) and ($hooks.PreToolUse | type) != "array"
@@ -143,7 +182,7 @@ JSON_CHECKS='
     else . end
   else . end'
 
-# Prints what to write and what init added, or nothing when the file already has it all.
+# Prints the record entry on one line and then the new document, or nothing when the file already has it all.
 ADD_PROGRAM=$JSON_CHECKS'
 | {doc: ., hook: false, allow: [], created: []}
 | (if (.doc | has($key)) then . else .created += [$key] end)
@@ -159,11 +198,17 @@ ADD_PROGRAM=$JSON_CHECKS'
     | .allow = $missing
     | .doc.permissions = ((.doc.permissions // {}) | .allow = ((.allow // []) + $missing))
   end
-| if .hook or (.allow | length) > 0 then . else empty end'
+| if .hook or (.allow | length) > 0 then . else empty end
+| . as $add
+| ($old // {before: $before, hook: false, allow: [], created: []}) as $o
+| ({before: $o.before, hook: ($o.hook or $add.hook), allow: ($o.allow + ($add.allow - $o.allow)),
+    created: (($o.created + $add.created + (if $absent then ["file"] else [] end)) | unique)} | tojson),
+  .doc'
 
 # Takes out one equal entry per recorded entry, then the containers the record says init created, if they
-# are empty now.
-REMOVE_PROGRAM=$JSON_CHECKS'
+# are empty now. Prints changed, empty, whether init created the file and the hash from before init on one
+# line, and then the document.
+REMOVE_PROGRAM='$rec.allow as $allow | '$JSON_CHECKS'
 | . as $old
 | def drop($x):
     (first(range(length) as $i | select(.[$i] == $x) | $i) // null) as $i
@@ -184,12 +229,7 @@ REMOVE_PROGRAM=$JSON_CHECKS'
       then .permissions.allow |= drop($a) else . end)
   | reduce ("permissions.allow", "permissions", "PreToolUse", $key) as $c (.;
       if ($rec.created | index($c)) != null then tidy($c) else . end)
-  | {doc: ., changed: (. != $old), empty: (. == {})}'
-
-entry_json() {
-    jq -nc --arg m "${SET_MATCHER[$1]}" --arg c "${SET_COMMAND[$1]}" \
-        '{matcher: $m, hooks: [{type: "command", command: $c}]}'
-}
+  | ([. != $old, . == {}, ($rec.created | index("file")) != null, $rec.before] | @tsv), .'
 
 restore="restore it from Git (git checkout <commit> -- $RECORD); without it Fleet cannot update or remove what it added"
 
@@ -266,13 +306,14 @@ find_block() {
     local f=$1 cr=$'\r' loose_s loose_e
     local -a sa ea
     blk_s=0 blk_e=0
+    [[ $(LC_ALL=C grep -acE 'fleet:(start|end)' -- "$f" || true) != 0 ]] || return 0
     loose_s=$(LC_ALL=C grep -acF 'fleet:start' -- "$f" || true)
     loose_e=$(LC_ALL=C grep -acF 'fleet:end' -- "$f" || true)
-    mapfile -t sa < <(LC_ALL=C grep -anE "^<!-- fleet:start -->${cr}?\$" -- "$f" | cut -d: -f1 || true)
-    mapfile -t ea < <(LC_ALL=C grep -anE "^<!-- fleet:end -->${cr}?\$" -- "$f" | cut -d: -f1 || true)
+    mapfile -t sa < <(LC_ALL=C grep -anE "^<!-- fleet:start -->${cr}?\$" -- "$f" || true)
+    mapfile -t ea < <(LC_ALL=C grep -anE "^<!-- fleet:end -->${cr}?\$" -- "$f" || true)
     (( ${#sa[@]} == loose_s && ${#ea[@]} == loose_e && loose_s == loose_e && loose_s <= 1 )) || return 1
     if (( loose_s == 1 )); then
-        blk_s=${sa[0]} blk_e=${ea[0]}
+        blk_s=${sa[0]%%:*} blk_e=${ea[0]%%:*}
         (( blk_s < blk_e )) || return 1
     fi
     return 0
@@ -285,9 +326,11 @@ block_sha() { local sum; sum=$(sed -n "$2,$3p" -- "$1" | tr -d '\r' | sed '$a\' 
 
 plan_files() {
     local rel want
+    load_template_shas
     for rel in "${FILES[@]}"; do
         safe_parents "$rel" || fail "Refusing: a symbolic link or file is in the way of $rel"
-        want=$(template_sha "$rel")
+        want=${tpl_sha[$rel]-}
+        [[ -n $want ]] || fail "The template for $rel is missing"
         if [[ -L $rel ]]; then
             fail "Refusing: $rel is a symbolic link"
         elif [[ ! -e $rel ]]; then
@@ -295,7 +338,7 @@ plan_files() {
             put_kind+=(file) put_rel+=("$rel") put_arg+=("")
         elif [[ ! -f $rel ]]; then
             fail "Refusing: $rel is not a regular file"
-        elif template "$rel" | cmp -s - "$rel"; then
+        elif same_as_template "$rel"; then
             [[ -z ${rec_file[$rel]-} ]] || rec_file[$rel]=$want
             if [[ $rel == "$GUARD" && ! -x $rel ]]; then put_kind+=(chmod) put_rel+=("$rel") put_arg+=(""); fi
         elif [[ -z ${rec_file[$rel]-} ]]; then
@@ -338,32 +381,27 @@ plan_links() {
 # Adds the guard entry, and for Claude Code the allow entries, to the three settings files. The new text
 # of each file is kept in set_doc; nothing is written yet.
 plan_settings() {
-    local i f absent src out before old add
+    local i f absent src out before old
     for i in "${!SETTINGS[@]}"; do
         f=${SETTINGS[i]}
         safe_parents "$f" || fail "Refusing: a symbolic link or file is in the way of $f"
         [[ ! -L $f ]] || fail "Refusing: $f is a symbolic link"
         [[ ! -e $f || -f $f ]] || fail "Refusing: $f is not a regular file"
-        absent=true src=/dev/null jevents=1  # the stream parser counts {} as one value
+        absent=true src=/dev/null jevents=1 old=null  # the stream parser counts {} as one value
+        before=$EMPTY_SHA
         if [[ -e $f ]]; then
             absent=false src=$f
             json_problem "$f" || fail "Refusing: $f: $jmsg"
+            before=$(file_sha "$f") old=${rec_set[$f]-null}
         fi
-        out=$(jq -nc --argjson absent "$absent" --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
-            --argjson entry "$(entry_json "$i")" \
+        out=$(jq -nr --argjson absent "$absent" --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
+            --arg matcher "${SET_MATCHER[i]}" --arg command "${SET_COMMAND[i]}" \
             --argjson allow "$( ((i == 0)) && json_list "${ALLOW_ENTRIES[@]}" || echo '[]')" \
+            --argjson old "$old" --arg before "$before" \
             "$ADD_PROGRAM" -- "$src" 2>&1) || fail "Refusing: $f: ${out%%$'\n'*}"
         [[ -n $out ]] || continue
-        set_doc[$f]=$(jq '.doc' <<<"$out")
-        add=$(jq -c 'del(.doc)' <<<"$out")
-        old=${rec_set[$f]-null}
-        before=$(sha256sum <"$src")
-        [[ $absent == false ]] || old=null
-        rec_set[$f]=$(jq -ncS --argjson old "$old" --argjson add "$add" --arg before "${before%% *}" \
-            --argjson created_file "$absent" '
-            ($old // {before: $before, hook: false, allow: [], created: []}) as $o
-            | {before: $o.before, hook: ($o.hook or $add.hook), allow: ($o.allow + ($add.allow - $o.allow)),
-               created: (($o.created + $add.created + (if $created_file then ["file"] else [] end)) | unique)}')
+        rec_set[$f]=${out%%$'\n'*}
+        set_doc[$f]=${out#*$'\n'}
         put_kind+=(settings) put_rel+=("$f") put_arg+=("")
     done
 }
@@ -493,10 +531,8 @@ show_plan() {
 }
 
 warn_ignored() {
-    local rel ignored=()
-    for rel in "${put_rel[@]}" "$RECORD"; do
-        git check-ignore -q --no-index -- "$rel" 2>/dev/null && ignored+=("$rel") || true
-    done
+    local ignored
+    mapfile -d '' -t ignored < <(printf '%s\0' "${put_rel[@]}" "$RECORD" | git check-ignore -z --stdin --no-index 2>/dev/null)
     (( ${#ignored[@]} == 0 )) ||
         printf 'fleet: warning: Git ignores %s; other checkouts will not get them.\n' "${ignored[*]}" >&2
 }
@@ -555,7 +591,7 @@ init() {
             chmod 755 -- "${put_rel[i]}"
             continue
         fi
-        [[ ${put_rel[i]} != */* ]] || mkdir -p -- "${put_rel[i]%/*}"
+        [[ ${put_rel[i]} != */* || -d ${put_rel[i]%/*} ]] || mkdir -p -- "${put_rel[i]%/*}"
         mv -T -- "$STAGE/$i" "${put_rel[i]}"
     done
     rm -rf -- "$STAGE"
@@ -578,6 +614,7 @@ next_steps() {
 # post_file, post_drop and post_block, which join the record only after the files are in place.
 plan_update_files() {
     local rel want have base order=()
+    load_template_shas
     for rel in "${FILES[@]}"; do [[ $rel == .fleet/VERSION ]] || order+=("$rel"); done
     order+=(.fleet/VERSION)
     for rel in "${order[@]}"; do
@@ -596,7 +633,7 @@ plan_update_files() {
             fi
             continue
         fi
-        want=$(template_sha "$rel")
+        want=${tpl_sha[$rel]}
         if [[ ! -e $rel ]]; then
             rec_file[$rel]=$want
             put_kind+=(file) put_rel+=("$rel") put_arg+=("")
@@ -685,7 +722,7 @@ update() {
             chmod) chmod 755 -- "${put_rel[i]}"; continue ;;
             delete) rm -f -- "${put_rel[i]}"; continue ;;
         esac
-        [[ ${put_rel[i]} != */* ]] || mkdir -p -- "${put_rel[i]%/*}"
+        [[ ${put_rel[i]} != */* || -d ${put_rel[i]%/*} ]] || mkdir -p -- "${put_rel[i]%/*}"
         mv -T -- "$STAGE/$i" "${put_rel[i]}"
     done
     mv -T -- "$STAGE/record" "$RECORD"
@@ -756,7 +793,7 @@ remove_block() {
 # Takes the recorded entries out of one settings file. A file that cannot be read stays as it is, with its
 # record, and so does the guard (see guard_users).
 remove_settings() {
-    local f=$1 i res tsv changed empty before doc nl new=$STAGE/new sum
+    local f=$1 i res changed empty created before doc nl new=$STAGE/new sum
     for i in "${!SETTINGS[@]}"; do [[ ${SETTINGS[i]} == "$f" ]] && break; done
     if ! safe_parents "$f" || [[ -L $f ]]; then
         kept+=("$f (a symbolic link is on the way; its Fleet entries stay)")
@@ -769,22 +806,20 @@ remove_settings() {
         guard_users+=("$f")
         return 0
     fi
-    res=$(jq -nc --argjson absent false --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
-        --argjson entry "$(entry_json "$i")" --argjson rec "${rec_set[$f]}" \
-        --argjson allow "$(jq -c .allow <<<"${rec_set[$f]}")" "$REMOVE_PROGRAM" -- "$f" 2>&1) || {
+    res=$(jq -nr --argjson absent false --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
+        --arg matcher "${SET_MATCHER[i]}" --arg command "${SET_COMMAND[i]}" \
+        --argjson rec "${rec_set[$f]}" "$REMOVE_PROGRAM" -- "$f" 2>&1) || {
         kept+=("$f (cannot be changed: ${res%%$'\n'*}; its Fleet entries stay)")
         guard_users+=("$f")
         return 0
     }
-    tsv=$(jq -r '[.changed, .empty] | @tsv' <<<"$res")
-    IFS=$'\t' read -r changed empty <<<"$tsv"
-    if [[ $empty == true ]] && jq -e '.created | index("file")' <<<"${rec_set[$f]}" >/dev/null; then
+    IFS=$'\t' read -r changed empty created before <<<"${res%%$'\n'*}"
+    if [[ $empty == true && $created == true ]]; then
         rm -f -- "$f"
         removed+=("$f")
     elif [[ $changed == true ]]; then
         # Write back the bytes init found when the result is the same document; jq may format others.
-        before=$(jq -r .before <<<"${rec_set[$f]}")
-        doc=$(jq '.doc' <<<"$res")
+        doc=${res#*$'\n'}
         fresh_stage
         cp -p -- "$f" "$new"
         for nl in $'\n' ''; do
@@ -861,7 +896,7 @@ uninstall() {
             unset "rec_file[$rel]"
         elif [[ $rel == "$GUARD" ]] && (( ${#guard_users[@]} )); then
             kept+=("$rel (still named in ${guard_users[*]})")
-        elif [[ $rel == .fleet/VERSION || $(file_sha "$rel") == "${rec_file[$rel]}" ]] || { template_exists "$rel" && template "$rel" | cmp -s - "$rel"; }; then
+        elif [[ $rel == .fleet/VERSION || $(file_sha "$rel") == "${rec_file[$rel]}" ]] || { template_exists "$rel" && same_as_template "$rel"; }; then
             rm -f -- "$rel"
             removed+=("$rel")
             unset "rec_file[$rel]"
