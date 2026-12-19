@@ -146,6 +146,8 @@ These checks are meant to catch accidental edits by your editor or another CLI, 
 
 Use [git-cleanup](.agents/skills/git-cleanup/SKILL.md) to inventory and remove completed Git work, and [doc-update](.agents/skills/doc-update/SKILL.md) to check project documentation. To use them in another project, copy the full skill directories into its `.agents/skills/` for Codex or agy, or into `.claude/skills/` for Claude Code. [Codex skill locations][codex-skills], [Antigravity skill locations][agy-skills], [Claude Code skills][claude-skills].
 
+[lean-tests](.agents/skills/lean-tests/SKILL.md) makes this repository's test suite faster and smaller. Its commands are specific to Harness Fleet, so adapt them before using it elsewhere.
+
 ## Contributing
 
 Run `python3 -B -m unittest discover -s tests -v` from the repository root. See [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) for reporting guidance. The toolkit is licensed under the [Apache License 2.0](LICENSE).
