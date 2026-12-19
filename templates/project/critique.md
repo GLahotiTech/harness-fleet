@@ -1,0 +1,1 @@
+<!-- Write this project's own critique rules here, such as what a plan must cover. They are added to Fleet's critique prompt. Fleet reads this file from the default branch, not from the checkout. One-line comments are ignored. -->

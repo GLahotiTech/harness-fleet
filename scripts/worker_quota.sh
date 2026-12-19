@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
 # Read the available quota before launching a worker task.
 #
-# Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model]
+# Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model [family]]
 #
 # A run that starts on an empty quota dies half way and the task is done again, so the launchers
 # refuse to start unless every window that applies to the model has more than <min_percent> left.
 # Windows (all read-only queries, no model call):
-#   agy     `agy usage --json`: the model group (Gemini, or Claude and GPT); skip disabled windows
+#   agy     `agy usage --json`: the model group, by the model's family in the registry (gemini, else Claude
+#           and GPT); skip disabled windows
 #   codex   app-server `account/rateLimits/read`: the 5 h and the weekly window
 #   claude  `claude -p /usage`: session and weekly windows that apply to the model.
 #           CLAUDE_CODE_OAUTH_TOKEN in the environment selects the worker account.
+#
+# With --list (worker_quota.sh --list <tool> <binary>) it prints every window of the CLI instead, one per
+# line on stdout: name, percent left (a whole number or "unknown") and reset, separated by tabs. No window is
+# filtered by model, and a CLI that runs out of time exits 5, not 4.
 #
 # Exit 0 for enough left, 3 for too little left, 4 if the quota could not be read, or 1 for wrong
 # usage. The one-line answer goes to stderr. INT, TERM and HUP stop the CLI and exit 130, 143, 129.
@@ -25,13 +30,14 @@ export LC_ALL=C
 exec {report}>&2 2>/dev/null
 
 usage() {
-    printf 'Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model]\n' >&"$report"
+    printf 'Usage: worker_quota.sh [--list] <agy|claude|codex> <binary> <min_percent> [model [family]]\n' >&"$report"
     exit 1
 }
 
+# unreadable <reason> [code]: the code is only used with --list, where 5 means out of time.
 unreadable() {
     printf '%s quota unreadable: %s\n' "$tool" "$1" >&"$report"
-    exit 4
+    exit $((listing ? ${2-4} : 4))
 }
 
 dir=
@@ -59,8 +65,14 @@ interrupted() {
     exit "$1"
 }
 
-(($# == 3 || $# == 4)) || usage
-tool=$1 binary=$2 minimum=$3 model=${4-}
+listing=0
+if [[ "${1-}" == --list ]]; then
+    (($# == 3)) || usage
+    listing=1
+    set -- "$2" "$3" 0
+fi
+(($# >= 3 && $# <= 5)) || usage
+tool=$1 binary=$2 minimum=$3 model=${4-} family=${5-}
 [[ "$tool" == @(agy|claude|codex) && "$minimum" =~ ^[0-9]{1,3}$ ]] || usage
 minimum=$((10#$minimum))
 
@@ -97,7 +109,7 @@ run_cli() {
     # Whether it finished or ran out of time, leave none of its children behind.
     kill -KILL -- "-$!"
     reaped=1
-    ((code != 124 && code != 137)) || unreadable "the CLI did not finish in time"
+    ((code != 124 && code != 137)) || unreadable "the CLI did not finish in time" 5
     ((code == 0)) || unreadable "the CLI exited $code"
 }
 
@@ -107,7 +119,8 @@ number='def number: type == "number" and isfinite and (isnan | not);'
 
 agy_windows() {
     local wanted=Gemini
-    [[ "$model" != claude-* ]] || wanted=Claude
+    [[ -z "$family" || "$family" == gemini ]] || wanted=Claude
+    ((!listing)) || wanted=
     run_cli usage --json
     windows=$(jq -cs --arg wanted "$wanted" "$number"'
         if length != 1 or (.[0].command.data.groups | type) != "array" then error("no groups") else . end
@@ -123,13 +136,13 @@ agy_windows() {
 
 claude_windows() {
     run_cli -p /usage
-    windows=$(jq -Rc --arg model "$model" "$number"'
+    windows=$(jq -Rc --arg model "$model" --argjson list "$listing" "$number"'
         capture("^\\s*(?<name>Current [^:]+):\\s*(?<used>[^ %]*)% used(?<rest>.*)")
         | (.name | ascii_downcase) as $name
-        | select(["opus", "sonnet", "haiku", "fable"]
+        | select($list == 1 or (["opus", "sonnet", "haiku", "fable"]
             | any(. as $family | ($name | contains($family))
                 and ($model | ascii_downcase | contains($family) | not))
-            | not)
+            | not))
         | {name,
            left: (.used | if test("^[0-9]+(\\.[0-9]+)?$") then 100 - tonumber else null end),
            reset: ((.rest | capture("resets (?<at>.*)$") | .at) // "")}' "$dir/out") ||
@@ -174,7 +187,7 @@ codex_windows() {
         done
         buffer+=$chunk
         [[ -z "$answer" ]] || break
-        ((${EPOCHREALTIME/./} < deadline)) || unreadable "codex app-server did not answer in time"
+        ((${EPOCHREALTIME/./} < deadline)) || unreadable "codex app-server did not answer in time" 5
         ((${#buffer} <= 1048576)) || unreadable "codex app-server sent too long a line"
         ((alive || got)) || unreadable "codex app-server closed before it answered"
     done
@@ -197,6 +210,14 @@ codex_windows() {
 }
 
 "${tool}_windows"
+
+if ((listing)); then
+    jq -r '[.name, (.left | if type == "number" then round | tostring else "unknown" end),
+            (.reset | if . == null or . == "" then "unknown" else tostring end)]
+           | map(gsub("[[:cntrl:]]"; " ")) | @tsv' <<<"$windows" | grep . ||
+        unreadable "no window found"
+    exit 0
+fi
 
 # Round away float noise, so that a window exactly at the minimum counts as low. A low window refuses
 # the run even if another one could not be read.

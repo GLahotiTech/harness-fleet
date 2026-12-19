@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
     def make_repo(self, name, files=None):
         repo = self.root / name
         repo.mkdir()
-        self.git("init", "-qb", "trunk", cwd=repo)
+        self.git("init", "-qb", "main", cwd=repo)
         (repo / "README").write_text("readme\n")
         (repo / "sub").mkdir()
         (repo / "sub" / "file").write_text("x\n")
@@ -585,6 +585,9 @@ class Rules(unittest.TestCase):
     fake_workers = test_setup.PortableSetup.fake_workers
 
     def prepare(self, rules=None, mode_bits=None):
+        # The branch starts before the rules, so that an unusable .fleet on the default branch does not
+        # stop `fleet tree new`, which reads .fleet/config from there.
+        self.create_worktree()
         for rel, body in (rules or {}).items():
             path = self.repo / rel
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -594,7 +597,6 @@ class Rules(unittest.TestCase):
                 path.write_bytes(body)
         self.git("add", "-A")
         self.git("commit", "-qm", "rules", "--allow-empty")
-        self.create_worktree()
         self.fake_workers()
         dump = self.repo.parent / "dump.json"
         wrapper = self.bin / "bwrap"
@@ -617,8 +619,10 @@ print(json.dumps({{"status": "SUCCESS", "response": "done"}}))
 
     def test_base_rules_are_added_and_branch_rules_are_not(self):
         dump = self.prepare({".fleet/prompts/review.md": b"BASE RULES\n", ".fleet/prompts/adversarial.md": b"BASE ATTACK\n"})
+        (self.tree / ".fleet/prompts").mkdir(parents=True)
         (self.tree / ".fleet/prompts/review.md").write_text("BRANCH RULES\n")
-        self.git("commit", "-qam", "weaken", cwd=self.tree)
+        self.git("add", "-A", cwd=self.tree)
+        self.git("commit", "-qm", "weaken", cwd=self.tree)
         r = self.review()
         self.assertEqual(r.returncode, 0, r.stderr)
         text = self.prompt(dump)

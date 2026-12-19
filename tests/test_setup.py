@@ -82,7 +82,7 @@ class PortableSetup(unittest.TestCase):
             "GIT_COMMITTER_EMAIL": "fixture@example.com",
             "WORKER_QUOTA_MIN": "0",
         }
-        self.git("init", "-qb", "trunk", f"--object-format={self.object_format}")
+        self.git("init", "-qb", "main", f"--object-format={self.object_format}")
         (self.repo / "tracked.txt").write_text("base\n")
         (self.repo / ".gitignore").write_text("ignored.txt\n")
         self.git("add", ".")
@@ -275,13 +275,13 @@ for reply in replies:
 
     def test_remote_default_and_explicit_review_base(self):
         self.prepare_worker()
-        remote = self.git("rev-parse", "HEAD", cwd=self.tree)
-        self.git("update-ref", "refs/remotes/origin/trunk", remote)
-        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+        remote = self.git("rev-parse", "HEAD~1", cwd=self.tree)
+        self.git("update-ref", "refs/remotes/origin/main", remote)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
         self.env["FAKE_BASE"] = remote
         self.script("agy.sh", "review", self.tree)
         self.env["FAKE_BASE"] = self.git("rev-parse", "HEAD")
-        self.script("agy.sh", "review", self.tree, "--base", "trunk")
+        self.script("agy.sh", "review", self.tree, "--base", "main")
 
     def test_concurrent_change_keeps_patch_without_applying(self):
         self.prepare_worker()
@@ -534,9 +534,9 @@ exit $code
         self.create_worktree()
         self.assertEqual(self.script("worktree.sh", self.repo, "sample", check=False).returncode, 2)
 
-    def test_review_requires_a_linked_worktree(self):
-        result = self.script("agy.sh", "review", self.repo, check=False)
-        self.assertNotEqual(result.returncode, 0)
+    def test_a_writing_task_requires_a_linked_worktree(self):
+        result = self.script("agy.sh", "task", self.repo, self.brief, check=False)
+        self.assertEqual(result.returncode, 2)
         self.assertIn("linked worktree", result.stderr)
 
     def test_secret_like_worker_output_is_refused(self):

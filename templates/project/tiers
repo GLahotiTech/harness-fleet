@@ -1,0 +1,8 @@
+# This project's changes to Fleet's model registry. Run `fleet models` to see the result.
+# Fleet reads this file from the default branch's last commit, so a change counts once it is merged.
+# One model per line: <cli> <model> <family> <tier> <effort> [default]
+#   cli: claude, codex or agy.  family: claude, gpt or gemini.  tier: entry, general, expert or sota.
+#   effort: - for claude and codex. For agy it is low, medium or high, from the model name; - if unknown.
+#   default: this model is what --tier picks for its tier.
+# A line for a model Fleet already knows replaces Fleet's line. To switch a model off: <cli> <model> off
+# Names use letters, digits, . _ and - only.
