@@ -235,18 +235,20 @@ class UpdateTests(tps.Base):
     def phase_three(self):
         """Turn the project into one that Phase 3 set up: no tiers file, no models entries."""
         rules = self.repo / ".codex/rules/fleet-command.rules"
-        old = rules.read_text().replace(', "models"', "")
+        old = rules.read_text().replace(', "models", "quota"', "")
         rules.write_text(old)
         (self.repo / TIERS).unlink()
-        entry = "Bash(fleet models *)"
+        entries = ["Bash(fleet models *)", "Bash(fleet quota *)"]
         settings = self.repo / ".claude/settings.json"
         data = json.loads(settings.read_text())
-        data["permissions"]["allow"].remove(entry)
+        for entry in entries:
+            data["permissions"]["allow"].remove(entry)
         settings.write_text(json.dumps(data, indent=2) + "\n")
         record = self.record()
         del record["files"][TIERS]
         record["files"][".codex/rules/fleet-command.rules"] = hashlib.sha256(old.encode()).hexdigest()
-        record["settings"][".claude/settings.json"]["allow"].remove(entry)
+        for entry in entries:
+            record["settings"][".claude/settings.json"]["allow"].remove(entry)
         before = hashlib.sha256(settings.read_bytes()).hexdigest()
         (self.repo / ".fleet/installed.json").write_text(json.dumps(record, indent=2) + "\n")
         return before
@@ -257,8 +259,10 @@ class UpdateTests(tps.Base):
         self.assertEqual(out.returncode, 0, out.stderr + out.stdout)
         self.assertTrue((self.repo / TIERS).exists())
         self.assertIn("Bash(fleet models *)", json.loads((self.repo / ".claude/settings.json").read_text())["permissions"]["allow"])
-        self.assertIn('"models"', (self.repo / ".codex/rules/fleet-command.rules").read_text())
+        self.assertIn('"models", "quota"', (self.repo / ".codex/rules/fleet-command.rules").read_text())
         self.assertIn('"command(fleet models)"', out.stdout)
+        self.assertIn('"command(fleet quota)"', out.stdout)
+        self.assertIn("Bash(fleet quota *)", json.loads((self.repo / ".claude/settings.json").read_text())["permissions"]["allow"])
         self.assertIn(TIERS, self.record()["files"])
         self.assertIn("Bash(fleet models *)", self.record()["settings"][".claude/settings.json"]["allow"])
         self.assertIn("up to date", self.update())

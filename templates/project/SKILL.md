@@ -23,6 +23,7 @@ fleet review <claude|codex|agy> [--base <ref>] [--goal <text>]
 fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--] [focus text]
 fleet task <claude|codex|agy> <brief.md> [--read-only]
 fleet models                                  # the models, tiers and defaults, with this project's changes
+fleet quota                                   # the limits left on each CLI and the tiers they affect; no model is called
 fleet doctor
 ```
 

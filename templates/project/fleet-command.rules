@@ -1,2 +1,2 @@
 # Written by `fleet init`. Lets an agent run these fleet commands without asking. init, update and uninstall still ask.
-prefix_rule(pattern=["fleet", ["task", "review", "attack", "tree", "doctor", "version", "models"]], decision="allow")
+prefix_rule(pattern=["fleet", ["task", "review", "attack", "tree", "doctor", "version", "models", "quota"]], decision="allow")

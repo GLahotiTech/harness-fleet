@@ -104,3 +104,40 @@ declare -gA install_command=(
     [codex]='curl -fsSL https://chatgpt.com/codex/install.sh | sh'
     [agy]='curl -fsSL https://antigravity.google/cli/install.sh | bash'
 )
+
+# The Claude account the runs use: CLAUDE_TOKEN_FILE, else ~/.claude/worker-oauth-token, else the login.
+# Sets token_file and oauth_token (both empty without a token file). On a problem it sets
+# token_problem and returns 1. Used by claude.sh and fleet quota, so both read the same account.
+claude_token() {
+    token_file= oauth_token= token_problem=
+    if [[ -n "${CLAUDE_TOKEN_FILE+x}" ]]; then
+        [[ -f "$CLAUDE_TOKEN_FILE" ]] || { token_problem="CLAUDE_TOKEN_FILE does not exist: $CLAUDE_TOKEN_FILE"; return 1; }
+        token_file=$CLAUDE_TOKEN_FILE
+    elif [[ -f "$HOME/.claude/worker-oauth-token" ]]; then
+        token_file=$HOME/.claude/worker-oauth-token
+    fi
+    [[ -n "$token_file" ]] || return 0
+    oauth_token=$(<"$token_file") || { token_problem="Cannot read the token file: $token_file"; return 1; }
+    oauth_token=${oauth_token%"${oauth_token##*[![:space:]]}"}
+    [[ -n "$oauth_token" ]] || { token_problem="Token file is empty: $token_file"; return 1; }
+}
+
+# How to ask each CLI whether it is logged in, shared by vendor_login.sh and fleet quota.
+declare -gA status_args=([claude]='auth status' [codex]='login status' [agy]='login --status')
+
+# check_status <binary> <cli>: print in, out or unknown. The output is discarded, since it can hold account
+# details. FLEET_LOGIN_TIMEOUT (seconds) is for tests only.
+# It waits for the check in the background, so that a trap in the caller (TERM) runs at once; the caller
+# can stop it through status_child.
+check_status() {
+    local code=0
+    # shellcheck disable=SC2086
+    timeout -k 2 "${FLEET_LOGIN_TIMEOUT:-10}" "$1" ${status_args[$2]} </dev/null >/dev/null 2>&1 &
+    status_child=$!
+    wait "$status_child" || code=$?
+    case "$code" in
+        0) echo in ;;
+        1) echo out ;;
+        *) echo unknown ;;
+    esac
+}

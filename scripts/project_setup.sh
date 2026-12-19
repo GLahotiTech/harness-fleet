@@ -41,7 +41,7 @@ SET_COMMAND=(
 # Containers a settings file can have that init may have created, outermost first.
 SET_CONTAINERS=(file hooks portable-edit-guard PreToolUse permissions permissions.allow)
 # Commands an agent may run without asking. init, update and uninstall are not among them.
-ALLOWED=(task review attack tree doctor version models)
+ALLOWED=(task review attack tree doctor version models quota)
 
 fail() { printf 'fleet: %s\n' "$*" >&2; exit 2; }
 

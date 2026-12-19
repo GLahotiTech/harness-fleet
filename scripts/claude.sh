@@ -92,21 +92,10 @@ parse_worker_timeout CLAUDE_TIMEOUT
 claude_bin=$(worker_binary claude "${CLAUDE_BIN:-}") ||
     fail "Expected a native claude executable on PATH or at CLAUDE_BIN"
 
-token_file=
-oauth_token=
 creds=
-if [[ -n "${CLAUDE_TOKEN_FILE+x}" ]]; then
-    [[ -f "$CLAUDE_TOKEN_FILE" ]] || fail "CLAUDE_TOKEN_FILE does not exist: $CLAUDE_TOKEN_FILE"
-    token_file=$CLAUDE_TOKEN_FILE
-elif [[ -f "$HOME/.claude/worker-oauth-token" ]]; then
-    token_file=$HOME/.claude/worker-oauth-token
-fi
+claude_token || fail "$token_problem"
 
-if [[ -n "$token_file" ]]; then
-    oauth_token=$(<"$token_file")
-    oauth_token=${oauth_token%"${oauth_token##*[![:space:]]}"}
-    [[ -n "$oauth_token" ]] || fail "Token file is empty: $token_file"
-else
+if [[ -z "$token_file" ]]; then
     creds=$HOME/.claude/.credentials.json
     [[ -f "$creds" ]] || fail "claude is not logged in: $creds is missing"
 fi
