@@ -84,7 +84,7 @@ fleet config critical rm 'src/auth/*'
 
 A glob matches a whole path, and `*` also matches `/`, so this covers everything below `src/auth`. `add` warns when no tracked file matches.
 
-A review that touches a critical path, or has `--strict`, uses an Expert model at high effort. Lower choices are refused. The run prints the paths that caused it, counts both sides of a rename, and warns when `--base` leaves out a critical change. It ends by asking for a second review by another model family. Start that one yourself.
+A review that touches a critical path, or has `--strict`, uses an Expert model at high effort. Lower choices are refused. The run prints the paths that caused it, counts both sides of a rename, and warns when `--base` leaves out a critical change. It ends by asking for a second review by another model family. Fleet does not start that one: you or your agent run the command it prints.
 
 ## Project settings
 
@@ -138,7 +138,7 @@ Before each run Fleet asks the CLI for its limits, without calling a model. It r
 
 `fleet quota` shows all limits of all installed CLIs: percent left, reset time, and the tiers they affect. It exits with 0 if at least one CLI answered. Each query may take 60 seconds (`WORKER_QUOTA_SECONDS`). Claude's limits are those of the [account that the workers use](install.md#how-fleet-finds-the-clis-and-their-logins).
 
-Every run saves its step: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, and `--from <cli>` takes the newest step of that CLI.
+Every run saves its step: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI.
 
 - It starts from the beginning and does not continue a half-done run.
 - The brief is the saved text, even if the file changed. You are told when `HEAD` has moved.

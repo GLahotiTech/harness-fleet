@@ -4,7 +4,7 @@ Claude Code, Codex and Antigravity do tasks for each other and review each other
 
 You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, which starts another vendor's coding agent in a sandbox, on a copy of your repository. You get back a review or a checked patch.
 
-**For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). With models of only one family Fleet runs, but its reviews are not independent.
+**For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but a review is only independent when its model comes from another AI lab. macOS and Windows are not supported.
 
 More than 2,500 commits have been made with this workflow.
 
@@ -19,7 +19,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
 
 ## Quick start
 
-1. Install the packages Fleet needs, then Fleet itself. You also need at least one of the CLIs, installed and logged in.
+1. Install the packages Fleet needs, then Fleet itself. The CLIs you want to use must be installed and logged in.
 
    ```sh
    sudo apt-get update
@@ -30,7 +30,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
    fleet doctor --fix   # checks your computer and prints what to fix
    ```
 
-2. Set up a project. From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself.
+2. Set up a project. From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself. `fleet init` adds a skill, a guard, permissions and a `.fleet/` directory.
 
    ```sh
    cd my-project
@@ -92,6 +92,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 - [FAQ](docs/faq.md)
 - Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md), [safety](docs/safety.md)
+- [Architecture](docs/architecture.md): how it works inside
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
 - [Design](docs/design.md) and [launch plan](docs/plan.md): where Fleet is going
 - [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md), [Apache License 2.0](LICENSE)

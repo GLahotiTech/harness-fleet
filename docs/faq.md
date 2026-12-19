@@ -56,7 +56,7 @@ Give it a copy instead of the original. Fleet runs the agent in a sandbox on a t
 
 ### Can an AI coding agent read my `.env` file and other secrets?
 
-A Fleet worker does not get files that Git ignores, and new files with names like `.env` are left out. It can read any secret that was ever committed, and its own login. So keep secrets out of Git, and list your secret files in `.gitignore`. [The exact rules](safety.md#secrets).
+A Fleet worker does not get files that Git ignores, and new files with names like `.env` are not copied to it. It can read any secret that was ever committed, and its own login. So keep secrets out of Git, and list your secret files in `.gitignore`. [The exact rules](safety.md#secrets).
 
 ### Where does my code go?
 
