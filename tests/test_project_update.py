@@ -31,9 +31,9 @@ class UpdateTests(tps.Base):
         self.repo = self.make_repo("proj", {"CLAUDE.md": b"Rules.\n"})
         self.ok("init", cwd=self.repo)
 
-    def run_new(self, *args, cwd=None):
+    def run_new(self, *args, cwd=None, **env):
         return subprocess.run(
-            [str(self.engine / "bin" / "fleet"), *args], cwd=cwd or self.repo, env=self.env,
+            [str(self.engine / "bin" / "fleet"), *args], cwd=cwd or self.repo, env={**self.env, **env},
             capture_output=True, text=True, timeout=120,
         )
 
@@ -183,32 +183,14 @@ class UpdateTests(tps.Base):
         self.tpl_edit("project/review.md", "<!-- new review rules -->\n")
         self.tpl_edit("project/block.md", self.new_block())
         (self.engine / "templates/project/fleet-command.rules").unlink()
-        fake = self.root / "fakebin"
-        fake.mkdir()
-        for name in ("mv", "rm"):
-            (fake / name).write_text(tps.FAKE_COMMAND.replace("@NAME@", name))
-            (fake / name).chmod(0o755)
-        self.env["PATH"] = f"{fake}:{self.env['PATH']}"
-        count = self.root / "count"
-        whole = self.root / "whole"
-        shutil.copytree(self.repo, whole, symlinks=True)
-        self.assertEqual(self.run_new("update", "--project", cwd=whole).returncode, 0)
+        self.fake_commands()
+        whole, states = self.kill_points(
+            self.repo, lambda cwd, **env: self.run_new("update", "--project", cwd=cwd, **env), 6
+        )
         done = tps.snapshot(whole)
-        for n in range(1, 60):
+        for n, run in enumerate(states, 1):
             with self.subTest(kill_at=n):
-                run, removal = self.root / "run", self.root / "removal"
-                for path in (run, removal):
-                    shutil.rmtree(path, ignore_errors=True)
-                shutil.copytree(self.repo, run, symlinks=True)
-                count.write_text("0")
-                self.env.update(FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
-                r = self.run_new("update", "--project", cwd=run)
-                del self.env["FAKE_MV_COUNT"], self.env["FAKE_MV_KILL_AT"]
-                if r.returncode == 0:
-                    self.assertEqual(tps.snapshot(run), done)
-                    self.assertGreater(n, 6)
-                    break
-                self.assertEqual(r.returncode, -9, r.stderr)
+                removal = self.root / f"removal-{n}"
                 shutil.copytree(run, removal, symlinks=True)
                 again = self.run_new("update", "--project", cwd=run)
                 self.assertEqual(again.returncode, 0, again.stderr)
@@ -216,8 +198,6 @@ class UpdateTests(tps.Base):
                 gone = self.run_new("uninstall", "--project", cwd=removal)
                 self.assertEqual(gone.returncode, 0, gone.stderr)
                 self.assertEqual(tps.snapshot(removal), before)
-        else:
-            self.fail("update never finished")
 
     def test_init_names_update(self):
         self.tpl_edit("project/review.md", "<!-- new review rules -->\n")

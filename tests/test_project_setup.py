@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -87,6 +88,8 @@ class Base(unittest.TestCase):
         repo = self.root / name
         repo.mkdir()
         self.git("init", "-qb", "main", cwd=repo)
+        # Git would otherwise start maintenance in the background, which changes .git while a test copies it.
+        self.git("config", "maintenance.auto", "false", cwd=repo)
         (repo / "README").write_text("readme\n")
         (repo / "sub").mkdir()
         (repo / "sub" / "file").write_text("x\n")
@@ -117,6 +120,37 @@ class Base(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertEqual(snapshot(cwd), before, "a refused run wrote something")
         return r
+
+    def fake_commands(self):
+        """Put the fake `mv` and `rm` first on PATH. They share one counter, so a run can stop at any call."""
+        fake = self.root / "fakebin"
+        fake.mkdir()
+        for name in ("mv", "rm"):
+            (fake / name).write_text(FAKE_COMMAND.replace("@NAME@", name))
+            (fake / name).chmod(0o755)
+        self.env["PATH"] = f"{fake}:{self.env['PATH']}"
+
+    def kill_points(self, start, command, at_least):
+        """Run command(cwd, **env) once on a copy of start; return the finished copy and, for each `mv` and `rm`,
+        the project as a kill at that call leaves it. Real kills at three calls show that the copies are right."""
+        record, whole, count = self.root / "recorded", self.root / "whole", self.root / "count"
+        record.mkdir()
+        shutil.copytree(start, whole, symlinks=True)
+        count.write_text("0")
+        r = command(whole, FAKE_MV_COUNT=str(count), FAKE_MV_RECORD=str(record))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        total = int(count.read_text())
+        self.assertGreaterEqual(total, at_least, "the fake commands did not see enough calls")
+        states = [record / str(n) for n in range(1, total + 1)]
+        self.assertEqual({p.name for p in record.iterdir()}, {p.name for p in states})
+        for n in sorted({1, (total + 1) // 2, total}):
+            killed = self.root / f"killed-{n}"
+            shutil.copytree(start, killed, symlinks=True)
+            count.write_text("0")
+            r = command(killed, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
+            self.assertEqual(r.returncode, -9, r.stderr)
+            self.assertEqual(snapshot(killed), snapshot(states[n - 1]), f"a kill at call {n} leaves something else")
+        return whole, states
 
     def init(self, repo):
         return self.ok("init", cwd=repo)
@@ -231,6 +265,15 @@ class InitAndUninstall(Base):
         self.assertTrue((repo / ".fleet/installed.json").is_file())
         self.ok("uninstall", "--project", cwd=repo / "sub")
         self.assertEqual(snapshot(repo), before)
+
+    def test_ignored_paths_are_named(self):
+        ignored = {".claude/settings.json", ".fleet/VERSION", ".fleet/installed.json"}
+        repo = self.make_repo("ignoring", {".gitignore": "".join(f"/{rel}\n" for rel in sorted(ignored)).encode()})
+        warning = r"(?m)^fleet: warning: Git ignores (.*); other checkouts will not get them\.$"
+        found = re.search(warning, self.ok("init", cwd=repo).stderr)
+        self.assertIsNotNone(found)
+        self.assertEqual(sorted(found[1].split(" ")), sorted(ignored))
+        self.assertNotRegex(self.ok("init", cwd=self.make_repo("plain")).stderr, warning)
 
     def test_uninstall_without_install(self):
         repo = self.make_repo("repo")
@@ -514,6 +557,11 @@ n=0
 [ ! -e "$FAKE_MV_COUNT" ] || read -r n <"$FAKE_MV_COUNT"
 n=$((n + 1))
 echo "$n" >"$FAKE_MV_COUNT"
+# The project as a kill at this call would leave it. A failed copy must not go unnoticed.
+if [ -n "$FAKE_MV_RECORD" ] && ! cp -a -- . "$FAKE_MV_RECORD/$n"; then
+    kill -9 "$PPID"
+    exit 1
+fi
 if [ "$n" = "$FAKE_MV_KILL_AT" ]; then
     kill -9 "$PPID"
     exit 1

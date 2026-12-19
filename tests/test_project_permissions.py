@@ -201,6 +201,22 @@ class Existing(Permissions):
         self.assertFalse((repo / CLAUDE).exists())
         self.assertFalse((repo / AGY).exists())
 
+    def test_settings_nested_too_deeply_are_never_rewritten(self):
+        # jq would replace the inner values by a marker and still succeed.
+        for depth in (251, 257, 1000):
+            with self.subTest(depth=depth):
+                deep = ('{"a":' + "[" * depth + "]" * depth + "}").encode()
+                repo = self.make_repo(f"init-{depth}", {CLAUDE: deep})
+                self.assertIn("nested too deeply", self.refused("init", cwd=repo).stderr)
+                repo = self.make_repo(f"uninstall-{depth}")
+                self.init(repo)
+                settings = json.loads((repo / CLAUDE).read_text())
+                (repo / CLAUDE).write_text(json.dumps(settings)[:-1] + ', "a":' + "[" * depth + "]" * depth + "}")
+                edited = (repo / CLAUDE).read_bytes()
+                self.assertIn("nested too deeply", self.uninstall(repo).stdout)
+                self.assertEqual((repo / CLAUDE).read_bytes(), edited)
+                self.assertTrue((repo / GUARD).exists())
+
     def test_settings_that_cannot_be_read_stay_and_keep_the_guard(self):
         repo = self.made("repo", {CLAUDE: '{"keep": 1}'})
         self.init(repo)
