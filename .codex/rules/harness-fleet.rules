@@ -12,6 +12,7 @@ prefix_rule(
             "scripts/codex.sh",
             "scripts/config.sh",
             "scripts/doctor.sh",
+            "scripts/handoff.sh",
             "scripts/project.sh",
             "scripts/project_setup.sh",
             "scripts/quota.sh",

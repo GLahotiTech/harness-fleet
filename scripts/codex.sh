@@ -32,6 +32,7 @@ parse_worker_args "$@"
 select_model codex
 
 parse_worker_timeout CODEX_TIMEOUT
+save_step codex
 
 codex_bin=$(worker_binary codex "${CODEX_BIN:-}") ||
     fail "Expected a native codex executable on PATH or at CODEX_BIN"

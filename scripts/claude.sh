@@ -89,6 +89,7 @@ parse_worker_args "$@"
 select_model claude
 
 parse_worker_timeout CLAUDE_TIMEOUT
+save_step claude
 
 claude_bin=$(worker_binary claude "${CLAUDE_BIN:-}") ||
     fail "Expected a native claude executable on PATH or at CLAUDE_BIN"

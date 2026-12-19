@@ -26,6 +26,7 @@ fleet task <claude|codex|agy> <brief.md> [--read-only]
 fleet models                                  # the models, tiers and defaults, with this project's changes
 fleet quota                                   # the limits left on each CLI and the tiers they affect; no model is called
 fleet config critical <add|rm|ls> [<glob>]     # paths that need a strict review, in .fleet/config
+fleet handoff <claude|codex|agy> [--from <cli>] [--sota]   # run the saved step of the last run on another CLI
 fleet doctor
 ```
 
@@ -36,6 +37,7 @@ fleet doctor
 - `critique` takes a plan file and returns concrete gaps in it. It sees the checkout as it is now, uncommitted and new files included. Use it before you build.
 - `--tier entry|general|expert|sota` and `--effort low|medium|high` choose the model and effort on `task`, `review`, `attack` and `critique`. Defaults: General (Expert for `attack`) at medium effort. SOTA also needs `--sota`; ask the maintainer first. `.fleet/tiers` changes the model list.
 - A `review` whose diff changes a critical path of `.fleet/config`, or that has `--strict`, runs an Expert model at high effort and prints the paths that caused it; a lower tier or effort is refused. A strict review ends by asking for a second one from another family: run it. `fleet config critical add|rm|ls <glob>` edits the list in this checkout, and a change counts once it is merged. Do not edit `.fleet/config` to avoid a strict review.
+- `handoff` takes the step that the newest run saved (or that of `--from`), shows how it ended, and runs it on the CLI you name at the same tier, with the same brief, base, goal and focus. Use it when a run is refused for quota or login. The same CLI is refused, SOTA needs `--sota` again, and a read-only task stays read-only. An effort that was not chosen follows the new CLI's default.
 - A run takes minutes. Use a long timeout or run it in the background and wait for it. Do not start the same run twice.
 
 ## Write a brief

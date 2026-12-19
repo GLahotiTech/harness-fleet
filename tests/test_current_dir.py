@@ -45,15 +45,24 @@ CLIS = ("claude", "codex", "agy")
 
 
 def snapshot(root):
-    """Everything under root, .git included: path, type, mode, size, mtime and content."""
+    """Everything under root, .git included: path, type, mode, size, mtime and content.
+
+    Fleet's saved step (.git/fleet-handoff) is the one allowed change: it is left out, and so are the
+    size and mtime of the .git directory that holds it.
+    """
     state = {}
     for base, dirs, files in os.walk(root):
+        if "fleet-handoff" in dirs:
+            dirs.remove("fleet-handoff")
         for name in dirs + files:
             path = Path(base, name)
             info = path.lstat()
             digest = ""
             if path.is_file() and not path.is_symlink():
                 digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if path == Path(root, ".git"):
+                state[".git"] = (info.st_mode,)
+                continue
             state[str(path.relative_to(root))] = (info.st_mode, info.st_size, info.st_mtime_ns, digest)
     return state
 
