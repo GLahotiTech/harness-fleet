@@ -25,8 +25,9 @@
 # jq reads the payload. It accepts some malformed values, such as 01 or text that is not UTF-8. In a
 # target such text is refused; in other fields it is ignored, because only the targets decide.
 #
-# Installed into a project by scripts/install-hooks.sh, which copies this file unchanged and
-# registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json.
+# Installed into a project by `fleet init`, which copies this file unchanged to .fleet/hooks/ and
+# registers it in .claude/settings.json, .codex/hooks.json and .agents/hooks.json. It must sit two
+# directories below the checkout root.
 set -u
 export LC_ALL=C
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE

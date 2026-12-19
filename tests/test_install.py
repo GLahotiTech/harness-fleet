@@ -463,7 +463,7 @@ class Uninstall(InstallBase):
         r = self.pipe(args=["--uninstall"])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(snapshot(self.home), {})
-        self.assertIn("install-hooks.sh", r.stdout)
+        self.assertIn("fleet uninstall --project", r.stdout)
 
     def test_fleet_uninstall_removes_its_own_engine(self):
         self.assertEqual(self.pipe().returncode, 0)

@@ -12,26 +12,49 @@ engine=${script%/*/*}
 tpl=$engine/templates/project
 version=${FLEET_VERSION:-unknown}
 
-FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/VERSION)
+GUARD=.fleet/hooks/portable-edit-guard.sh
+FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/VERSION
+    "$GUARD" .codex/rules/fleet-command.rules)
 LINKS=(.claude/skills/fleet .agents/skills/fleet)
 LINK_TARGET=../../.fleet/skills/fleet
-DIRS=(.fleet .fleet/skills .fleet/skills/fleet .fleet/prompts .claude .claude/skills .agents .agents/skills)
+DIRS=(.fleet .fleet/skills .fleet/skills/fleet .fleet/prompts .fleet/hooks .claude .claude/skills .agents .agents/skills
+    .codex .codex/rules)
 NAMES=(CLAUDE.md AGENTS.md)
 RECORD=.fleet/installed.json
 STAGE=.fleet/.tmp
 
+# Settings files that get the edit guard (and for Claude Code the allow entries). Each has the key that
+# holds PreToolUse, the matcher of the guard entry and the command that runs the guard.
+find_root='root=$(git rev-parse --show-toplevel 2>/dev/null) && [ -n "$root" ]'
+SETTINGS=(.claude/settings.json .codex/hooks.json .agents/hooks.json)
+SET_KEY=(hooks hooks portable-edit-guard)
+SET_MATCHER=('^(Edit|Write|NotebookEdit)$' '^apply_patch$' '^(write_file|edit_file)$')
+SET_COMMAND=(
+    "\"\$CLAUDE_PROJECT_DIR/$GUARD\" || exit 2"
+    "$find_root && \"\$root/$GUARD\" || exit 2"
+    "$find_root && \"\$root/$GUARD\" --agy || printf '%s\\n' '{\"decision\":\"deny\",\"reason\":\"Blocked: edit guard unavailable\"}'"
+)
+# Containers a settings file can have that init may have created, outermost first.
+SET_CONTAINERS=(file hooks portable-edit-guard PreToolUse permissions permissions.allow)
+# Commands an agent may run without asking. init, update and uninstall are not among them.
+ALLOWED=(task review attack tree doctor version)
+
 fail() { printf 'fleet: %s\n' "$*" >&2; exit 2; }
 
 # What the record says init created. Keys are paths from the lists above and nothing else.
+declare -A rec_set=() set_doc=()
 declare -A rec_file=() rec_link=() rec_dir=() rec_ilink=() rec_bcreated=() rec_bnl=() rec_bsha=()
 have_record=0
 put_kind=() put_rel=() put_arg=()
 kept=() removed=()
+ALLOW_ENTRIES=()
+for c in "${ALLOWED[@]}"; do ALLOW_ENTRIES+=("Bash(fleet $c *)"); done
 
 template() {
     case $1 in
         .fleet/VERSION) printf '%s\n' "$version" ;;
         .fleet/skills/fleet/SKILL.md) cat -- "$tpl/SKILL.md" ;;
+        "$GUARD") cat -- "$engine/templates/hooks/portable-edit-guard.sh" ;;
         *) cat -- "$tpl/${1##*/}" ;;
     esac
 }
@@ -54,9 +77,105 @@ safe_parents() {
 # The staging directory must be new: a repository could hold a link with its name.
 fresh_stage() { rm -rf -- "$STAGE"; mkdir -p -- "$STAGE"; }
 
-fleet_blank() { [[ -d .fleet && ! -L .fleet && $(ls -A .fleet) == .tmp ]]; }
+fleet_blank() { [[ -d .fleet && ! -L .fleet && $(ls -A .fleet) == @(|.tmp) ]]; }
 
 json_list() { jq -nc '$ARGS.positional' --args -- "$@"; }
+
+# The containers of a settings file that init can create (see SET_CONTAINERS).
+set_containers() {
+    local c
+    for c in "${SET_CONTAINERS[@]}"; do
+        case $c in
+            hooks | portable-edit-guard) [[ $c == "${SET_KEY[$1]}" ]] || continue ;;
+            permissions | permissions.allow) (( $1 == 0 )) || continue ;;
+        esac
+        printf '%s\n' "$c"
+    done
+}
+
+settings_map() {
+    local i c
+    for i in "${!SETTINGS[@]}"; do
+        while read -r c; do printf '%s\t%s\n' "${SETTINGS[i]}" "$c"; done < <(set_containers "$i")
+    done | jq -Rn '[inputs | split("\t")] | group_by(.[0]) | map({key: .[0][0], value: map(.[1])}) | from_entries'
+}
+
+# json_problem <file>: checks that jq can read and write the file without changing a value. On success
+# it sets jevents, the number of values in the file as the stream parser sees it; jq keeps only the last
+# of two equal keys, so a lower count in the parsed document means a duplicate key. On failure it sets
+# jmsg. jq replaces bytes that are not UTF-8 with U+FFFD, which would change a setting.
+json_problem() {
+    jq -R -s -e 'contains("\ufffd") | not' -- "$1" >/dev/null 2>&1 || { jmsg='expected UTF-8 text'; return 1; }
+    jevents=$(jq -n --stream '[inputs | select(length == 2)] | length' -- "$1" 2>&1) || { jmsg=${jevents%%$'\n'*}; return 1; }
+}
+
+# The checks both programs start with.
+JSON_CHECKS='
+[inputs] as $docs
+| (if $absent then [{}] else $docs end) as $docs
+| if ($docs | length) != 1 then error("expected exactly one JSON document") else $docs[0] end
+| if ([tostream | select(length == 2)] | length) != $events then error("duplicate JSON key") else . end
+| if any(.. | numbers; isnan or isinfinite) then error("a number that jq cannot keep") else . end
+| if type != "object" then error("expected a JSON object") else . end
+| (if has($key) then .[$key] else {} end) as $hooks
+| if ($hooks | type) != "object" then error("expected \($key) to be an object")
+  elif ($hooks | has("PreToolUse")) and ($hooks.PreToolUse | type) != "array"
+  then error("expected PreToolUse to be a list")
+  else . end
+| if ($allow | length) > 0 and has("permissions") then
+    if (.permissions | type) != "object" then error("expected permissions to be an object")
+    elif (.permissions | has("allow")) and (.permissions.allow | type) != "array"
+    then error("expected permissions.allow to be a list")
+    else . end
+  else . end'
+
+# Prints what to write and what init added, or nothing when the file already has it all.
+ADD_PROGRAM=$JSON_CHECKS'
+| {doc: ., hook: false, allow: [], created: []}
+| (if (.doc | has($key)) then . else .created += [$key] end)
+| (if ((.doc[$key] // {}) | has("PreToolUse")) then . else .created += ["PreToolUse"] end)
+| if ((.doc[$key].PreToolUse // []) | any(.[]; . == $entry)) then .
+  else .hook = true
+    | .doc[$key] = ((.doc[$key] // {}) | .PreToolUse = ((.PreToolUse // []) + [$entry])) end
+| ((if ($allow | length) > 0 then $allow - (.doc.permissions.allow // []) else [] end)) as $missing
+| if ($missing | length) == 0 then .
+  else
+    (if (.doc | has("permissions")) then . else .created += ["permissions"] end)
+    | (if ((.doc.permissions // {}) | has("allow")) then . else .created += ["permissions.allow"] end)
+    | .allow = $missing
+    | .doc.permissions = ((.doc.permissions // {}) | .allow = ((.allow // []) + $missing))
+  end
+| if .hook or (.allow | length) > 0 then . else empty end'
+
+# Takes out one equal entry per recorded entry, then the containers the record says init created, if they
+# are empty now.
+REMOVE_PROGRAM=$JSON_CHECKS'
+| . as $old
+| def drop($x):
+    (first(range(length) as $i | select(.[$i] == $x) | $i) // null) as $i
+    | if $i == null then . else del(.[$i]) end;
+  def obj($k): ((.[$k] // null) | type) == "object";
+  def tidy($c):
+    if $c == "permissions.allow" then
+      if obj("permissions") and (.permissions.allow? == []) then del(.permissions.allow) else . end
+    elif $c == "permissions" then if .permissions == {} then del(.permissions) else . end
+    elif $c == "PreToolUse" then
+      if obj($key) and (.[$key].PreToolUse? == []) then del(.[$key].PreToolUse) else . end
+    elif $c == $key then if .[$key] == {} then del(.[$key]) else . end
+    else . end;
+  (if $rec.hook and obj($key) and ((.[$key].PreToolUse // null) | type) == "array"
+   then .[$key].PreToolUse |= drop($entry) else . end)
+  | reduce $rec.allow[] as $a (.;
+      if obj("permissions") and ((.permissions.allow // null) | type) == "array"
+      then .permissions.allow |= drop($a) else . end)
+  | reduce ("permissions.allow", "permissions", "PreToolUse", $key) as $c (.;
+      if ($rec.created | index($c)) != null then tidy($c) else . end)
+  | {doc: ., changed: (. != $old), empty: (. == {})}'
+
+entry_json() {
+    jq -nc --arg m "${SET_MATCHER[$1]}" --arg c "${SET_COMMAND[$1]}" \
+        '{matcher: $m, hooks: [{type: "command", command: $c}]}'
+}
 
 load_record() {
     local kind a b c d tsv
@@ -64,23 +183,31 @@ load_record() {
     [[ -f $RECORD && ! -L $RECORD ]] && (( $(stat -c %s -- "$RECORD") <= 65536 )) ||
         fail "$RECORD is not a small regular file; fix or delete it"
     tsv=$(jq -rs --argjson f "$(json_list "${FILES[@]}")" --argjson l "$(json_list "${LINKS[@]}")" \
-        --argjson d "$(json_list "${DIRS[@]}")" --argjson n "$(json_list "${NAMES[@]}")" '
+        --argjson d "$(json_list "${DIRS[@]}")" --argjson n "$(json_list "${NAMES[@]}")" \
+        --argjson sets "$(settings_map)" --argjson al "$(json_list "${ALLOW_ENTRIES[@]}")" '
         def inside($a): . as $x | $a | any(.[]; . == $x);
         def names($a): type == "object" and all(keys[]; inside($a));
         def paths($a): type == "array" and all(.[]; type == "string" and inside($a));
         if length == 1 and (.[0] | type == "object" and (keys | sort) ==
-               ["blocks", "dirs", "files", "instruction_links", "links", "version"]
+               ["blocks", "dirs", "files", "instruction_links", "links", "settings", "version"]
                and .version == 1
                and (.files | names($f)) and all(.files[]; type == "string" and test("^[0-9a-f]{64}$"))
                and (.links | paths($l)) and (.dirs | paths($d)) and (.instruction_links | paths($n))
                and (.blocks | names($n))
+               and (.settings | names($sets | keys))
+               and all(.settings | to_entries[]; .key as $k | .value | type == "object"
+                       and (keys | sort) == ["allow", "before", "created", "hook"]
+                       and (.hook | type == "boolean") and (.allow | paths($al))
+                       and (.created | paths($sets[$k]))
+                       and (.before | type == "string" and test("^[0-9a-f]{64}$")))
                and all(.blocks[]; type == "object" and (keys | sort) == ["created", "newlines", "sha256"]
                        and (.created | type == "boolean") and (.newlines | IN(0, 1, 2))
                        and (.sha256 | type == "string" and test("^[0-9a-f]{64}$"))))
         then .[0] | (.files | to_entries[] | "file\t\(.key)\t\(.value)"),
             (.links[] | "link\t\(.)"), (.dirs[] | "dir\t\(.)"),
             (.blocks | to_entries[] | "block\t\(.key)\t\(.value.created)\t\(.value.newlines)\t\(.value.sha256)"),
-            (.instruction_links[] | "ilink\t\(.)")
+            (.instruction_links[] | "ilink\t\(.)"),
+            (.settings | to_entries[] | "set\t\(.key)\t\(.value | tojson)")
         else error("invalid") end' -- "$RECORD") || fail "$RECORD is not a valid Fleet record; fix or delete it"
     have_record=1
     while IFS=$'\t' read -r kind a b c d; do
@@ -90,6 +217,7 @@ load_record() {
             dir) rec_dir[$a]=1 ;;
             block) rec_bcreated[$a]=$b rec_bnl[$a]=$c rec_bsha[$a]=$d ;;
             ilink) rec_ilink[$a]=1 ;;
+            set) rec_set[$a]=$b ;;
         esac
     done <<<"$tsv"
 }
@@ -102,13 +230,15 @@ record_json() {
         for p in "${!rec_dir[@]}"; do printf 'dir\t%s\n' "$p"; done
         for p in "${!rec_bcreated[@]}"; do printf 'block\t%s\t%s\t%s\t%s\n' "$p" "${rec_bcreated[$p]}" "${rec_bnl[$p]}" "${rec_bsha[$p]}"; done
         for p in "${!rec_ilink[@]}"; do printf 'ilink\t%s\n' "$p"; done
+        for p in "${!rec_set[@]}"; do printf 'set\t%s\t%s\n' "$p" "${rec_set[$p]}"; done
     } | LC_ALL=C sort | jq -SRn '[inputs | split("\t")] as $r | {
         version: 1,
         files: ([$r[] | select(.[0] == "file") | {key: .[1], value: .[2]}] | from_entries),
         links: [$r[] | select(.[0] == "link") | .[1]],
         dirs: [$r[] | select(.[0] == "dir") | .[1]],
         blocks: ([$r[] | select(.[0] == "block") | {key: .[1], value: {created: (.[2] == "true"), newlines: (.[3] | tonumber), sha256: .[4]}}] | from_entries),
-        instruction_links: [$r[] | select(.[0] == "ilink") | .[1]]}'
+        instruction_links: [$r[] | select(.[0] == "ilink") | .[1]],
+        settings: ([$r[] | select(.[0] == "set") | {key: .[1], value: (.[2] | fromjson)}] | from_entries)}'
 }
 
 # find_block <file>: sets blk_s and blk_e to the marker lines (0 when there is no block). Fails when the
@@ -148,6 +278,7 @@ plan_files() {
             fail "Refusing: $rel is not a regular file"
         elif template "$rel" | cmp -s - "$rel"; then
             [[ -z ${rec_file[$rel]-} ]] || rec_file[$rel]=$want
+            if [[ $rel == "$GUARD" && ! -x $rel ]]; then put_kind+=(chmod) put_rel+=("$rel") put_arg+=(""); fi
         elif [[ -z ${rec_file[$rel]-} ]]; then
             fail "Refusing: $rel exists with other content and Fleet did not create it"
         elif [[ $(file_sha "$rel") == "${rec_file[$rel]}" ]]; then
@@ -182,6 +313,39 @@ plan_links() {
             rec_link[$rel]=1
             put_kind+=(link) put_rel+=("$rel") put_arg+=("$LINK_TARGET")
         fi
+    done
+}
+
+# Adds the guard entry, and for Claude Code the allow entries, to the three settings files. The new text
+# of each file is kept in set_doc; nothing is written yet.
+plan_settings() {
+    local i f absent src out before old add
+    for i in "${!SETTINGS[@]}"; do
+        f=${SETTINGS[i]}
+        safe_parents "$f" || fail "Refusing: a symbolic link or file is in the way of $f"
+        [[ ! -L $f ]] || fail "Refusing: $f is a symbolic link"
+        [[ ! -e $f || -f $f ]] || fail "Refusing: $f is not a regular file"
+        absent=true src=/dev/null jevents=1  # the stream parser counts {} as one value
+        if [[ -e $f ]]; then
+            absent=false src=$f
+            json_problem "$f" || fail "Refusing: $f: $jmsg"
+        fi
+        out=$(jq -nc --argjson absent "$absent" --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
+            --argjson entry "$(entry_json "$i")" \
+            --argjson allow "$( ((i == 0)) && json_list "${ALLOW_ENTRIES[@]}" || echo '[]')" \
+            "$ADD_PROGRAM" -- "$src" 2>&1) || fail "Refusing: $f: ${out%%$'\n'*}"
+        [[ -n $out ]] || continue
+        set_doc[$f]=$(jq '.doc' <<<"$out")
+        add=$(jq -c 'del(.doc)' <<<"$out")
+        old=${rec_set[$f]-null}
+        before=$(sha256sum <"$src")
+        [[ $absent == false ]] || old=null
+        rec_set[$f]=$(jq -ncS --argjson old "$old" --argjson add "$add" --arg before "${before%% *}" \
+            --argjson created_file "$absent" '
+            ($old // {before: $before, hook: false, allow: [], created: []}) as $o
+            | {before: $o.before, hook: ($o.hook or $add.hook), allow: ($o.allow + ($add.allow - $o.allow)),
+               created: (($o.created + $add.created + (if $created_file then ["file"] else [] end)) | unique)}')
+        put_kind+=(settings) put_rel+=("$f") put_arg+=("")
     done
 }
 
@@ -267,7 +431,13 @@ stage_all() {
     for i in "${!put_kind[@]}"; do
         s=$STAGE/$i
         case ${put_kind[i]} in
-            file) template "${put_rel[i]}" >"$s" ;;
+            file)
+                template "${put_rel[i]}" >"$s"
+                [[ ${put_rel[i]} != "$GUARD" ]] || chmod 755 -- "$s" ;;
+            chmod) ;;
+            settings)
+                if [[ -e ${put_rel[i]} ]]; then cp -p -- "${put_rel[i]}" "$s"; else : >"$s"; chmod 644 -- "$s"; fi
+                printf '%s\n' "${set_doc[${put_rel[i]}]}" >"$s" ;;
             link | ilink) ln -s -- "${put_arg[i]}" "$s" ;;
             create) cat -- "$tpl/block.md" >"$s" ;;
             append)
@@ -284,7 +454,13 @@ show_plan() {
         rel=${put_rel[i]}
         case ${put_kind[i]} in
             link | ilink) printf 'new link %s -> %s\n' "$rel" "${put_arg[i]}" ;;
-            append) diff -u --label "a/$rel" --label "b/$rel" -- "$rel" "$STAGE/$i" || true ;;
+            chmod) printf 'make %s executable\n' "$rel" ;;
+            append | settings)
+                if [[ -e $rel ]]; then
+                    diff -u --label "a/$rel" --label "b/$rel" -- "$rel" "$STAGE/$i" || true
+                else
+                    diff -u --label /dev/null --label "b/$rel" -- /dev/null "$STAGE/$i" || true
+                fi ;;
             *) diff -u --label /dev/null --label "b/$rel" -- /dev/null "$STAGE/$i" || true ;;
         esac
     done
@@ -301,7 +477,8 @@ warn_ignored() {
 
 init() {
     local i
-    for i in .fleet .claude .agents; do
+    need_jq
+    for i in .fleet .claude .agents .codex; do
         [[ ! -L $i ]] || fail "Refusing: $i is a symbolic link"
         [[ ! -e $i || -d $i ]] || fail "Refusing: $i is not a directory"
     done
@@ -309,6 +486,7 @@ init() {
     plan_files
     plan_links
     plan_instructions
+    plan_settings
     for i in "${!put_rel[@]}"; do note_dirs "${put_rel[i]}"; done
     (( ${#put_rel[@]} == 0 )) || note_dirs "$RECORD"
     if (( ${#put_rel[@]} == 0 )); then
@@ -328,12 +506,29 @@ init() {
     show_plan
     mv -T -- "$STAGE/record" "$RECORD"
     for i in "${!put_kind[@]}"; do
+        if [[ ${put_kind[i]} == chmod ]]; then
+            chmod 755 -- "${put_rel[i]}"
+            continue
+        fi
         [[ ${put_rel[i]} != */* ]] || mkdir -p -- "${put_rel[i]%/*}"
         mv -T -- "$STAGE/$i" "${put_rel[i]}"
     done
     rm -rf -- "$STAGE"
     echo 'Fleet is set up here. Nothing was committed.'
     report_kept
+    next_steps
+}
+
+next_steps() {
+    local c
+    echo 'Next: trust this project in Claude Code and in Codex. Until you do, they ignore its permissions and hooks.'
+    echo 'For agy, add these rules to permissions.allow in ~/.gemini/antigravity-cli/settings.json:'
+    for c in "${ALLOWED[@]}"; do printf '  "command(fleet %s)"\n' "$c"; done
+}
+
+# An old jq rounds large numbers, which would change a user's settings.
+need_jq() {
+    [[ $(jq -nc '[12345678901234567891]' 2>/dev/null) == '[12345678901234567891]' ]] || fail 'jq 1.8.1 or newer is required'
 }
 
 report_kept() {
@@ -378,6 +573,67 @@ remove_block() {
     unset "rec_bcreated[$name]" "rec_bnl[$name]" "rec_bsha[$name]"
 }
 
+# Takes the recorded entries out of one settings file. A file that cannot be read stays as it is, with its
+# record, and so does the guard (see guard_users).
+remove_settings() {
+    local f=$1 i res tsv changed empty before doc nl new=$STAGE/new sum
+    for i in "${!SETTINGS[@]}"; do [[ ${SETTINGS[i]} == "$f" ]] && break; done
+    if ! safe_parents "$f" || [[ -L $f ]]; then
+        kept+=("$f (a symbolic link is on the way; its Fleet entries stay)")
+        guard_users+=("$f")
+        return 0
+    fi
+    [[ -e $f ]] || { unset "rec_set[$f]"; return 0; }
+    if [[ ! -f $f ]] || ! json_problem "$f"; then
+        kept+=("$f (cannot be read as JSON: ${jmsg:-not a file}; its Fleet entries stay)")
+        guard_users+=("$f")
+        return 0
+    fi
+    res=$(jq -nc --argjson absent false --argjson events "$jevents" --arg key "${SET_KEY[i]}" \
+        --argjson entry "$(entry_json "$i")" --argjson rec "${rec_set[$f]}" \
+        --argjson allow "$(jq -c .allow <<<"${rec_set[$f]}")" "$REMOVE_PROGRAM" -- "$f" 2>&1) || {
+        kept+=("$f (cannot be changed: ${res%%$'\n'*}; its Fleet entries stay)")
+        guard_users+=("$f")
+        return 0
+    }
+    tsv=$(jq -r '[.changed, .empty] | @tsv' <<<"$res")
+    IFS=$'\t' read -r changed empty <<<"$tsv"
+    if [[ $empty == true ]] && jq -e '.created | index("file")' <<<"${rec_set[$f]}" >/dev/null; then
+        rm -f -- "$f"
+        removed+=("$f")
+    elif [[ $changed == true ]]; then
+        # Write back the bytes init found when the result is the same document; jq may format others.
+        before=$(jq -r .before <<<"${rec_set[$f]}")
+        doc=$(jq '.doc' <<<"$res")
+        fresh_stage
+        cp -p -- "$f" "$new"
+        for nl in $'\n' ''; do
+            sum=$(printf '%s%s' "$doc" "$nl" | sha256sum)
+            [[ ${sum%% *} == "$before" ]] && break
+            [[ -n $nl ]] || nl=$'\n'
+        done
+        printf '%s%s' "$doc" "$nl" >"$new"
+        mv -T -- "$new" "$f"
+        removed+=("the Fleet entries in $f")
+    fi
+    unset "rec_set[$f]"
+}
+
+# guard_users: the settings files that may still call the guard. remove_settings adds the ones it could
+# not read; this adds the ones that name it.
+find_guard_users() {
+    local f uses
+    for f in "${SETTINGS[@]}"; do
+        [[ -e $f || -L $f ]] || continue
+        [[ " ${guard_users[*]-} " != *" $f "* ]] || continue
+        if ! safe_parents "$f" || [[ -L $f || ! -f $f ]] || ! json_problem "$f" ||
+           ! uses=$(jq --arg g "$GUARD" 'any(.. | objects | .command? | strings; contains($g))' -- "$f" 2>/dev/null) ||
+           [[ $uses != false ]]; then
+            guard_users+=("$f")
+        fi
+    done
+}
+
 uninstall() {
     local rel i d sum remaining
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
@@ -391,7 +647,11 @@ uninstall() {
         fi
         return 0
     fi
+    need_jq
     load_record
+    guard_users=()
+    for rel in "${!rec_set[@]}"; do remove_settings "$rel"; done
+    find_guard_users
     for rel in "${!rec_link[@]}"; do
         if ! safe_parents "$rel"; then
             kept+=("$rel (a symbolic link is on the way)")
@@ -418,6 +678,8 @@ uninstall() {
         elif ! safe_parents "$rel" || [[ -L $rel || ! -f $rel ]]; then
             kept+=("$rel (a symbolic link is on the way, or not a file)")
             unset "rec_file[$rel]"
+        elif [[ $rel == "$GUARD" ]] && (( ${#guard_users[@]} )); then
+            kept+=("$rel (still named in ${guard_users[*]})")
         elif [[ $(file_sha "$rel") == "${rec_file[$rel]}" ]]; then
             rm -f -- "$rel"
             removed+=("$rel")
@@ -434,7 +696,7 @@ uninstall() {
             unset "rec_dir[$d]"
         fi
     done
-    remaining=$(( ${#rec_file[@]} + ${#rec_link[@]} + ${#rec_ilink[@]} + ${#rec_bcreated[@]} ))
+    remaining=$(( ${#rec_file[@]} + ${#rec_link[@]} + ${#rec_ilink[@]} + ${#rec_bcreated[@]} + ${#rec_set[@]} ))
     if (( remaining == 0 )); then
         rm -rf -- "$STAGE"
         rm -f -- "$RECORD"

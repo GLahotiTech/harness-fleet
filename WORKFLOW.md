@@ -25,7 +25,7 @@ stateDiagram-v2
 
 ## Maintainer decisions and the primary checkout
 
-Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. There are two exceptions. Run `scripts/install-hooks.sh` to install guards in a project, or `scripts/install-hooks.sh --remove` to remove them. Both take that project's primary checkout path. Keep orchestrator notes as Markdown files directly in `.trees/`, and briefs as Markdown files under `.trees/briefs/`. The edit guard allows these when Git ignores them, so `briefs` is not a valid task name. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
+Make task changes in a linked worktree. Do not edit, commit in, or switch branches in the primary checkout. There are two exceptions. Run `fleet init` to install guards and Fleet's permissions in a project, or `fleet uninstall --project` to remove them. Both work on the checkout you run them in. Keep orchestrator notes as Markdown files directly in `.trees/`, and briefs as Markdown files under `.trees/briefs/`. The edit guard allows these when Git ignores them, so `briefs` is not a valid task name. Run the Harness Fleet launchers from the Harness Fleet primary checkout, which holds the merged code, and not from a branch in progress.
 
 These need the maintainer: approving the plan, confirming the scenarios, answering the review-round questions, merging, work outside the approved plan, and anything irreversible or outward-facing other than pushing task branches, opening pull requests and issues, and commenting on them.
 

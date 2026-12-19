@@ -442,7 +442,7 @@ class Refusals(Base):
         self.assertTrue((repo / "decoy/review.md").is_file())
 
 
-FAKE_MV = """#!/bin/sh
+FAKE_COMMAND = """#!/bin/sh
 n=$(cat "$FAKE_MV_COUNT" 2>/dev/null || echo 0)
 n=$((n + 1))
 echo "$n" >"$FAKE_MV_COUNT"
@@ -455,7 +455,7 @@ if [ -n "$FAKE_MV_HOLD" ] && [ "$n" = 1 ]; then
     i=0
     while [ ! -e "$FAKE_MV_HOLD.release" ] && [ "$i" -lt 300 ]; do sleep 0.1; i=$((i + 1)); done
 fi
-exec /usr/bin/mv "$@"
+exec /usr/bin/@NAME@ "$@"
 """
 
 
@@ -463,8 +463,10 @@ class Interrupted(Base):
     def fake_mv(self):
         bin_dir = self.root / "fakebin"
         bin_dir.mkdir()
-        (bin_dir / "mv").write_text(FAKE_MV)
-        (bin_dir / "mv").chmod(0o755)
+        # Both commands share one counter, so a run can be killed at any `mv` or `rm`.
+        for name in ("mv", "rm"):
+            (bin_dir / name).write_text(FAKE_COMMAND.replace("@NAME@", name))
+            (bin_dir / name).chmod(0o755)
         self.env["PATH"] = f"{bin_dir}:{self.env['PATH']}"
         return bin_dir
 
@@ -475,6 +477,10 @@ class Interrupted(Base):
             "empty": {},
             "no-final-newline": {"CLAUDE.md": b"Rules."},
             "separate": {"CLAUDE.md": b"C\r\n", "AGENTS.md": b"A\n"},
+            "settings": {
+                ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
+                ".codex/hooks.json": b"{}",
+            },
         }
         for name, files in cases.items():
             pristine = self.make_repo(f"{name}-pristine", files)
@@ -483,7 +489,7 @@ class Interrupted(Base):
             shutil.copytree(pristine, whole, symlinks=True)
             self.init(whole)
             done = snapshot(whole)
-            for n in range(1, 40):
+            for n in range(1, 80):
                 with self.subTest(layout=name, kill_at=n):
                     count = self.root / "count"
                     count.write_text("0")
@@ -504,6 +510,44 @@ class Interrupted(Base):
                     self.assertEqual(snapshot(removal), before)
             else:
                 self.fail("init never finished")
+
+    def test_killed_uninstall_can_be_repeated(self):
+        self.fake_mv()
+        cases = {
+            "settings": {
+                ".claude/settings.json": b'{\n  "permissions": {\n    "allow": [\n      "Read"\n    ]\n  }\n}\n',
+                ".codex/hooks.json": b"{}",
+                "AGENTS.md": b"A",
+            },
+        }
+        for name, files in cases.items():
+            pristine = self.make_repo(f"{name}-u-pristine", files)
+            before = snapshot(pristine)
+            installed = self.root / f"{name}-u-installed"
+            shutil.copytree(pristine, installed, symlinks=True)
+            self.init(installed)
+            for n in range(1, 150):
+                with self.subTest(layout=name, kill_at=n):
+                    count = self.root / "count"
+                    count.write_text("0")
+                    run = self.root / f"{name}-u-run"
+                    shutil.rmtree(run, ignore_errors=True)
+                    shutil.copytree(installed, run, symlinks=True)
+                    r = self.fleet("uninstall", "--project", cwd=run, FAKE_MV_COUNT=str(count), FAKE_MV_KILL_AT=str(n))
+                    if r.returncode == 0:
+                        self.assertEqual(snapshot(run), before)
+                        break
+                    self.assertEqual(r.returncode, -9, r.stderr)
+                    again = self.root / f"{name}-u-again"
+                    shutil.rmtree(again, ignore_errors=True)
+                    shutil.copytree(run, again, symlinks=True)
+                    self.uninstall(run)
+                    self.assertEqual(snapshot(run), before)
+                    self.init(again)
+                    self.uninstall(again)
+                    self.assertEqual(snapshot(again), before)
+            else:
+                self.fail("uninstall never finished")
 
     def test_second_run_at_the_same_time_is_refused(self):
         self.fake_mv()
