@@ -269,8 +269,15 @@ class GateReaders(QuotaCase):
         for tool, bodies in (("agy", cases), ("claude", cases), ("codex", servers)):
             for label, body in bodies.items():
                 with self.subTest(tool=tool, case=label):
+                    self.pids.unlink(missing_ok=True)
                     result = self.gate(tool, body)
+                    # The reason shows that the CLI ran and was stopped, and did not just fail to start.
                     self.assert_gate(result, 4, f"{tool} quota unreadable: ")
+                    reasons = ["did not answer in time" if tool == "codex" else "the CLI did not finish in time"]
+                    if label == "no newlines":
+                        reasons.append("sent too long a line")  # a fast computer gets there first
+                    self.assertTrue(any(reason in result.stderr for reason in reasons), result.stderr)
+                    self.assertTrue(self.recorded(), "the CLI did not start")
                     self.assertLess(result.seconds, GRACE)
 
     def test_line_cap_and_temporary_directory_failure(self):
