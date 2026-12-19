@@ -16,7 +16,7 @@ tpl=$engine/templates/project
 version=${FLEET_VERSION:-unknown}
 
 GUARD=.fleet/hooks/portable-edit-guard.sh
-FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/prompts/critique.md .fleet/tiers .fleet/VERSION
+FILES=(.fleet/skills/fleet/SKILL.md .fleet/prompts/review.md .fleet/prompts/adversarial.md .fleet/prompts/critique.md .fleet/tiers .fleet/config .fleet/VERSION
     "$GUARD" .codex/rules/fleet-command.rules)
 LINKS=(.claude/skills/fleet .agents/skills/fleet)
 LINK_TARGET=../../.fleet/skills/fleet

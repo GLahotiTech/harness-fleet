@@ -18,6 +18,7 @@ ADVERSARIAL = ".fleet/prompts/adversarial.md"
 GUARD = ".fleet/hooks/portable-edit-guard.sh"
 SKILL = ".fleet/skills/fleet/SKILL.md"
 TIERS = ".fleet/tiers"
+CONFIG = ".fleet/config"
 
 
 class UpdateTests(tps.Base):
@@ -278,6 +279,36 @@ class UpdateTests(tps.Base):
         self.assertEqual(sorted(left), sorted([".fleet", ".fleet/installed.json", TIERS, "CLAUDE.md", "README", "sub", "sub/file"]))
 
     def test_uninstall_after_init_removes_the_tiers_file(self):
+        self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertFalse((self.repo / ".fleet").exists())
+
+    # Scenario 10: the config file
+    def test_init_writes_a_comments_only_config_file_and_no_allow_entry_for_config(self):
+        text = (self.repo / CONFIG).read_text()
+        self.assertTrue(text.strip())
+        self.assertTrue(all(line.startswith("#") for line in text.splitlines() if line.strip()))
+        self.assertIn(CONFIG, self.record()["files"])
+        self.assertNotIn("fleet config", (self.repo / ".claude/settings.json").read_text())
+        self.assertNotIn("config", (self.repo / ".codex/rules/fleet-command.rules").read_text())
+
+    def test_update_adds_a_missing_config_file_and_keeps_one_edited_by_config_critical_add(self):
+        (self.repo / CONFIG).unlink()
+        record = self.record()
+        del record["files"][CONFIG]
+        (self.repo / ".fleet/installed.json").write_text(json.dumps(record, indent=2) + "\n")
+        self.update()
+        self.assertTrue((self.repo / CONFIG).exists())
+        added = self.run_new("config", "critical", "add", "src/*")
+        self.assertEqual(added.returncode, 0, added.stderr)
+        self.tpl_edit("project/config", "# newer text\n")
+        self.update()
+        self.assertIn("critical=src/*", (self.repo / CONFIG).read_text())
+        gone = self.ok("uninstall", "--project", cwd=self.repo)
+        self.assertIn(f"kept: {CONFIG}", gone.stdout)
+        left = [p for p in tps.snapshot(self.repo) if not p.startswith(".git")]
+        self.assertEqual(sorted(left), sorted([".fleet", ".fleet/installed.json", CONFIG, "CLAUDE.md", "README", "sub", "sub/file"]))
+
+    def test_uninstall_after_init_removes_the_config_file(self):
         self.ok("uninstall", "--project", cwd=self.repo)
         self.assertFalse((self.repo / ".fleet").exists())
 

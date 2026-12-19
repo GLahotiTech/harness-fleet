@@ -18,7 +18,7 @@ usage() {
     printf '%s\n' 'Usage:
   scripts/agy.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
   scripts/agy.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/agy.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/agy.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>]
   scripts/agy.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
@@ -104,4 +104,5 @@ failed=0
 agy_result || failed=1
 
 return_worker_patch
+(( failed )) || ask_second_review
 exit "$failed"

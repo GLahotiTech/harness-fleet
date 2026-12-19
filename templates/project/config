@@ -1,0 +1,6 @@
+# This project's Fleet settings. Fleet reads this file from the default branch's last commit, so a change counts once it is merged.
+# One setting per line, written key=value. Fleet only reads these lines; it never runs them.
+#   base=<ref>        what a review compares against and `fleet tree new` branches from, when no option names one
+#   timeout=<time>    how long a worker may run, such as 45m or 2h (at most 7200s); CLAUDE_TIMEOUT, CODEX_TIMEOUT and AGY_TIMEOUT win
+#   critical=<glob>   a path that needs a strict review; `*` also matches `/`, so critical=src/auth/* covers every file below it
+# Add and remove critical globs with: fleet config critical add|rm|ls <glob>

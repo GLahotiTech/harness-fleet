@@ -112,17 +112,28 @@ registry_load() {
 select_model() {
     local cli=$1 upper=${1^^} var evar want key k
     var=${upper}_MODEL evar=${upper}_EFFORT
+    if (( strict )); then
+        # Strict: Expert (or SOTA) at high effort. What the caller asked for explicitly may not be lower.
+        [[ -z $tier_opt || $tier_opt == expert || $tier_opt == sota ]] ||
+            fail "A strict review needs an Expert model: --tier $tier_opt is lower"
+        [[ -z $effort_opt || $effort_opt == high ]] ||
+            fail "A strict review needs high effort: --effort $effort_opt is lower"
+        [[ $cli == agy || -z ${!evar:-} || ${!evar} == high ]] ||
+            fail "A strict review needs high effort: $evar=${!evar} is lower"
+    fi
     registry_load "$main" "$worktree"
     model=${!var:-}
     if [[ -n $model ]]; then
         key="$cli $model"
         [[ ${reg_on[$key]-} == 1 ]] || fail "Unknown or disallowed $var: $model"
         model_tier=${reg_tier[$key]}
+        (( ! strict )) || [[ $model_tier == expert || $model_tier == sota ]] ||
+            fail "A strict review needs an Expert model: $var=$model is $model_tier"
         [[ -z $tier_opt || $tier_opt == "$model_tier" ]] ||
             fail "$var=$model is $model_tier, which contradicts --tier $tier_opt"
     else
         model_tier=$tier_opt
-        [[ -n $model_tier ]] || if [[ $mode == adversarial ]]; then model_tier=expert; else model_tier=general; fi
+        [[ -n $model_tier ]] || if [[ $mode == adversarial ]] || (( strict )); then model_tier=expert; else model_tier=general; fi
         model=${reg_default["$cli $model_tier"]-}
         [[ -n $model ]] || fail "No $model_tier model for $cli: add one to .fleet/tiers or choose another --tier"
         key="$cli $model"
@@ -141,6 +152,7 @@ select_model() {
         else
             # The model of this tier and family that has the wanted effort; the family never changes.
             want=${effort_opt:-medium}
+            (( ! strict )) || want=high
             if [[ $effort != "$want" ]]; then
                 for k in "${reg_keys[@]}"; do
                     if [[ $k == "agy "* && ${reg_on[$k]} == 1 && ${reg_tier[$k]} == "$model_tier" &&
@@ -151,7 +163,9 @@ select_model() {
                 done
             fi
             effort=${reg_effort[$key]}
-            if [[ -n $effort_opt && $effort != "$effort_opt" ]]; then
+            if (( strict )) && [[ $effort != high ]]; then
+                fail "No agy $model_tier model of the ${reg_family[$key]} family has known high effort, which a strict review needs"
+            elif [[ -n $effort_opt && $effort != "$effort_opt" ]]; then
                 fail "No agy $model_tier model of the ${reg_family[$key]} family has $effort_opt effort"
             elif [[ $effort == - ]]; then
                 fail "Model $model has no known effort; name it with AGY_MODEL to run it"
@@ -160,12 +174,15 @@ select_model() {
         model_family=${reg_family[$key]}
         [[ $effort != - ]] || effort=unknown
         effort_from="model $model"
+        if (( strict )) && [[ $effort != high ]]; then
+            fail "A strict review needs high effort: $var=$model has effort $effort"
+        fi
     else
         model_family=${reg_family[$key]}
         effort=$effort_opt effort_from=--effort
         if [[ -z $effort ]]; then
             effort=${!evar:-} effort_from=$evar
-            [[ -n $effort ]] || effort=medium
+            [[ -n $effort ]] || if (( strict )); then effort=high; else effort=medium; fi
         fi
         case $effort in
             low | medium | high) ;;

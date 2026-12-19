@@ -7,6 +7,7 @@ worker_dir=${worker_script%/*}
 setup_dir=${worker_dir%/*}
 source "$worker_dir/project.sh"
 source "$worker_dir/registry.sh"
+source "$worker_dir/config.sh"
 # Every path given to Git here is a plain name, whatever pathspec settings the caller exported.
 unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
 export GIT_LITERAL_PATHSPECS=1
@@ -40,6 +41,41 @@ check_location() {
     done
 }
 
+# Is this review strict? It is when --strict is given or the diff touches a critical path of the
+# default branch's .fleet/config. Sets strict (1 or 0), says why, and warns when the base leaves out
+# critical changes that the branch has.
+strict_check() {
+    local path why= shown=0 full tip
+    local -a hits=() all=() missed=()
+    local -A seen=()
+    mapfile -d '' -t hits < <(critical_paths "$worktree" "$merge_base" HEAD)
+    # A list that could not be read must not pass as "no critical path".
+    wait "$!" || fail "Could not check the diff for critical paths"
+    for path in "${hits[@]}"; do seen[$path]=1; done
+    if (( strict_flag || ${#hits[@]} )); then
+        strict=1
+        (( ! strict_flag )) || why=" (--strict)"
+        worker_message "strict review$why: Expert model, high effort"
+        for path in "${hits[@]}"; do
+            if (( shown == 20 )); then
+                worker_message "  and $(( ${#hits[@]} - 20 )) more critical paths"
+                break
+            fi
+            shown=$((shown + 1))
+            worker_message "  critical path: $(printf '%q' "$path")"
+        done
+    fi
+    tip=$(default_branch) && full=$(git -C "$main" merge-base "$tip" "$(git -C "$worktree" rev-parse HEAD)") || return 0
+    [[ $full != "$merge_base" ]] || return 0
+    mapfile -d '' -t all < <(critical_paths "$worktree" "$full" HEAD)
+    wait "$!" || fail "Could not check the branch for critical paths"
+    for path in "${all[@]}"; do
+        [[ -n ${seen[$path]-} ]] || missed+=("$path")
+    done
+    (( ${#missed[@]} == 0 )) ||
+        worker_message "warning: this review does not cover ${#missed[@]} critical paths changed since the default branch, such as $(printf '%q' "${missed[0]}")"
+}
+
 parse_worker_args() {
     local base_ref positional program
     [[ $# -ge 2 ]] || usage
@@ -51,8 +87,11 @@ parse_worker_args() {
     shift 2
     project_at "$worktree" && [[ "$project_top" == "$worktree" ]] ||
         fail "Expected the top directory of a Git checkout of a project: $worktree"
+    config_load "$worktree" "$main"
 
     write=1
+    strict=0
+    strict_flag=0
     copy_changes=0
     sota=0
     tier_opt=
@@ -112,6 +151,7 @@ parse_worker_args() {
                         shift 2
                         ;;
                     --sota) sota=1; shift ;;
+                    --strict) [[ $mode == review ]] || usage; strict_flag=1; shift ;;
                     --tier | --effort)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
                         if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
@@ -135,7 +175,11 @@ parse_worker_args() {
             elif (( $# )); then
                 focus="$*"
             fi
-            if [[ -z "$base" ]]; then
+            if [[ -z "$base" && -n $cfg_base ]]; then
+                base_ref=$cfg_base
+                base=$(git -C "$main" rev-parse --verify --quiet --end-of-options "$cfg_base^{commit}") ||
+                    fail "Unknown base in .fleet/config: $cfg_base"
+            elif [[ -z "$base" ]]; then
                 base=$(default_branch) || fail "No default branch (origin/HEAD, main or master) to review against; pass --base"
                 base_ref=$base
                 base=$(git -C "$main" rev-parse --verify "$base^{commit}") ||
@@ -156,6 +200,7 @@ parse_worker_args() {
             fail "Nothing to review: HEAD has no changes since its merge base with $base_ref"
         fi
         warn_uncommitted
+        [[ $mode != review ]] || strict_check
     fi
     case $tier_opt in
         '' | entry | general | expert | sota) ;;
@@ -193,20 +238,25 @@ read_review_prompt() {
 }
 
 parse_worker_timeout() {
-    local variable=$1 timeout_number
-    timeout_spec=${!variable:-30m}
-    if [[ ! "$timeout_spec" =~ ^[1-9][0-9]*[smh]?$ ]]; then
-        fail "Invalid $variable: $timeout_spec (expected <int>[s|m|h], max 7200s)"
-    fi
-    # Reject oversized integers before using bash arithmetic.
-    timeout_number=${timeout_spec%[smh]}
-    (( ${#timeout_number} <= 4 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
-    case "$timeout_spec" in
-        *m) timeout_secs=$(( timeout_number * 60 )) ;;
-        *h) timeout_secs=$(( timeout_number * 3600 )) ;;
-        *) timeout_secs=$timeout_number ;;
+    local variable=$1 code=0
+    timeout_spec=${!variable:-${cfg_timeout:-30m}}
+    timeout_check "$timeout_spec" || code=$?
+    case $code in
+        0) ;;
+        1) fail "Invalid $variable: $timeout_spec (expected <int>[s|m|h], max 7200s)" ;;
+        *) fail "$variable exceeds 7200s cap: $timeout_spec" ;;
     esac
-    (( timeout_secs <= 7200 )) || fail "$variable exceeds 7200s cap: $timeout_spec"
+}
+
+# A strict review is one of two: end by asking for the second, from another family.
+ask_second_review() {
+    local other
+    (( strict )) || return 0
+    case $model_family in
+        claude) other=codex ;;
+        *) other=claude ;;
+    esac
+    worker_message "second review needed: run fleet review $other --strict (another family than $model_family)"
 }
 
 # Refuse to start a run on an empty quota: it would die half way and the task would be done again.

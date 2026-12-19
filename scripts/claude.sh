@@ -16,7 +16,7 @@ usage() {
     printf '%s\n' 'Usage:
   scripts/claude.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
   scripts/claude.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/claude.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>]
+  scripts/claude.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>]
   scripts/claude.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
     exit "$status"
 }
@@ -169,4 +169,5 @@ failed=0
 check_claude_result || failed=1
 
 return_worker_patch
+(( failed )) || ask_second_review
 exit "$failed"
