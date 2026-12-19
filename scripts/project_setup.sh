@@ -3,7 +3,8 @@
 # out of it again (uninstall).
 # Usage: project_setup.sh <init|update|uninstall> <dir>
 # Nothing is committed. Everything this script writes or deletes is in the fixed lists below; the record
-# .fleet/installed.json (repository content, not trusted) can only narrow what uninstall removes.
+# .fleet/installed.json (repository content, not trusted) cannot name anything else. At worst a forged hash
+# makes an edit to one of those Fleet files or to the marked block count as unedited.
 # Order: lock, check, stage whole files in .fleet/.tmp, write the record, then one `mv` per file, so a run
 # that is killed leaves whole files and can be repeated or removed. update records additions first in the
 # same way, and the new baselines of replaced files last.
@@ -495,8 +496,15 @@ warn_ignored() {
         printf 'fleet: warning: Git ignores %s; other checkouts will not get them.\n' "${ignored[*]}" >&2
 }
 
+# In a home directory these paths are the CLIs' user settings, so the guard would block every other project.
+refuse_home() {
+    [[ -z ${HOME-} || ! . -ef $HOME ]] ||
+        fail 'Refusing: this Git checkout is your home directory, so its settings apply to every project. Run this inside a project.'
+}
+
 init() {
     local i
+    refuse_home
     need_jq
     for i in .fleet .claude .agents .codex; do
         [[ ! -L $i ]] || fail "Refusing: $i is a symbolic link"
@@ -621,6 +629,7 @@ plan_update_blocks() {
 update() {
     local i conflicts= post_drop=()
     local -A post_file=() post_block=()
+    refuse_home
     [[ ! -L .fleet ]] || fail "Refusing: .fleet is a symbolic link"
     [[ -f $RECORD && ! -L $RECORD ]] || fail 'Fleet is not set up here; run fleet init first.'
     need_jq

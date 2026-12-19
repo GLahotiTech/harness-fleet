@@ -127,8 +127,8 @@ project_rules() {
     nul=$(git -C "$worktree" cat-file blob "$oid" | tr -d -c '\0' | wc -c) ||
         fail "Could not read $path from the base commit"
     (( nul == 0 )) || fail "Project rules $path in the base contain a NUL byte"
-    # One-line comments, such as the one fleet init writes, are no rules.
-    rules=$(git -C "$worktree" cat-file blob "$oid" | sed '/^<!--.*-->\r\{0,1\}$/d') || fail "Could not read $path from the base commit"
+    # Lines that are one whole comment, such as the one fleet init writes, are no rules.
+    rules=$(git -C "$worktree" cat-file blob "$oid" | sed '/^<!--.*-->\r\{0,1\}$/{/-->.*-->/!d}') || fail "Could not read $path from the base commit"
 }
 
 read_review_prompt() {

@@ -40,7 +40,11 @@ for cli in claude codex agy; do
         offered=0
         if (( interactive )); then
             answer=
+            # Ctrl-C here means no, for this CLI and the ones after it.
+            trap 'interactive=0' INT
             read -r -p "Log in to ${name[$cli]} now? [y/N] " answer || answer=
+            trap - INT
+            (( interactive )) || { answer=; echo; }
             if [[ $answer == [yY] || ${answer,,} == yes ]]; then
                 offered=1
                 # An interrupt ends the login, not this script: the project files are already complete.

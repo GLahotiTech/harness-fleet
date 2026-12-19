@@ -350,6 +350,16 @@ class Refusals(Base):
                 setup(repo)
                 self.refused("init", cwd=repo)
 
+    def test_a_home_directory_checkout_is_refused(self):
+        repo = self.make_repo("dotfiles")
+        (repo / "notes").mkdir()
+        self.env["HOME"] = str(repo)
+        self.refused("init", cwd=repo / "notes")
+        alias = self.root / "alias"
+        alias.symlink_to(repo)
+        self.env["HOME"] = str(alias)
+        self.assertIn("home directory", self.refused("init", cwd=repo).stderr)
+
     def test_a_linked_staging_directory_is_not_followed(self):
         for command in (["init"], ["uninstall", "--project"]):
             with self.subTest(command):
@@ -648,6 +658,13 @@ print(json.dumps({{"status": "SUCCESS", "response": "done"}}))
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertNotIn("project's own rules", self.prompt(dump))
         self.assertNotIn("project rules", r.stderr)
+
+    def test_a_rule_between_comments_is_kept(self):
+        dump = self.prepare({".fleet/prompts/review.md": b"<!-- auth --> CHECK HANDLERS <!-- end -->\n<!-- note -->\r\n"})
+        r = self.review()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("CHECK HANDLERS", self.prompt(dump))
+        self.assertNotIn("<!-- note -->", self.prompt(dump))
 
     def test_unusable_rules_stop_the_run(self):
         cases = {

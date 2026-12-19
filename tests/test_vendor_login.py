@@ -4,6 +4,7 @@ import fcntl
 import os
 import pty
 import select
+import signal
 import subprocess
 import tempfile
 import termios
@@ -32,6 +33,12 @@ case "$*" in
 esac
 """
 COMMANDS = {"claude": "auth login", "codex": "login", "agy": "login"}
+
+
+def own_terminal():
+    """Make stdin the controlling terminal, or Ctrl-C sends no signal. A test run in the background ignores SIGINT."""
+    fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
 
 
 class Login(unittest.TestCase):
@@ -194,6 +201,18 @@ class Login(unittest.TestCase):
         self.assertIn("claude: still not logged in", out)
 
     def test_ctrl_c_ends_the_login_and_not_init(self):
+        text = self.interrupt_init(at_prompt=False)
+        self.assertIn("claude: still not logged in", text)
+
+    def test_ctrl_c_at_the_prompt_is_no_and_not_a_failed_init(self):
+        self.install("agy", "out")
+        text = self.interrupt_init(at_prompt=True)
+        self.assertIn("Log in later with: claude auth login", text)
+        self.assertIn("Log in later with: agy login", text)
+        self.assertNotIn("Antigravity now?", text)
+        self.assertNotIn("auth login", self.calls())
+
+    def interrupt_init(self, at_prompt):
         self.install("claude", "out")
         self.install("codex", "in")
         path = Path(self.env["CLAUDE_BIN"])
@@ -202,10 +221,9 @@ class Login(unittest.TestCase):
         env = {**self.run_script(), "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null"}
         subprocess.run(["git", "init", "-qb", "trunk", str(repo)], env=env, check=True)
         master, slave = pty.openpty()
-        # The terminal must be the controlling one, or Ctrl-C sends no signal.
         proc = subprocess.Popen(
             [str(FLEET), "init"], cwd=repo, env=env, stdin=slave, stdout=slave, stderr=slave,
-            start_new_session=True, preexec_fn=lambda: fcntl.ioctl(0, termios.TIOCSCTTY, 0),
+            start_new_session=True, preexec_fn=own_terminal,
         )
         os.close(slave)
         out, sent = b"", 0
@@ -218,8 +236,8 @@ class Login(unittest.TestCase):
             except OSError:
                 break
             if sent == 0 and b"Log in to Claude now?" in out:
-                os.write(master, b"y\n")
-                sent = 1
+                os.write(master, b"\x03" if at_prompt else b"y\n")
+                sent = 2 if at_prompt else 1
             elif sent == 1 and b"WAITING" in out:
                 os.write(master, b"\x03")
                 sent = 2
@@ -227,9 +245,9 @@ class Login(unittest.TestCase):
         text = out.decode()
         self.assertEqual(proc.wait(timeout=10), 0, text)
         self.assertEqual(sent, 2, text)
-        self.assertIn("claude: still not logged in", text)
         self.assertIn("codex: logged in", text)
         self.assertTrue((repo / ".fleet/installed.json").is_file())
+        return text
 
 
 class Init(unittest.TestCase):
