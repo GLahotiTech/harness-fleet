@@ -1,6 +1,18 @@
-# Harness Fleet: the right AI model for every task, a different one to review it
+<div align="center">
 
-Claude Code, Codex and Antigravity do tasks for each other and review each other's work, on the subscriptions you already have.
+<img src="docs/assets/logo.svg" width="120" alt="Harness Fleet logo">
+
+# Harness Fleet
+
+### The right AI model for every task, a different one to review it
+
+Claude Code, Codex and Antigravity do tasks for each other and review each other's work,<br>on the subscriptions you already have.
+
+[![CI](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml)
+
+[Quick start](#quick-start) · [Commands](#commands) · [Safety](#safety) · [FAQ](docs/faq.md) · [Architecture](docs/architecture.md)
+
+</div>
 
 You keep working in your usual agent and ask it for "a second opinion on this branch" or "have another model do this task". It calls `fleet`, which starts another vendor's coding agent in a sandbox, on a copy of your repository. You get back a review or a checked patch.
 
@@ -10,10 +22,10 @@ More than 2,500 commits have been made with this workflow.
 
 ## Why
 
-- **A model tends to miss its own mistakes.** The assumptions that caused a bug also hide it in review. A model from another AI lab brings different ones.
-- **Not every task needs your best model.** Give routine work to a cheaper model or another subscription, and keep the strongest one for design and hard problems.
-- **One subscription runs out while another sits unused.** See who has quota left, and hand a step to another model with one command.
-- **A second agent loose in your repository is a risk.** Fleet's workers get a copy, and their patches are checked before they reach your files.
+- 🔍 **A model tends to miss its own mistakes.** The assumptions that caused a bug also hide it in review. A model from another AI lab brings different ones.
+- 🎯 **Not every task needs your best model.** Give routine work to a cheaper model or another subscription, and keep the strongest one for design and hard problems.
+- 🔋 **One subscription runs out while another sits unused.** See who has quota left, and hand a step to another model with one command.
+- 🛡️ **A second agent loose in your repository is a risk.** Fleet's workers get a copy, and their patches are checked before they reach your files.
 
 A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. The next review, by Codex, found that the command could replace a file that Fleet had not created. Here are [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the pull request](https://github.com/GLahotiTech/harness-fleet/pull/56) with its review rounds.
 
@@ -61,19 +73,19 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 
 `<cli>` is `claude`, `codex` or `agy`.
 
-| Command | What it does |
-| --- | --- |
-| `fleet review <cli>` | Finds defects in the branch |
-| `fleet attack <cli>` | Tries to break the change |
-| `fleet critique <cli> <plan.md>` | Tests a plan against the code before you build it |
-| `fleet task <cli> <brief.md>` | Does a task in a worktree and returns a checked patch |
-| `fleet handoff <cli>` | Runs the last step again on another CLI |
-| `fleet quota` | Shows what is left on each subscription |
-| `fleet models` | Shows the models and their tiers |
-| `fleet tree new <name>` | Makes a worktree for a task |
-| `fleet config critical add <glob>` | Marks paths that need a strict review |
-| `fleet init`, `fleet doctor` | Sets up a project, checks the computer |
-| `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
+| | Command | What it does |
+| --- | --- | --- |
+| 🔍 | `fleet review <cli>` | Finds defects in the branch |
+| ⚔️ | `fleet attack <cli>` | Tries to break the change |
+| 🧭 | `fleet critique <cli> <plan.md>` | Tests a plan against the code before you build it |
+| 🛠️ | `fleet task <cli> <brief.md>` | Does a task in a worktree and returns a checked patch |
+| 🤝 | `fleet handoff <cli>` | Runs the last step again on another CLI |
+| 🔋 | `fleet quota` | Shows what is left on each subscription |
+| 🧠 | `fleet models` | Shows the models and their tiers |
+| 🌳 | `fleet tree new <name>` | Makes a worktree for a task |
+| 🚨 | `fleet config critical add <glob>` | Marks paths that need a strict review |
+| 🩺 | `fleet init`, `fleet doctor` | Sets up a project, checks the computer |
+| 📦 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
 Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks, critiques and `task --read-only` leave your files unchanged and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 
