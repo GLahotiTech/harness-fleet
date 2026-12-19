@@ -83,6 +83,8 @@ class PortableSetup(unittest.TestCase):
             "WORKER_QUOTA_MIN": "0",
         }
         self.git("init", "-qb", "main", f"--object-format={self.object_format}")
+        # Git would otherwise start maintenance in the background, which changes .git while a test copies it.
+        self.git("config", "maintenance.auto", "false")
         (self.repo / "tracked.txt").write_text("base\n")
         (self.repo / ".gitignore").write_text("ignored.txt\n")
         self.git("add", ".")

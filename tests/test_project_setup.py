@@ -88,6 +88,8 @@ class Base(unittest.TestCase):
         repo = self.root / name
         repo.mkdir()
         self.git("init", "-qb", "main", cwd=repo)
+        # Git would otherwise start maintenance in the background, which changes .git while a test copies it.
+        self.git("config", "maintenance.auto", "false", cwd=repo)
         (repo / "README").write_text("readme\n")
         (repo / "sub").mkdir()
         (repo / "sub" / "file").write_text("x\n")
