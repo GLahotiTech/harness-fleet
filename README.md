@@ -23,12 +23,14 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
 
    ```sh
    sudo apt-get update
-   sudo apt-get install git jq bubblewrap
+   sudo apt-get install git jq bubblewrap curl
    curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh -o install.sh
    less install.sh      # read it first
    bash install.sh
    fleet doctor --fix   # checks your computer and prints what to fix
    ```
+
+   If `fleet` is not found, run the `export PATH` line that the installer printed.
 
 2. Set up a project. From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself. `fleet init` adds a skill, a guard, permissions and a `.fleet/` directory.
 
@@ -38,15 +40,20 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
    ```
 
 3. Read the diff and commit it. Get the commit onto your default branch, and push it if the project has a remote: new worktrees start from there.
-4. Open the project in your agent, trust it when asked, and say what you want:
+4. Open the project in your agent, trust it when asked, and work as usual. When a change is ready, say:
 
-   > Get a second opinion on this branch from another model.
+   > Commit this and get a second opinion on the branch from another model.
 
-Or run it yourself. A review reads committed changes, so commit first:
+Or do it yourself. A review compares the commits of a branch with your default branch, so it needs a branch with at least one commit of its own:
 
 ```sh
+fleet tree new my-change     # a new branch in .trees/my-change
+cd .trees/my-change
+# change something and commit it
 fleet review codex
 ```
+
+For a branch you already have, check it out and run `fleet review codex` there.
 
 More: [install, update and remove](docs/install.md), [what `fleet init` changes](docs/project-setup.md).
 

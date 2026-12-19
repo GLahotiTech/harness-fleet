@@ -6,7 +6,7 @@ Fleet runs coding agents without permission prompts. What protects you is the sa
 
 | | |
 | --- | --- |
-| Your repository | A temporary copy at the same path, with the history of the commit you are on. Read-only for reviews, attacks, critiques and `task --read-only`. |
+| Your repository | A temporary copy at the same path, with the history of the commit you are on. Reviews and attacks also get the history of the base. Read-only for reviews, attacks, critiques and `task --read-only`. |
 | Changed and new files | Copied for tasks and critiques. Files that Git ignores are left out. Reviews and attacks see only commits. |
 | Your home directory | Empty, except for the CLI, a temporary copy of its login, and `uv` with its data if you have it |
 | The system | `/usr` and `/etc`, read-only. A `.venv` in the worktree, read-only. |

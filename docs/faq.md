@@ -78,7 +78,7 @@ Most often the quota is too low, a login ends too soon, or the work is not commi
 
 ### Does it work on macOS or Windows?
 
-No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/GLahotiTech/harness-fleet/issues/40). Your project can use any programming language.
+No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/GLahotiTech/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
 
 ### How do I remove it completely?
 

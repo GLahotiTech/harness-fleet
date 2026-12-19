@@ -20,11 +20,13 @@ Fleet works on the Git checkout you are in, also from one of its subdirectories.
 - **Read-only runs** work in the main checkout or in any worktree, and leave it unchanged.
 - **A task that writes** needs a worktree directly under `.trees/`. Make it with `fleet tree new`.
 
+`fleet tree new <name>` starts from `[base]`, else `base=` in `.fleet/config`, else the remote's default branch (`origin/HEAD`). Without one, it starts from what the main checkout has checked out. It does not fetch, so run `git fetch` first to get what was merged on the remote.
+
 Refused are submodules, checkouts with a separate Git directory, a checkout that contains your home directory, and one that overlaps a path the sandbox mounts (`~/.claude`, `~/.codex`, `~/.gemini`, `~/.local/bin`, `~/.local/share/uv`, the Codex release directory).
 
 ## Review and attack
 
-Both compare the branch with a base: `--base <ref>`, else `base=` in `.fleet/config`, else the default branch (`origin/HEAD`, else `main`, else `master`). They read **committed** changes only. They warn how many uncommitted paths they leave out, and refuse a branch without changes.
+Both compare the branch with a base: `--base <ref>`, else `base=` in `.fleet/config`, else the default branch (`origin/HEAD`, else `main`, else `master`). If there is none of these, you must pass `--base`. They read **committed** changes only. They warn how many uncommitted paths they leave out, and refuse a branch without changes.
 
 `--goal <text>` tells the reviewer what the change should achieve. `attack` also takes a focus after `--`:
 
@@ -41,7 +43,7 @@ A worker sees only your brief and the repository, and remembers nothing from ear
 
 A worker cannot change dotfiles and paths below them (`.github/`, `.gitignore`), `CLAUDE.md`, `AGENTS.md` or `GEMINI.md`: a patch with one of them is refused as a whole. Say in the brief to leave them out. `fleet` does not exist inside the sandbox, so do not ask a worker to call it.
 
-Install what the task needs in the worktree first. A `.venv` directory there is mounted read-only.
+A worker does not get files that Git ignores, such as `node_modules` or build output. The one exception is a `.venv` directory in the worktree, which is mounted read-only, so prepare it first. If the checks need other dependencies, say in the brief how to install them, or run those checks yourself afterwards.
 
 ## Models, tiers and effort
 
@@ -57,7 +59,7 @@ These are the defaults. `fleet models` prints the full list with this project's 
 - `--tier` chooses the tier. Without it, `attack` uses `expert` and the others `general`. `sota` also needs `--sota`.
 - `--effort low|medium|high` chooses how much the model thinks. The default is `medium`, also for `expert`. `attack` refuses `low`.
 - With `agy` the effort is part of the model name, so `--effort` picks the matching model of the same tier and family.
-- `CLAUDE_MODEL`, `CODEX_MODEL` and `AGY_MODEL` name a model, and are refused if they contradict `--tier`. `CLAUDE_EFFORT` and `CODEX_EFFORT` set the effort, and `--effort` wins. Inside Claude Code, `CLAUDE_EFFORT` is ignored because Claude Code sets it for itself.
+- `CLAUDE_MODEL`, `CODEX_MODEL` and `AGY_MODEL` name a model, and are refused if they contradict `--tier`. `CLAUDE_EFFORT` and `CODEX_EFFORT` set the effort, and `--effort` wins. An empty variable counts as not set. Inside Claude Code, `CLAUDE_EFFORT` is ignored because Claude Code sets it for itself.
 
 Every run prints its model, tier and effort before it starts.
 
@@ -82,9 +84,9 @@ fleet config critical ls
 fleet config critical rm 'src/auth/*'
 ```
 
-A glob matches a whole path, and `*` also matches `/`, so this covers everything below `src/auth`. `add` warns when no tracked file matches.
+A glob matches a whole path, and `*` also matches `/`, so this covers everything below `src/auth`. The command edits `.fleet/config` in the checkout you are in, which `fleet init` must have written. `add` warns when no tracked file matches.
 
-A review that touches a critical path, or has `--strict`, uses an Expert model at high effort. Lower choices are refused. The run prints the paths that caused it, counts both sides of a rename, and warns when `--base` leaves out a critical change. It ends by asking for a second review by another model family. Fleet does not start that one: you or your agent run the command it prints.
+A review that touches a critical path, or has `--strict`, uses an Expert model at high effort. Lower choices are refused, and so is an `agy` model whose effort is not known. The run prints the paths that caused it, counts both sides of a rename, and warns when `--base` leaves out a critical change. It ends by asking for a second review by another model family. Fleet does not start that one: you or your agent run the command it prints.
 
 ## Project settings
 
@@ -113,7 +115,7 @@ The answer is on stdout. Messages, such as the model or a refusal, are on stderr
 | 0 | The run finished. A review that found defects also ends with 0. | Read the answer. |
 | 1 | The run failed, its patch was not applied, or the patch was applied but could not be confirmed. | Read the message and `git diff` before you repeat it. |
 | 2 | Refused before the worker started, or a wrong option. | See the next table. |
-| 129, 130, 143 | Stopped by a signal. | |
+| 129, 130, 143 | Stopped by a signal, such as Ctrl-C. During the quota check this ends with 2. | |
 
 An accepted patch is already in your worktree, uncommitted. Read it before you run it. A refused patch is saved in the temporary directory, and its path is printed.
 
@@ -138,12 +140,13 @@ Before each run Fleet asks the CLI for its limits, without calling a model. It r
 
 `fleet quota` shows all limits of all installed CLIs: percent left, reset time, and the tiers they affect. It exits with 0 if at least one CLI answered. Each query may take 60 seconds (`WORKER_QUOTA_SECONDS`). Claude's limits are those of the [account that the workers use](install.md#how-fleet-finds-the-clis-and-their-logins).
 
-Every run saves its step: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI.
+A run saves its step once its place, options and model are accepted: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI.
 
 - It starts from the beginning and does not continue a half-done run.
 - The brief is the saved text, even if the file changed. You are told when `HEAD` has moved.
 - A strict review stays strict, and a read-only task stays read-only. `sota` needs `--sota` again.
 - An effort you chose is kept, or refused if the other CLI does not have it. Otherwise the other CLI's default applies.
+- A run that was refused earlier, for example with `Nothing to review`, saves nothing. `fleet handoff` would then take an older step, so read the line it prints about the step.
 - A checkout keeps one step per CLI. It is in the checkout's Git directory (`fleet-handoff/`), readable only by you, without anything from a login. Removing the worktree removes it.
 
 ## Use the scripts without installing

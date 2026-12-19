@@ -12,7 +12,7 @@ Fleet needs no Python. Only its own tests do (3.11 or newer; CI uses 3.14).
 
 ```sh
 sudo apt-get update
-sudo apt-get install git bash coreutils jq bubblewrap
+sudo apt-get install git bash coreutils jq bubblewrap curl
 ```
 
 ## Install

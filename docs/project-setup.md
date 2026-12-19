@@ -15,7 +15,7 @@ After `fleet init`, your agent knows when and how to call `fleet`, and may run m
 
 Two steps are yours:
 
-1. **Get the files onto the default branch.** Read the diff, commit it, and push or merge it if the project has a remote. New worktrees start from the remote's default branch, so a commit that exists only on your computer does not reach them. Fleet also reads its settings from the default branch.
+1. **Get the files onto the default branch.** Read the diff, commit it, and push or merge it if the project has a remote. New worktrees start from the remote's default branch as your computer last saw it. A commit that you did not push does not reach them, and after a merge on the remote you need `git fetch` first. [Where a worktree starts](commands.md#where-to-run-them). Fleet also reads its settings from the default branch.
 2. **Trust the project in Claude Code and Codex.** They ignore a project's permissions and hooks until you do.
 
 ## What `fleet init` writes
@@ -57,7 +57,7 @@ For `agy`, `init` only prints the rules and the file to add them to (`~/.gemini/
 `templates/permissions/` has optional templates for your own interactive sessions, `claude-settings.json`, `codex.rules` and `agy-settings.json`. They allow routine Git and `gh` commands, and deny or ask about destructive ones. `fleet init` does not install them, and they do not apply to workers. They are guardrails, not a complete security boundary.
 
 - **Claude Code:** the template also clears the attribution lines of commits and pull requests.
-- **Codex:** it reads `.codex/rules/*.rules` once the project is trusted. Its rules match only the beginning of a command, so `git push` always asks.
+- **Codex:** it reads `.codex/rules/*.rules` once the project is trusted. Its rules match only the beginning of a command, so a normal `git push` asks. Common forms of force pushes, remote deletions and pushes to `main` or `master` are forbidden.
 - **Antigravity:** it does not load a file from the project. Use `agy --settings <file>`, `/permissions`, or add the rules to your own settings file.
 
 ## Optional skills
@@ -75,7 +75,7 @@ The guard is a hook that runs before your agent's direct-edit tools. It refuses 
 - the main checkout, outside its `.trees/` worktrees. Markdown notes directly in `.trees/` or below `.trees/briefs/` are allowed when Git ignores them;
 - a path that looks secret, such as `.env`, `*.pem` or anything in `credentials/`;
 - either of these through a symbolic link;
-- anything in a worktree outside `.trees/`.
+- anything, when your agent runs in a worktree outside `.trees/`.
 
 It does not see shell commands. Those follow the CLI's own permissions.
 
