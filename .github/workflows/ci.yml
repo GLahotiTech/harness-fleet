@@ -31,4 +31,6 @@ jobs:
             bash -n "$script"
           done
       - name: Run tests
-        run: python -B -m unittest discover -s tests -v
+        env:
+          FLEET_REQUIRE_BWRAP: '1'
+        run: python -B tests/run.py

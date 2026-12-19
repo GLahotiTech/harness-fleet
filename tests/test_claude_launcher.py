@@ -349,7 +349,15 @@ exec /usr/bin/grep "$@"
 
 
 class ClaudeLauncherSha256(ClaudeLauncher):
+    """Only the patch depends on the object format; the login and result checks do not."""
+
     object_format = "sha256"
+
+
+_kept = ClaudeLauncher.test_task_patch_still_returns_after_a_failed_or_unparsed_result.__name__
+for _name in dir(ClaudeLauncher):
+    if _name.startswith("test") and _name != _kept:
+        setattr(ClaudeLauncherSha256, _name, None)
 
 
 if __name__ == "__main__":
