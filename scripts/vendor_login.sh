@@ -54,7 +54,7 @@ offer_login() {
     if ask "Log in to ${cli_name[$1]} now?"; then
         log_in "$1"
     else
-        printf '  Log in later with: fleet init %s\n' "$1"
+        printf '  Log in later with: %s %s\n' "$1" "${login_args[$1]}"
     fi
 }
 

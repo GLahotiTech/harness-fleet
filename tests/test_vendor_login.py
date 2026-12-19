@@ -113,7 +113,7 @@ class Login(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertRegex(r.stdout, r"(?m)^  Claude Code +logged in$")
         self.assertRegex(r.stdout, r"(?m)^  Codex +not logged in$")
-        self.assertIn("Log in later with: fleet init codex", r.stdout)
+        self.assertIn("Log in later with: codex login", r.stdout)
         self.assertIn("Only Claude Code is logged in. Fleet works, but", r.stdout)
         self.assertEqual(sorted(self.calls()), ["claude auth status", "codex login status"])
 
@@ -214,7 +214,7 @@ class Login(unittest.TestCase):
         self.assertIn("claude auth login", self.calls())
         self.assertIn("agy login", self.calls())
         self.assertNotIn("codex login", self.calls())  # Enter means no
-        self.assertIn("Log in later with: fleet init codex", out)
+        self.assertIn("Log in later with: codex login", out)
         self.assertIn("Logged in: Claude Code and Antigravity.", out)
         self.assertNotIn("SECRET", out)
 
@@ -277,8 +277,8 @@ class Login(unittest.TestCase):
 
     def test_ctrl_c_at_the_prompt_is_no_and_not_a_failed_init(self):
         text = self.interrupt_init(at_prompt=True)
-        self.assertIn("Log in later with: fleet init claude", text)
-        self.assertIn("Log in later with: fleet init agy", text)
+        self.assertIn("Log in later with: claude auth login", text)
+        self.assertIn("Log in later with: agy login", text)
         self.assertNotIn("Antigravity now?", text)
         self.assertNotIn("claude auth login", self.calls())
 
