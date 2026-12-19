@@ -24,7 +24,7 @@ usage_text='Usage:
   fleet config critical <add|rm|ls> [<glob>]
   fleet tree new <name> [base]
   fleet doctor [--fix]
-  fleet init
+  fleet init [claude|codex|agy] [--no-input] [--diff]
   fleet update [--project]
   fleet uninstall [--project]
   fleet version
@@ -32,7 +32,8 @@ usage_text='Usage:
 A task that writes runs only inside a task worktree under .trees/. review, attack, critique and
 task --read-only run in any checkout of the project and leave it unchanged.
 handoff runs the saved step of the newest run (or of --from) on another CLI at the same tier.
-init, update --project and uninstall --project work on the current Git checkout.'
+init checks the computer, sets up the current Git checkout and helps with logins. With a CLI it only sets
+up that one. update --project and uninstall --project work on the current Git checkout.'
 
 fail() {
     printf 'fleet: %s\n%s\n' "$1" "$usage_text" >&2
@@ -74,16 +75,52 @@ case "$command" in
         exec bash "$engine/install.sh" --latest
         ;;
     init)
-        (( $# == 0 )) || fail "unexpected argument: $1"
-        project_at "$PWD" || fail 'not inside a Git project'
-        FLEET_VERSION=$(version) "$engine/scripts/project_setup.sh" init "$project_top" || {
-            status=$?
-            # Die by the same signal, as the old exec did, so a caller sees a killed run.
-            (( status > 128 && status < 160 )) && kill -s "$(kill -l "$status")" $$
-            exit "$status"
-        }
-        # Advice only: its result never changes the exit status of init.
-        "$engine/scripts/vendor_login.sh" || true
+        cli= diff=() login=()
+        for arg; do
+            case $arg in
+                --diff) diff=(--diff) ;;
+                --no-input) login=(--no-input) ;;
+                claude | codex | agy)
+                    [[ -z $cli ]] || fail "unexpected argument: $arg"
+                    cli=$arg
+                    ;;
+                *) fail "unexpected argument: $arg" ;;
+            esac
+        done
+        [[ -z $cli || ${#diff[@]} == 0 ]] || fail "--diff does not go with $cli, which changes no project files"
+        # Only what is missing matters here: it does not stop init, except where a later step needs it.
+        "$engine/scripts/doctor.sh" --host || true
+        command -v git >/dev/null || exit 2
+        outside=0 status=0
+        if [[ -z $cli ]]; then
+            if project_at "$PWD"; then
+                echo
+                FLEET_VERSION=$(version) "$engine/scripts/project_setup.sh" init "$project_top" "${diff[@]}" || status=$?
+                # Die by the same signal, as the old exec did, so a caller sees a killed run.
+                if (( status > 128 && status < 160 )); then
+                    kill -s "$(kill -l "$status")" $$
+                    exit "$status"
+                fi
+            elif problem=$(LC_ALL=C git rev-parse --git-dir 2>&1); then
+                printf 'fleet: Fleet cannot be set up here. Run it in a normal checkout, not in a bare repository, a submodule or .git.\n' >&2
+                exit 2
+            elif [[ $problem == *'not a git repository'* ]]; then
+                outside=1
+            else
+                # Such as a repository that belongs to someone else.
+                printf '%s\n' "$problem" >&2
+                exit 2
+            fi
+        fi
+        # Advice only: its result never changes the exit status of init, which is that of the project step.
+        "$engine/scripts/vendor_login.sh" "${login[@]}" ${cli:+"$cli"} || true
+        (( ! status )) || echo 'fleet: the project is not set up yet. Fix the problem shown above the harnesses, then run fleet init again.' >&2
+        if (( outside )); then
+            echo 'This is not a Git project. Run fleet init again in one to set it up.'
+            # A script meant to set up a project, so for it this is a failure.
+            [[ -t 0 && -t 1 && -z ${CI:-} && ${#login[@]} == 0 ]] || status=2
+        fi
+        exit "$status"
         ;;
     uninstall)
         if (( $# == 1 )) && [[ $1 == --project ]]; then

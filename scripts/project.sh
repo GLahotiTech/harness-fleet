@@ -102,7 +102,7 @@ version_at_least() {
     return 0
 }
 
-# How to install each vendor CLI. doctor.sh and vendor_login.sh both print these.
+# How to install each vendor CLI. doctor.sh prints these; vendor_login.sh also runs one after a yes.
 declare -gA install_command=(
     [claude]='curl -fsSL https://claude.ai/install.sh | bash'
     [codex]='curl -fsSL https://chatgpt.com/codex/install.sh | sh'
@@ -126,7 +126,11 @@ claude_token() {
     [[ -n "$oauth_token" ]] || { token_problem="Token file is empty: $token_file"; return 1; }
 }
 
-# How to ask each CLI whether it is logged in, shared by vendor_login.sh and fleet quota.
+# The name people know each CLI by, and how to log in to it.
+declare -gA cli_name=([claude]='Claude Code' [codex]='Codex' [agy]='Antigravity')
+declare -gA login_args=([claude]='auth login' [codex]='login' [agy]='login')
+
+# How to ask each CLI whether it is logged in, shared by cli_state and fleet quota.
 declare -gA status_args=([claude]='auth status' [codex]='login status' [agy]='login --status')
 
 # check_status <binary> <cli>: print in, out or unknown. The output is discarded, since it can hold account
@@ -144,4 +148,66 @@ check_status() {
         1) echo out ;;
         *) echo unknown ;;
     esac
+}
+
+# Is there a login that the launcher of <cli> can copy? For claude, claude_token must have run.
+worker_login() {
+    case $1 in
+        claude) [[ -n $oauth_token || -f $HOME/.claude/.credentials.json ]] ;;
+        codex)
+            [[ -f $HOME/.codex/auth.json ]] || return 1
+            ! command -v jq >/dev/null ||
+                jq -e '.tokens.access_token | type == "string"' "$HOME/.codex/auth.json" >/dev/null 2>&1
+            ;;
+        agy) [[ -f $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] ;;
+    esac
+}
+
+# cli_state <cli>: print three lines: the state, the binary and the problem, if any. The states are
+# missing, unusable (the problem says why), out (logged out), unknown (the check failed) and in (logged in).
+# A login that the launchers cannot copy, such as an API key, counts as logged out and has a problem.
+# "in" does not promise a run: the launchers also refuse a login that expires too soon.
+cli_state() {
+    local cli=$1 variable=${1^^}_BIN binary= problem= state
+    if ! binary=$(worker_binary "$cli" "${!variable:-}" 2>/dev/null); then
+        state=missing
+        if [[ -n ${!variable:-} ]]; then
+            state=unusable
+            problem="$variable is set to ${!variable}, which is not an executable file. Correct or unset it."
+        fi
+    elif [[ $cli == codex && ! ( $binary == */bin/codex && -f ${binary%/*}/codex-exec-server && -x ${binary%/*}/codex-exec-server ) ]]; then
+        state=unusable
+        problem="$binary has no codex-exec-server beside it in a bin directory, so it is not the standalone Codex. Remove it or set CODEX_BIN to the standalone one, which this installs: ${install_command[codex]}"
+    elif [[ $cli == claude ]] && ! claude_token; then
+        state=unusable
+        problem=$token_problem
+    else
+        # In a subshell, so that the worker token does not stay in the environment.
+        state=$(
+            [[ $cli != claude || -z $oauth_token ]] || export CLAUDE_CODE_OAUTH_TOKEN=$oauth_token
+            check_status "$binary" "$cli"
+        )
+        if [[ $state == in ]] && ! worker_login "$cli"; then
+            state=out
+            problem="It has a login, but not one that Fleet's workers can use. Log in with a subscription: $cli ${login_args[$cli]}"
+        fi
+    fi
+    printf '%s\n' "$state" "$binary" "$problem"
+}
+
+# cli_states <cli>...: run cli_state for all of them at the same time. Fills cli_is, cli_path and cli_problem.
+cli_states() {
+    local cli fd
+    local -A fds=()
+    declare -gA cli_is cli_path cli_problem
+    for cli; do
+        exec {fd}< <(cli_state "$cli")
+        fds[$cli]=$fd
+    done
+    for cli; do
+        fd=${fds[$cli]}
+        { IFS= read -r "cli_is[$cli]" && IFS= read -r "cli_path[$cli]" && IFS= read -r "cli_problem[$cli]"; } <&"$fd" ||
+            cli_is[$cli]=unknown
+        exec {fd}<&-
+    done
 }

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Set up the Git checkout <dir> for Fleet (init), move it to this engine's templates (update) or take Fleet
 # out of it again (uninstall).
-# Usage: project_setup.sh <init|update|uninstall> <dir>
+# Usage: project_setup.sh <init|update|uninstall> <dir> [--diff]
+# init lists the new files and shows a diff only of the files that were there; --diff shows all contents.
 # Nothing is committed. Everything this script writes or deletes is in the fixed lists below; the record
 # .fleet/installed.json (repository content, not trusted) cannot name anything else. At worst a forged hash
 # makes an edit to one of those Fleet files or to the marked block count as unedited.
@@ -520,10 +521,15 @@ stage_all() {
     done
 }
 
+# show_plan [brief]: what this run writes. With brief, a new file is only named.
 show_plan() {
-    local i rel
+    local i rel brief=${1-}
     for i in "${!put_kind[@]}"; do
         rel=${put_rel[i]}
+        if [[ -n $brief && ! -e $rel && ! -L $rel && ${put_kind[i]} != @(link|ilink|delete) ]]; then
+            printf 'new file %s\n' "$rel"
+            continue
+        fi
         case ${put_kind[i]} in
             link | ilink) printf 'new link %s -> %s\n' "$rel" "${put_arg[i]}" ;;
             chmod) printf 'make %s executable\n' "$rel" ;;
@@ -593,7 +599,8 @@ init() {
     warn_ignored
     stage_all
     record_json >"$STAGE/record"
-    show_plan
+    if (( full_diff )); then show_plan; else show_plan brief; fi
+    [[ -e $RECORD ]] || printf 'new file %s\n' "$RECORD"
     mv -T -- "$STAGE/record" "$RECORD"
     for i in "${!put_kind[@]}"; do
         if [[ ${put_kind[i]} == chmod ]]; then
@@ -611,7 +618,10 @@ init() {
 }
 
 next_steps() {
-    echo 'Next: trust this project in Claude Code and in Codex. Until you do, they ignore its permissions and hooks.'
+    echo 'From now on a hook refuses direct edits by an agent in this checkout: it works in worktrees under .trees/.'
+    printf 'An agent may run these fleet commands without asking: %s.\n' "${ALLOWED[*]}"
+    echo 'Next: read the new files, commit them and get the commit onto your default branch. New worktrees start there.'
+    echo 'Then trust this project in Claude Code and in Codex. Until you do, they ignore its permissions and hooks.'
     agy_rules
 }
 
@@ -962,7 +972,12 @@ uninstall() {
 }
 
 main() {
-    [[ $# == 2 && $1 == @(init|update|uninstall) ]] || fail 'usage: project_setup.sh <init|update|uninstall> <dir>'
+    full_diff=0
+    if [[ $# == 3 && $1 == init && $3 == --diff ]]; then
+        full_diff=1
+        set -- "$1" "$2"
+    fi
+    [[ $# == 2 && $1 == @(init|update|uninstall) ]] || fail 'usage: project_setup.sh <init|update|uninstall> <dir> [--diff]'
     cd -- "$2"
     exec {lock}<.
     flock -n "$lock" || fail 'Another fleet init, update or uninstall is running in this checkout.'

@@ -2,12 +2,12 @@
 
 ```bash
 cd my-project
-fleet init                  # set up
+fleet init                  # set up; --diff shows the full content of the new files
 fleet update --project      # move to the templates of the installed Fleet
 fleet uninstall --project   # remove
 ```
 
-All three work on the Git checkout you are in, show what they change and commit nothing. Only one of them can run in a checkout at a time.
+All three work on the Git checkout you are in, show what they change and commit nothing. `fleet init` names the new files and shows a diff of those you already had. Only one of them can run in a checkout at a time.
 
 ## What changes for you
 
@@ -32,14 +32,16 @@ Two steps are yours:
 
 - A missing `CLAUDE.md` or `AGENTS.md` is created, and the other name is linked to it. A `CLAUDE.md` that imports `@AGENTS.md` gets no block.
 - Other settings keep their values and order.
-- At the end, `init` checks each CLI (`claude auth status`, `codex login status`, `agy login --status`; their output is discarded). It prints the install command of a missing one. On a terminal it offers to run the login of one that is logged out, otherwise it prints the command. It warns when fewer than two are logged in. This never changes whether `init` succeeded.
+- `init` first checks the computer, and at the end shows your CLIs and [helps to install and log in to them](install.md#set-up-your-harnesses). It does the last step even if the project step failed. Its exit code is that of the project step.
 
 Running `init` again adds back what is missing and leaves edited files alone.
 
 ## When `fleet init` refuses
 
-It then writes nothing. The reasons:
+It then writes nothing to the project and exits with 2. The reasons:
 
+- You are not in a Git project. On a terminal this is no error: it still helps with your CLIs.
+- It is a bare repository or a submodule.
 - The checkout is your home directory, where the settings would apply to every project.
 - It is a worktree outside `.trees/`, where the edit guard would block every edit.
 - A file with other content, or a link to somewhere else, is in the place of one of Fleet's files.

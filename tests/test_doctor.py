@@ -14,6 +14,8 @@ INSTALL = {
     "agy": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
 }
 
+LOGINS = {"claude": ".claude/.credentials.json", "codex": ".codex/auth.json", "agy": ".gemini/antigravity-cli/antigravity-oauth-token"}
+
 
 class DoctorFix(unittest.TestCase):
     def setUp(self):
@@ -47,10 +49,13 @@ class DoctorFix(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def cli(self, name, exec_server=True):
-        directory = self.tmp / f"cli-{name}"
-        directory.mkdir(exist_ok=True)
-        (directory / name).write_text("#!/bin/sh\nexit 0\n")
+    def cli(self, name, exec_server=True, status=0):
+        directory = self.tmp / f"cli-{name}/bin"
+        directory.mkdir(parents=True, exist_ok=True)
+        login = self.home / LOGINS[name]
+        login.parent.mkdir(parents=True, exist_ok=True)
+        login.write_text('{"tokens": {"access_token": "x"}}')
+        (directory / name).write_text(f"#!/bin/sh\nexit {status}\n")
         (directory / name).chmod(0o755)
         if name == "codex" and exec_server:
             (directory / "codex-exec-server").write_text("#!/bin/sh\n")
@@ -135,8 +140,28 @@ class DoctorFix(unittest.TestCase):
         self.cli("codex", exec_server=False)
         out = self.fix()
         self.assertIn(INSTALL["codex"], out)
-        self.assertIn(str(self.tmp / "cli-codex/codex") + " has no codex-exec-server", out)
+        self.assertIn(str(self.tmp / "cli-codex/bin/codex") + " has no codex-exec-server", out)
         self.assertEqual(out.count(INSTALL["codex"]), 1)
+
+    def test_logins_are_shown_and_do_not_change_the_exit_status(self):
+        self.cli("claude")
+        self.cli("codex", status=1)
+        self.cli("agy", status=3)
+        result = self.run_doctor("--fix")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertRegex(result.stdout, r"(?m)^claude: .*, logged in$")
+        self.assertRegex(result.stdout, r"(?m)^codex: .*, not logged in$")
+        self.assertRegex(result.stdout, r"(?m)^agy: .*, could not check the login$")
+        self.assertIn("Log in to Codex: codex login", result.stdout)
+
+    def test_host_checks_only_the_computer(self):
+        result = self.run_doctor("--host")
+        self.assertEqual((result.returncode, result.stdout), (0, "Computer: ready\n"))
+        self.drop("bwrap")
+        result = self.run_doctor("--host")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("sudo apt-get install bubblewrap", result.stdout)
+        self.assertNotIn("claude", result.stdout)
 
     def test_wrong_override_is_named_instead_of_an_install(self):
         self.env["CLAUDE_BIN"] = "/nope"

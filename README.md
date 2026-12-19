@@ -26,7 +26,7 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 
 **For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported.
 
-**Used on real work.** More than 2,500 commits have been made with this setup, most of them in a system that handles critical financial data.
+**Used on real work.** This workflow has helped build financial systems that make real money, and this repository too.
 
 **Small on purpose.** Today's best models work out most things themselves, and too many rules, tools and skills [can hold them back](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools). Fleet adds only what a model cannot give itself: a second view, a sandbox and a check on the result.
 
@@ -41,27 +41,26 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
 
 ## Quick start
 
-1. Install the packages Fleet needs, then Fleet itself. The CLIs you want to use must be installed and logged in.
+1. Install Fleet:
 
    ```sh
-   sudo apt-get update
-   sudo apt-get install git jq bubblewrap curl
-   curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh -o install.sh
-   less install.sh      # read it first
-   bash install.sh
-   fleet doctor --fix   # checks your computer and prints what to fix
+   curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
    ```
 
-   If `fleet` is not found, run the `export PATH` line that the installer printed.
+   It names any Ubuntu package that is missing. Want to read it first? [Download it](docs/install.md#install).
 
-2. Set up a project. From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself. `fleet init` adds a skill, a guard, permissions and a `.fleet/` directory.
+2. Set up your project:
 
    ```sh
    cd my-project
    fleet init
    ```
 
-3. Read the diff and commit it. Get the commit onto your default branch, and push it if the project has a remote: new worktrees start from there.
+   It checks your computer, shows which harnesses you have and offers to log in to them. Any two are enough. To add or change one later, run `fleet init codex`, `claude` or `agy`.
+
+   From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself.
+
+3. Read the new files and commit them. Get the commit onto your default branch, and push it if the project has a remote: new worktrees start from there.
 4. Open the project in your agent, trust it when asked, and work as usual. When a change is ready, say:
 
    > Commit this and get a second opinion on the branch from another model.
@@ -83,19 +82,19 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 
 `<cli>` is `claude`, `codex` or `agy`.
 
-| | Command | What it does |
-| --- | --- | --- |
-| 🔍 | `fleet review <cli>` | Finds defects in the branch |
-| ⚔️ | `fleet attack <cli>` | Tries to break the change |
-| 🧭 | `fleet critique <cli> <plan.md>` | Tests a plan against the code before you build it |
-| 🛠️ | `fleet task <cli> <brief.md>` | Does a task in a worktree and returns a checked patch |
-| 🤝 | `fleet handoff <cli>` | Runs the last step again on another CLI |
-| 🔋 | `fleet quota` | Shows what is left on each subscription |
-| 🧠 | `fleet models` | Shows the models and their tiers |
-| 🌳 | `fleet tree new <name>` | Makes a worktree for a task |
-| 🚨 | `fleet config critical add <glob>` | Marks paths that need a strict review |
-| 🩺 | `fleet init`, `fleet doctor` | Sets up a project, checks the computer |
-| 📦 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
+| Command | What it does |
+| --- | --- |
+| `fleet review <cli>` | Finds defects in the branch |
+| `fleet attack <cli>` | Tries to break the change |
+| `fleet critique <cli> <plan.md>` | Tests a plan against the code before you build it |
+| `fleet task <cli> <brief.md>` | Does a task in a worktree and returns a checked patch |
+| `fleet handoff <cli>` | Runs the last step again on another CLI |
+| `fleet quota` | Shows what is left on each subscription |
+| `fleet models` | Shows the models and their tiers |
+| `fleet tree new <name>` | Makes a worktree for a task |
+| `fleet config critical add <glob>` | Marks paths that need a strict review |
+| `fleet init`, `fleet doctor` | Sets up a project and your harnesses, checks both |
+| `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
 Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 

@@ -33,7 +33,7 @@ More than 2,500 commits have been made with this setup, most of them in a privat
 ## How people use it
 
 1. Install Fleet once per user (see [Install](#install)).
-2. Run `fleet init` in a project. It detects the vendor CLIs, runs logins that are missing, and writes the project integration as a diff for you to commit.
+2. Run `fleet init` in a project. It checks the computer, writes the project integration for you to commit, and shows which vendor CLIs are installed and logged in. It offers to log in to them or install them.
 3. Work in your agent as usual. Ask for "a second opinion on this branch" or "critique this plan". The agent uses the `fleet` skill and the instruction block, and runs something like `fleet review codex`.
 4. Run any command from the terminal yourself if you prefer, such as `fleet review agy`.
 
@@ -52,10 +52,10 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and prints a PATH hint if needed. The README shows the download-inspect-run variant.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and adds `~/.local/bin` to `PATH` in the startup file of the login shell if needed, in a marked block that uninstall removes. `docs/install.md` shows the download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`. From a clone it installs that clone's `HEAD`.
 
-`fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names, lists anything else, and does not look at projects.
+`fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names and the PATH block, lists anything else, and does not look at projects.
 
 Installing and using Fleet does not need Python.
 
@@ -83,10 +83,10 @@ Installing and using Fleet does not need Python.
 
 ## Init
 
-`fleet init` runs these steps, then shows the whole change as a diff. It never commits.
+`fleet init` runs these steps. It lists the new files, shows a diff of the ones that existed, and never commits.
 
-1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces. `fleet doctor --fix` prints the exact remedy for each missing piece.
-2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet asks and then runs that CLI's own interactive login. If it is missing, Fleet prints the official install command and never runs it. This step comes last and does not change whether init succeeds. Two families make reviews independent.
+1. **Prerequisites.** It checks Git, Bash 5.2 or newer, jq 1.8.1 or newer, and the sandbox: bubblewrap with user namespaces. `fleet init` and `fleet doctor --fix` print the exact remedy for each missing piece. Fleet never runs `sudo`.
+2. **Vendors.** For Claude Code, Codex, and `agy`: if the CLI is installed but not logged in, Fleet asks and then runs that CLI's own interactive login. If it is missing and fewer than two are logged in, Fleet shows the official install command and runs it only after a yes. `fleet init <cli>` handles one CLI, and can repeat a login. This step comes last and does not change whether init succeeds. Two families make reviews independent.
 3. **Instruction file.** Fleet adds one marked block (`<!-- fleet:start -->` … `<!-- fleet:end -->`) to the project's own instruction file:
    - neither file exists: create `CLAUDE.md` with the block, and link `AGENTS.md` to it;
    - only `CLAUDE.md`: append to it, and link `AGENTS.md` to it;
@@ -107,7 +107,7 @@ Fleet uses the login that each CLI already has.
 ## Commands
 
 ```text
-fleet init                             set up this project
+fleet init [<cli>] [--no-input] [--diff]   set up this project and the CLIs, or one CLI
 fleet doctor [--fix]                   check host, sandbox, CLIs, logins
 fleet quota                            remaining quota and reset time per CLI and tier
 fleet models                           print the tier registry

@@ -6,6 +6,8 @@
 #   and `.installed.tmp` there are reserved for a run in progress, and a later run removes them.
 # Run from a clone it installs that clone's HEAD. Otherwise it installs the latest release.
 # --latest (`fleet update`) always installs the latest release, and needs an existing install.
+# An install also puts ~/.local/bin on PATH, with a marked block in the startup file of the login shell,
+# unless it is there already or FLEET_NO_MODIFY_PATH is set. --uninstall removes the block.
 # Everything is in functions and `main` is the last line, so a cut-off download runs nothing.
 set -euo pipefail
 
@@ -29,12 +31,27 @@ nolock() {
 
 init_state() {
     stage='' tmplink='' version='' commit='' old_current=''
-    link_created=0 version_created=0 record_created=0 record_touched=0
+    switch_done=0 link_created=0 version_created=0 record_created=0 record_touched=0
     created_dirs=() rec_versions=() rec_dirs=() saved_versions=() saved_dirs=()
+}
+
+# Sets apt_line to the command that installs every missing package, or to nothing. Fleet never runs it.
+find_packages() {
+    local pair packages=()
+    for pair in git:git flock:util-linux timeout:coreutils jq:jq bwrap:bubblewrap; do
+        command -v "${pair%%:*}" >/dev/null || packages+=("${pair#*:}")
+    done
+    apt_line=
+    ((${#packages[@]} == 0)) || apt_line="sudo apt-get update && sudo apt-get install ${packages[*]}"
 }
 
 setup_env() {
     [[ ${HOME-} == /* && -d $HOME ]] || die 'HOME must be the absolute path of a directory'
+    find_packages
+    if [[ $mode != uninstall ]] && ! { command -v git && command -v flock; } >/dev/null; then
+        die "some packages are missing. Install them, then run this again:
+  $apt_line"
+    fi
     command -v git >/dev/null || die 'git is required'
     command -v flock >/dev/null || die 'flock is required'
     bindir=$HOME/.local/bin
@@ -270,6 +287,7 @@ switch_current() {
     rm -f -- "$tmplink"
     ln -s -- "$version" "$tmplink"
     mv -fT -- "$tmplink" "$base/current"
+    switch_done=1
     tmplink=
 }
 
@@ -318,20 +336,118 @@ rollback() {
 on_exit() {
     local rc=$?
     trap - EXIT
-    if ((rc != 0)) && { [[ $version == "$old_current" ]] || ! switched; }; then rollback; fi
+    if ((rc != 0 && !switch_done)) && { [[ $version == "$old_current" ]] || ! switched; }; then rollback; fi
     exit "$rc"
 }
 
+# ---- PATH ----
+
+RC_START='# >>> fleet >>>'
+RC_END='# <<< fleet <<<'
+RC_BLOCK="$RC_START"'
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+'"$RC_END"
+FISH_FILE='# Written by the Fleet installer, which removes it on uninstall.
+contains -- "$HOME/.local/bin" $PATH; or set -gx PATH "$HOME/.local/bin" $PATH'
+
+# Sets rc_files to every startup file this script may have changed, and fish_file to the one it may create.
+startup_files() {
+    rc_files=("$HOME/.bashrc" "$HOME/.zshrc" "$HOME/.profile")
+    if [[ ${ZDOTDIR-} == /* && $ZDOTDIR != "$HOME" ]]; then rc_files+=("$ZDOTDIR/.zshrc"); fi
+    local config=$HOME/.config
+    if [[ ${XDG_CONFIG_HOME-} == /* ]]; then config=$XDG_CONFIG_HOME; fi
+    fish_file=$config/fish/conf.d/fleet.fish
+}
+
+# Adds ~/.local/bin to the startup file of the login shell ($SHELL) and sets path_note to what happened.
+# It creates no startup file, except its own for fish. Runs after the switch, so a failure is only a note.
+add_to_path() {
+    local rc last newline=
+    path_note="Add this line to the startup file of your shell: export PATH=\"\$HOME/.local/bin:\$PATH\""
+    [[ -z ${FLEET_NO_MODIFY_PATH-} ]] || return 0
+    startup_files
+    case ${SHELL-} in
+        */fish)
+            path_note="Add ~/.local/bin to your PATH with: fish_add_path ~/.local/bin"
+            if [[ -f $fish_file && $(<"$fish_file") == "$FISH_FILE" ]]; then
+                path_note="$fish_file already adds ~/.local/bin to your PATH. New terminals will find fleet."
+                return 0
+            fi
+            [[ -d ${fish_file%/*} && ! -e $fish_file && ! -L $fish_file ]] || return 0
+            { printf '%s\n' "$FISH_FILE" >"$fish_file"; } 2>/dev/null || return 0
+            path_note="Added ~/.local/bin to your PATH with $fish_file. New terminals will find fleet."
+            return 0
+            ;;
+        */zsh) rc=$HOME/.zshrc; if [[ ${ZDOTDIR-} == /* ]]; then rc=$ZDOTDIR/.zshrc; fi ;;
+        */bash) rc=$HOME/.bashrc ;;
+        *) rc=$HOME/.profile ;;
+    esac
+    [[ -f $rc && -r $rc && -w $rc ]] || return 0
+    if grep -qxF -- "$RC_START" "$rc"; then
+        path_note="$rc already has the fleet block for your PATH. New terminals will find fleet."
+        return 0
+    fi
+    last=$(tail -c 1 -- "$rc" | od -An -tx1) || return 0
+    # The block must start on a line of its own.
+    [[ -z $last || $last == *0a ]] || newline=$'\n'
+    { printf '%s%s\n' "$newline" "$RC_BLOCK" >>"$rc"; } 2>/dev/null || return 0
+    path_note="Added ~/.local/bin to your PATH in $rc. New terminals will find fleet."
+}
+
+# Takes the block out of <file>, if it is exactly what add_to_path wrote. Fails if it cannot.
+# The new file replaces the old one in one step, and a link to a file elsewhere stays a link.
+remove_block() {
+    local real tmp n
+    n=$(grep -nxF -m 1 -- "$RC_START" "$1" | cut -d: -f1) && [[ -n $n ]] || return 1
+    [[ $(sed -n "$n,$((n + 2))p" -- "$1") == "$RC_BLOCK" ]] || return 1
+    real=$(realpath -e -- "$1") && [[ -w $real ]] && tmp=$(mktemp -- "$real.fleet-XXXXXX") || return 1
+    cp -p -- "$real" "$tmp" && sed "$n,$((n + 2))d" -- "$real" >"$tmp" && mv -fT -- "$tmp" "$real" && return 0
+    rm -f -- "$tmp"
+    return 1
+}
+
+# Undoes add_to_path, and adds to left what it leaves in place. Other programs in ~/.local/bin may
+# count on that PATH, so with any there everything stays.
+remove_from_path() {
+    local rc reason='you can remove it' others=0
+    startup_files
+    if [[ -d $bindir && -n $(ls -A -- "$bindir") ]]; then
+        others=1
+        reason="other programs in $bindir may need it"
+    fi
+    for rc in "${rc_files[@]}"; do
+        [[ -f $rc && -r $rc ]] && grep -qxF -- "$RC_START" "$rc" || continue
+        if ((!others)) && remove_block "$rc"; then removed=1; else left+=("the lines from '$RC_START' to '$RC_END' in $rc ($reason)"); fi
+    done
+    if [[ -f $fish_file && ! -L $fish_file ]]; then
+        if ((!others)) && [[ $(<"$fish_file") == "$FISH_FILE" ]] && rm -f -- "$fish_file"; then
+            removed=1
+        else
+            left+=("$fish_file ($reason)")
+        fi
+    fi
+}
+
 report() {
+    local path_note= need_path=0
     echo "Installed fleet $version."
-    echo 'Next: fleet doctor'
     case ":$PATH:" in
         *":$bindir:"*) ;;
-        *)
-            echo "$bindir is not on your PATH. Ubuntu adds it at your next login."
-            echo "For this shell: export PATH=\"$bindir:\$PATH\""
-            ;;
+        *) need_path=1 ;;
     esac
+    if [[ $mode == install ]] && ((need_path)); then
+        add_to_path
+        echo "$path_note"
+    fi
+    if [[ -n $apt_line ]]; then
+        echo 'Fleet needs more packages. Install them with:'
+        echo "  $apt_line"
+    fi
+    [[ $mode == install ]] || return 0
+    echo 'Next, in your project:'
+    # shellcheck disable=SC2016
+    ((!need_path)) || echo '  export PATH="$HOME/.local/bin:$PATH"   # only for this terminal'
+    echo '  fleet init'
 }
 
 do_install() {
@@ -369,6 +485,7 @@ do_uninstall() {
     elif [[ -e $link || -L $link ]]; then
         left+=("$link (not ours)")
     fi
+    remove_from_path
     if ((installed)); then
         removed=1
         if [[ -L $base/current ]]; then

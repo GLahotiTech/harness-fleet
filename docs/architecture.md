@@ -32,6 +32,7 @@ flowchart LR
 | `scripts/project.sh` | Shared helpers: the project of a checkout, its default branch, files from a commit, the vendor CLIs |
 | `scripts/worker_prompts/` | Fleet's prompts for review, attack and critique |
 | `scripts/doctor.sh`, `install.sh` | Check the computer; install, update and remove Fleet |
+| `scripts/vendor_login.sh` | Shows the CLIs and their logins in `fleet init`, and offers to set them up |
 | `templates/project/`, `templates/hooks/` | What `fleet init` writes into a project |
 
 ## What happens in a run
