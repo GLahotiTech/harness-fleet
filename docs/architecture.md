@@ -28,7 +28,7 @@ flowchart LR
 | `scripts/worker_quota.sh`, `quota.sh` | The check before a run, and `fleet quota` |
 | `scripts/handoff.sh` | Runs a saved step on another CLI |
 | `scripts/worktree.sh` | `fleet tree new` |
-| `scripts/project_setup.sh`, `vendor_login.sh` | `init`, `update --project`, `uninstall --project`, and the login help after `init` |
+| `scripts/project_setup.sh` | `init`, `update --project`, `uninstall --project` |
 | `scripts/project.sh` | Shared helpers: the project of a checkout, its default branch, files from a commit, the vendor CLIs |
 | `scripts/worker_prompts/` | Fleet's prompts for review, attack and critique |
 | `scripts/doctor.sh`, `install.sh` | Check the computer; install, update and remove Fleet |

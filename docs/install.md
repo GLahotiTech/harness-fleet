@@ -43,9 +43,9 @@ Fleet is copied to `~/.local/share/fleet`, and `fleet` is linked into `~/.local/
 
 ### PATH
 
-If `~/.local/bin` is not on your `PATH`, the script adds one line, which ends with `# added by the Fleet installer`, to the startup file of your login shell: `~/.zshrc` (or the one in `$ZDOTDIR`), `~/.bashrc`, or `~/.profile` for other shells. For fish it writes `fleet.fish` in `~/.config/fish/conf.d`. New terminals then find `fleet`; for the current one, run the `export PATH` line it prints.
+If `~/.local/bin` is not on your `PATH`, the script adds one line, which ends with `# added by the Fleet installer`, to the startup file of your login shell: `~/.zshrc` (or the one in `$ZDOTDIR`), `~/.bashrc`, or `~/.profile` for `sh`, `dash` and `ksh`, which read it at login. For fish it writes `fleet.fish` in `~/.config/fish/conf.d`. New terminals then find `fleet`; for the current one, run the `export PATH` line it prints.
 
-It never creates a startup file. If yours does not exist or cannot be written, it prints the line to add. To keep your files as they are, set `FLEET_NO_MODIFY_PATH`:
+It never creates a startup file. If yours does not exist, cannot be written or has an edited Fleet line, or if you use another shell, it prints the line to add. To keep your files as they are, set `FLEET_NO_MODIFY_PATH`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | FLEET_NO_MODIFY_PATH=1 bash

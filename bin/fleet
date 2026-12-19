@@ -104,10 +104,10 @@ case "$command" in
             elif problem=$(LC_ALL=C git rev-parse --git-dir 2>&1); then
                 printf 'fleet: Fleet cannot be set up here. Run it in a normal checkout, not in a bare repository, a submodule or .git.\n' >&2
                 exit 2
-            elif [[ $problem == *'not a git repository'* ]]; then
+            elif [[ $problem == *'not a git repository (or any '* ]]; then
                 outside=1
             else
-                # Such as a repository that belongs to someone else.
+                # Such as a repository of someone else, or a worktree whose repository has moved.
                 printf '%s\n' "$problem" >&2
                 exit 2
             fi

@@ -175,7 +175,7 @@ cli_state() {
             state=unusable
             problem="$variable is set to ${!variable}, which is not an executable file. Correct or unset it."
         fi
-    elif [[ $cli == codex && ! ( $binary == */bin/codex && -f ${binary%/*}/codex-exec-server && -x ${binary%/*}/codex-exec-server ) ]]; then
+    elif [[ $cli == codex && ! ( ${binary%/*} == */bin && -f ${binary%/*}/codex-exec-server && -x ${binary%/*}/codex-exec-server ) ]]; then
         state=unusable
         problem="$binary has no codex-exec-server beside it in a bin directory, so it is not the standalone Codex. Remove it or set CODEX_BIN to the standalone one, which this installs: ${install_command[codex]}"
     elif [[ $cli == claude ]] && ! claude_token; then

@@ -531,6 +531,15 @@ class StartupFiles(InstallBase):
         self.rc(".bashrc").chmod(0o400)
         self.assertIn("Add this line", self.install("/bin/bash").stdout)
 
+    def test_another_shell_or_an_edited_line_gets_the_line_to_add(self):
+        profile, rc = self.rc(".profile"), self.rc(".bashrc", "# off: x # added by the Fleet installer\n")
+        for shell, path in (("/usr/bin/tcsh", profile), ("/bin/bash", rc)):
+            with self.subTest(shell=shell):
+                before = path.read_text()
+                self.assertIn("Add this line", self.install(shell).stdout)
+                self.assertEqual(path.read_text(), before)
+        self.assertIn("after you log in again", self.install("/bin/sh").stdout)
+
     def test_an_update_changes_no_startup_file(self):
         rc = self.rc(".bashrc")
         self.install("/bin/bash", FLEET_NO_MODIFY_PATH="1")

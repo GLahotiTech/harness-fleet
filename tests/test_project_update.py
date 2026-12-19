@@ -124,6 +124,12 @@ class UpdateTests(tps.Base):
         (self.engine / "templates/project/adversarial.md").unlink()
         (self.engine / "templates/project/review.md").unlink()
         (self.repo / REVIEW).write_text("Mine.\n")
+        # init checks the sandbox too, and would report it on stderr where user namespaces are blocked.
+        fake = self.root / "fake-bwrap"
+        fake.mkdir()
+        (fake / "bwrap").write_text("#!/bin/sh\nexit 0\n")
+        (fake / "bwrap").chmod(0o755)
+        self.env["PATH"] = f"{fake}:{self.env['PATH']}"
 
         def init_changes_nothing():
             before = tps.snapshot(self.repo)

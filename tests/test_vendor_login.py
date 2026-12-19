@@ -165,6 +165,12 @@ class Login(unittest.TestCase):
         token.write_text("")
         self.assertIn("Token file is empty", self.run_login().stdout)
 
+    def test_codex_binary_with_another_name_is_accepted_like_in_the_launcher(self):
+        self.install("codex", "in")
+        path = Path(self.env["CODEX_BIN"])
+        self.env["CODEX_BIN"] = str(path.rename(path.with_name("codex-x86")))
+        self.assertRegex(self.run_login().stdout, r"(?m)^  Codex +logged in$")
+
     def test_unusable_codex_and_wrong_override_get_the_remedy_and_no_offer(self):
         self.install("codex", "in")
         Path(self.env["CODEX_BIN"]).with_name("codex-exec-server").unlink()
@@ -363,6 +369,15 @@ class Init(unittest.TestCase):
         self.assertEqual(r.returncode, 2)
         self.assertIn("Harnesses:", r.stdout)
         self.assertIn("This is not a Git project", r.stdout)
+
+    def test_worktree_without_its_repository_is_an_error(self):
+        broken = self.root / "broken"
+        broken.mkdir()
+        (broken / ".git").write_text("gitdir: /nonexistent/x\n")
+        r = self.fleet_init(cwd=broken)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("/nonexistent/x", r.stderr)
+        self.assertNotIn("This is not a Git project", r.stdout)
 
     def test_git_directory_is_refused(self):
         r = self.fleet_init(cwd=self.repo / ".git")

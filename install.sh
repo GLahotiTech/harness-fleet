@@ -361,7 +361,7 @@ startup_files() {
 # Adds ~/.local/bin to the startup file of the login shell ($SHELL) and sets path_note to what happened.
 # It creates no startup file, except its own for fish. Runs after the switch, so a failure is only a note.
 add_to_path() {
-    local rc last newline=
+    local rc last newline= when='New terminals will find fleet.'
     path_note="Add this line to the startup file of your shell: export PATH=\"\$HOME/.local/bin:\$PATH\""
     [[ -z ${FLEET_NO_MODIFY_PATH-} ]] || return 0
     startup_files
@@ -379,18 +379,24 @@ add_to_path() {
             ;;
         */zsh) rc=$HOME/.zshrc; if [[ ${ZDOTDIR-} == /* ]]; then rc=$ZDOTDIR/.zshrc; fi ;;
         */bash) rc=$HOME/.bashrc ;;
-        *) rc=$HOME/.profile ;;
+        */sh | */dash | */ksh)
+            rc=$HOME/.profile
+            when='Fleet will be found after you log in again.'
+            ;;
+        *) return 0 ;;
     esac
     [[ -f $rc && -r $rc && -w $rc ]] || return 0
-    if grep -qaF -- "$RC_MARK" "$rc"; then
-        path_note="$rc already has the Fleet line for your PATH. New terminals will find fleet."
+    if grep -qaxF -- "$RC_LINE" "$rc"; then
+        path_note="$rc already has the Fleet line for your PATH. $when"
         return 0
     fi
+    # Someone changed or switched off the line, so leave it alone.
+    ! grep -qaF -- "$RC_MARK" "$rc" || return 0
     last=$(tail -c 1 -- "$rc" | od -An -tx1) || return 0
     # It must be a line of its own.
     [[ -z $last || $last == *0a ]] || newline=$'\n'
     { printf '%s%s\n' "$newline" "$RC_LINE" >>"$rc"; } 2>/dev/null || return 0
-    path_note="Added ~/.local/bin to your PATH in $rc. New terminals will find fleet."
+    path_note="Added ~/.local/bin to your PATH in $rc. $when"
 }
 
 # Takes Fleet's line out of <file>. The new file replaces the old one in one step, and a link stays a link.
