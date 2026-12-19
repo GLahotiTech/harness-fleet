@@ -7,6 +7,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -15,6 +16,44 @@ import unittest
 from pathlib import Path
 
 SETUP = Path(__file__).resolve().parents[1]
+
+
+# The repository after prepare_worker, per object format, with the state it was built from.
+_worker_repos = {}
+
+
+def read_tree(root):
+    """Every path below root, parents first, with its mode, time and link target or bytes."""
+    out = []
+    for path in sorted(root.rglob("*")):
+        info = path.lstat()
+        data = os.readlink(path) if path.is_symlink() else None if path.is_dir() else path.read_bytes()
+        out.append((str(path.relative_to(root)), info.st_mode, info.st_mtime_ns, data))
+    return out
+
+
+def write_tree(root, tree, old_root):
+    """Write what read_tree returned. A linked worktree stores absolute paths, so old_root becomes root."""
+    for name, mode, mtime, data in tree:
+        path = root / name
+        if isinstance(data, str):
+            path.symlink_to(data)
+            continue
+        if data is None:
+            path.mkdir()
+        else:
+            path.write_bytes(data.replace(os.fsencode(old_root), os.fsencode(root)))
+            os.utime(path, ns=(mtime, mtime))
+        path.chmod(stat.S_IMODE(mode))
+
+
+def fixture_state(repo):
+    """What identifies an unchanged fixture repository. Commit IDs differ with the time, so count the objects."""
+    tree = read_tree(repo)
+    changing = (".git/objects", ".git/refs", ".git/logs", ".git/index", ".git/COMMIT_EDITMSG")
+    names = [name for name, *_ in tree if not name.startswith(".git/objects")]
+    objects = sum(data is not None for name, _, _, data in tree if name.startswith(".git/objects"))
+    return names, objects, [(name, mode, data) for name, mode, _, data in tree if not name.startswith(changing)]
 
 
 class PortableSetup(unittest.TestCase):
@@ -142,14 +181,25 @@ for reply in replies:
         wrapper.chmod(0o755)
 
     def prepare_worker(self):
-        self.create_worktree()
         self.fake_workers()
+        start = fixture_state(self.repo)
+        known = _worker_repos.get(self.object_format)
+        if known and known[0] == start:
+            shutil.rmtree(self.repo)
+            self.repo.mkdir()
+            write_tree(self.repo, known[1], known[2])
+            # The copies have new inodes, so let Git see that nothing changed.
+            for checkout in (self.repo, self.tree):
+                self.run_command("git", "update-index", "-q", "--refresh", cwd=checkout, check=False)
+            return
+        self.create_worktree()
         (self.tree / "tracked.txt").write_text("committed\n")
         self.git("commit", "-qam", "Feature", cwd=self.tree)
         (self.tree / "tracked.txt").write_text("uncommitted\n")
         (self.tree / "new.txt").write_text("new file\n")
         (self.tree / ".env").write_text("fixture-only\n")
         (self.tree / "ignored.txt").write_text("fixture-only\n")
+        _worker_repos.setdefault(self.object_format, (start, read_tree(self.repo), self.repo))
 
     def test_workers_use_target_repository(self):
         self.prepare_worker()
@@ -200,6 +250,28 @@ for reply in replies:
                 greeting = self.tree / "greeting.txt"
                 self.assertEqual(greeting.read_text(), "hello\n")
                 greeting.unlink()
+
+    def test_the_copied_worker_repository_equals_a_built_one(self):
+        def describe():
+            """Both checkouts as Git sees them, without the commit IDs and the place."""
+            questions = (
+                ("status", "--porcelain", "--ignored"), ("rev-parse", "--show-toplevel", "--git-dir", "--git-common-dir"),
+                ("worktree", "list"), ("diff", "HEAD"), ("config", "--local", "--list"), ("fsck", "--strict"),
+                ("log", "--all", "--format=%s %D"), ("rev-parse", "--show-object-format"),
+            )
+            text = "\n".join(self.git(*args, cwd=cwd) for cwd in (self.repo, self.tree) for args in questions)
+            return re.sub(r"\b[0-9a-f]{7,64}\b", "ID", text.replace(str(self.repo), "REPO"))
+
+        _worker_repos.pop(self.object_format, None)
+        self.prepare_worker()
+        built, old = describe(), self.repo
+        PortableSetup.setUp(self)
+        self.prepare_worker()
+        self.assertNotEqual(self.repo, old)
+        self.assertEqual(describe(), built)
+        for name, _, _, data in read_tree(self.repo):
+            text = data.decode("latin-1") if isinstance(data, bytes) else data or ""
+            self.assertNotIn(str(old), text, name)
 
     def test_remote_default_and_explicit_review_base(self):
         self.prepare_worker()
