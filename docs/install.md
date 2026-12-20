@@ -77,7 +77,7 @@ fleet init codex
 
 With `--no-input`, with `CI` set, or without a terminal it asks nothing and prints the commands.
 
-"Logged in" means that the CLI says so and that its login is one the workers can copy (see below). A run can still refuse a login that expires too soon.
+"Logged in" means that the CLI says so and that its login is one the workers can copy (see below). A Codex run can still refuse a login that expires too soon.
 
 ## How Fleet finds the CLIs and their logins
 
@@ -91,7 +91,7 @@ Each worker gets a temporary copy of the login that the CLI already saved:
 | Codex | `~/.codex/auth.json` with an access token. The copy has no refresh token. |
 | Antigravity | `~/.gemini/antigravity-cli/antigravity-oauth-token` |
 
-A Codex login, and a Claude login that records when it expires, must last for the worker's timeout plus 10 minutes. With the default timeout that is 40 minutes. API keys in environment variables are not passed on.
+A Codex login must last for the worker's timeout plus 10 minutes. With the default timeout that is 40 minutes. An expired Claude login does not stop a run, because Claude Code renews it itself. A renewal made inside the box is not copied back; if Claude Code then asks you to log in, run `claude auth login`. API keys in environment variables are not passed on.
 
 ## Update
 
