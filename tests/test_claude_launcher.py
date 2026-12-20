@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_setup  # noqa: E402  (imported as a module so that its tests are not collected twice)
 
-SECRET = "SECRETVALUE"
+LOGIN_MARKER = "SECRETVALUE"
 
 # Stands in for bubblewrap: records what the box would get, edits the work copy in task mode, and
 # prints the fixture result with the fixture exit status.
@@ -61,7 +61,7 @@ def success(**changes):
 
 
 def login(expires_in=None, nested=True, unit=1000):
-    body = {"claudeAiOauth": {"accessToken": SECRET}}
+    body = {"claudeAiOauth": {"accessToken": LOGIN_MARKER}}
     if expires_in is not None:
         at = int((time.time() + expires_in) * unit)
         if nested:
@@ -128,7 +128,7 @@ class ClaudeLauncher(unittest.TestCase):
         self.assertEqual(out.returncode, 2, out.stderr)
         self.assertRegex(out.stderr, pattern)
         self.assertEqual(out.stdout, "")
-        self.assertNotIn(SECRET, out.stdout + out.stderr)
+        self.assertNotIn(LOGIN_MARKER, out.stdout + out.stderr)
         self.assertFalse(self.started)
         self.assertEqual(len(out.stderr.strip().splitlines()), 1, out.stderr)
 
@@ -172,7 +172,7 @@ class ClaudeLauncher(unittest.TestCase):
 
     # 3
     def test_unusable_logins_are_refused_without_quoting_them(self):
-        s = SECRET
+        s = LOGIN_MARKER
         cases = {
             "invalid": '{"claudeAiOauth":{"accessToken":"%s"' % s,
             "empty": "",
@@ -311,9 +311,9 @@ exec /usr/bin/grep "$@"
     # 7
     def test_replaced_login_cannot_reach_the_box_unchecked(self):
         self.install("jq", FAKE_JQ)
-        orig = login(7200).replace(SECRET, "ORIGINAL")
+        orig = login(7200).replace(LOGIN_MARKER, "ORIGINAL")
         self.write_login(orig)
-        (self.log / "replacement").write_text(login(7200).replace(SECRET, "SWAPPED"))
+        (self.log / "replacement").write_text(login(7200).replace(LOGIN_MARKER, "SWAPPED"))
         out = self.launch(success())
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertTrue((self.log / "swapped").exists())
