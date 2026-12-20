@@ -80,6 +80,10 @@ Most often the quota is too low, a login ends too soon, or the work is not commi
 
 No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/glahoti/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
 
+### Can Fleet use OpenCode, Pi or another harness?
+
+Not today. Fleet runs Claude Code, Codex and Antigravity. Support for more, such as OpenCode and Pi, is planned. [Ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
+
 ### How do I remove it completely?
 
 Run `fleet uninstall --project` in each project, then `fleet uninstall`. Files you edited and your worktrees stay. [What is left](project-setup.md#remove-fleet-from-a-project).

@@ -154,6 +154,17 @@ check_location() {
     done
 }
 
+# read_critical <array> <from>: put the critical paths changed between <from> and HEAD into the array, or
+# return 1 when the list could not be read: it must not pass as "no critical path". An empty entry, which
+# no path can be, marks a complete list. `wait "$!"` is not used for this: Bash sometimes no longer knows
+# the process and the review was refused (#88).
+read_critical() {
+    local -n list=$1
+    mapfile -d '' -t list < <(critical_paths "$worktree" "$2" HEAD && printf '\0')
+    (( ${#list[@]} )) && [[ -z ${list[-1]} ]] || return 1
+    unset 'list[-1]'
+}
+
 # Is this review strict? It is when --strict is given or the diff touches a critical path of the
 # default branch's .fleet/config. Sets strict (1 or 0), says why, and warns when the base leaves out
 # critical changes that the branch has.
@@ -161,9 +172,7 @@ strict_check() {
     local path why= shown=0 full tip
     local -a hits=() all=() missed=()
     local -A seen=()
-    mapfile -d '' -t hits < <(critical_paths "$worktree" "$merge_base" HEAD)
-    # A list that could not be read must not pass as "no critical path".
-    wait "$!" || fail "Could not check the diff for critical paths"
+    read_critical hits "$merge_base" || fail "Could not check the diff for critical paths"
     for path in "${hits[@]}"; do seen[$path]=1; done
     if (( strict_flag || ${#hits[@]} )); then
         strict=1
@@ -180,8 +189,7 @@ strict_check() {
     fi
     tip=$(default_branch) && full=$(git -C "$main" merge-base "$tip" "$(git -C "$worktree" rev-parse HEAD)") || return 0
     [[ $full != "$merge_base" ]] || return 0
-    mapfile -d '' -t all < <(critical_paths "$worktree" "$full" HEAD)
-    wait "$!" || fail "Could not check the branch for critical paths"
+    read_critical all "$full" || fail "Could not check the branch for critical paths"
     for path in "${all[@]}"; do
         [[ -n ${seen[$path]-} ]] || missed+=("$path")
     done
