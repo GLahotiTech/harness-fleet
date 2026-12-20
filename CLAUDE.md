@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Harness Fleet: Bash and jq toolkit (Linux only, Python only for the tests) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md`, `WORKFLOW.md` and the other pages in `docs/` describe what works now. `README.md` stays short (at most 7 KB): options, exit codes and refusals belong in `docs/commands.md`, what a worker can access in `docs/safety.md`, how the parts fit together in `docs/architecture.md`, and `docs/faq.md` answers only questions that people really ask. Don't document planned behavior as current.
+Harness Fleet: Bash and jq toolkit (Linux only, Python only for the tests) that runs Claude Code, Codex, and Antigravity (`agy`) as headless workers inside bubblewrap, so one harness can implement and another can review. It is being reshaped into a single `fleet` command; `docs/design.md` and `docs/plan.md` describe that planned product, while `README.md`, `WORKFLOW.md` and the other pages in `docs/` describe what works now. `README.md` stays short (at most 10 KB, aim for about 8 KB): options, exit codes and refusals belong in `docs/commands.md`, what a worker can access in `docs/safety.md`, how the parts fit together in `docs/architecture.md`, and `docs/faq.md` answers only questions that people really ask. Don't document planned behavior as current.
 
 ## Workflow
 
