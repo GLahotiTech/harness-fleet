@@ -22,6 +22,8 @@ With models from different AI labs, one can catch what another misses, on the su
 
 </div>
 
+Harness Fleet is a free, open-source command-line tool that lets Claude Code, Codex and Antigravity review each other's code and do tasks for each other, in a sandbox.
+
 Ask your usual agent for "a second opinion on this branch" or to "have another model do this task". It runs `fleet` for you.
 
 ## Why use it
@@ -126,6 +128,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 ## More
 
 - Guides: [getting more from your AI subscriptions](docs/subscriptions.md), [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md)
+- [Fleet compared](docs/alternatives.md) with the Codex plugin for Claude Code, Antigravity plugins and others
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
 - [Roadmap](docs/plan.md): where Fleet is going
 - [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md)

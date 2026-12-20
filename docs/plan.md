@@ -19,7 +19,7 @@ What is planned and not built yet. What works today is in the [README](../README
 - Check the vendors' terms for headless use of a subscription login again, and update the [FAQ](faq.md#can-my-account-be-blocked-for-using-these-clis-this-way).
 - Add issue templates for bug reports and feature requests.
 - Record a demo of a request in a chat that starts `fleet review`.
-- Add a changelog, tag the first release and announce it. Make the project easier to find ([#70](https://github.com/glahoti/harness-fleet/issues/70)).
+- Add a changelog, tag the first release and announce it. Make the project easier to find: the [go-to-market and discovery plan](go-to-market.md) ([#70](https://github.com/glahoti/harness-fleet/issues/70)).
 
 ## Later
 
