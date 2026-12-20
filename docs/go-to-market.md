@@ -186,7 +186,7 @@ Fleet has no telemetry and this plan adds none, so completed reviews are known o
 
 1. **Launch on Ubuntu only, or wait for macOS?** Recommended: launch on Ubuntu, and let the answers decide about macOS.
 2. **Start the Claude Code plugin now?** Recommended: yes, as our own marketplace, without holding up the announcement.
-3. **GitHub Pages at `glahoti.github.io/harness-fleet`, or an own domain?** Recommended: GitHub Pages if the account name is final. If it may change again, use an own domain from the start, because the address contains the account name.
+3. **GitHub Pages at `glahoti.github.io/harness-fleet`, or an own domain?** Decided on 2026-12-20: the account name stays `glahoti`, so GitHub Pages, without an own domain.
 4. **Is a public plan fine?** Recommended: yes. Nothing here is secret, and the rest of the project is open too.
 5. **Release without API key support and pinned smoke tests?** Recommended: yes, and say in the release notes which CLI versions were tried.
 
