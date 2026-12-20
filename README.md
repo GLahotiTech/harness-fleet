@@ -4,7 +4,7 @@
 
 # Harness Fleet
 
-**Your AI coding harnesses, working as one team and reviewing each other's code.**<br>
+**Your AI coding harnesses, working as one team and checking each other's work.**<br>
 Works today with Claude Code, Codex and Antigravity; support for more is [planned](https://github.com/glahoti/harness-fleet/issues/83).<br>
 With models from different AI labs, one can catch what another misses, on the subscriptions you already have.
 

@@ -80,6 +80,16 @@ Most often the quota is too low, a login ends too soon, or the work is not commi
 
 No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/glahoti/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
 
+### Can Fleet work with documents and images, not only code?
+
+Yes, in a Git project. In [a small trial](https://github.com/glahoti/harness-fleet/issues/85), Claude Code and Codex workers read and changed Word, Excel, PDF and PNG files in the sandbox, with scripts and the tools installed system-wide on that computer, such as LibreOffice. Libraries installed only in your home directory are not there. A worker may rebuild a file instead of editing it in place, so open the result before you keep it. Antigravity is [not tried yet](https://github.com/glahoti/harness-fleet/issues/96).
+
+Git shows these files only as changed, and a review can miss what changed inside them ([#95](https://github.com/glahoti/harness-fleet/issues/95)). In the trial, a Codex review found none of four planted errors without the rule below, and all four with it. Add it to your [review rules](project-setup.md#your-own-review-rules):
+
+```markdown
+Git shows Word, Excel, PDF and image files only as "binary files differ". For each changed one, extract the old version with `git show <base>:<path>` into /tmp, read the text or view the image of both versions, and compare every difference with what the commit messages say was meant to change.
+```
+
 ### Can Fleet use OpenCode, Pi or another harness?
 
 Not today. Fleet runs Claude Code, Codex and Antigravity. Support for more, such as OpenCode and Pi, is planned. [Ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
