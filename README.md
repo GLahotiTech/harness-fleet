@@ -43,7 +43,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
 
 `fleet init` sets up Claude Code, Codex and `agy` alike:
 
-- 🚧 **Their edit tools cannot change your main checkout** or files that look secret. Work happens in `.trees/` worktrees. This [guard](docs/project-setup.md#the-edit-guard) does not see shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
+- 🚧 **A [guard](docs/project-setup.md#the-edit-guard) stops their edit tools** from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files, once Claude Code and Codex trust the project. It does not see shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
 - 🤝 **One skill and instruction block** tell each agent when to ask another.
 - 📏 **One set of review rules**, read from a review's base, not its new commits.
 - 🔒 **Strict reviews for paths you mark**: a stronger model, and a request for a second review.
@@ -56,7 +56,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
    curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
    ```
 
-   It names any Ubuntu package that is missing. Want to read it first? [Download it](docs/install.md#install).
+   It names missing Ubuntu packages. Want to read it first? [Download it](docs/install.md#install).
 
 2. Set up your project:
 
@@ -65,7 +65,7 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
    fleet init
    ```
 
-   It checks your computer and offers to log in to your harnesses. Add one later with `fleet init codex`, `claude` or `agy`.
+   It checks your computer and offers logins. Add one later with `fleet init codex`, `claude` or `agy`.
 
 3. Read the new files and commit them. Get the commit onto your default branch, and push it if the project has a remote: new worktrees start from there.
 4. Open the project in your agent, trust it when asked, and work as usual. When a change is ready, say:
@@ -119,7 +119,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 - Runs use the quota of your subscriptions. Fleet refuses to start when almost none is left. It never switches CLI by itself.
 - Check that your plan allows this use. [What the vendors say](docs/faq.md#can-my-account-be-blocked-for-using-these-clis-this-way).
-- Fleet is young and has no tagged release yet.
+- Fleet has no tagged release yet.
 
 ## More
 
