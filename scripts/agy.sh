@@ -16,10 +16,10 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/agy.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/agy.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>]
-  scripts/agy.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>]
-  scripts/agy.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--] [focus text]'
+  scripts/agy.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/agy.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/agy.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/agy.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>] [--] [focus text]'
     exit "$status"
 }
 

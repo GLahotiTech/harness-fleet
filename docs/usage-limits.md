@@ -20,6 +20,8 @@ fleet handoff codex
 
 The other model gets the same brief, base and goal, at the same tier. The step starts from the beginning. [How handoff works](commands.md#quota-and-handoff).
 
+`handoff` refuses the CLI that ran the step, so it cannot move a step between the Gemini and Claude models of `agy`. `agy` reports a separate limit for each group, and Fleet checks the group of the model you name. So run the command again with a model of the other family and the same options, for example `fleet review agy --model claude-sonnet-5-5`. For a review, that model must still be of another family than the writer. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+
 ## When your own session runs out
 
 `fleet handoff` moves a worker's step, not the conversation you are having. To continue the work of your own session elsewhere:

@@ -153,6 +153,7 @@ class Config(unittest.TestCase):
             (("--effort", "medium"), {}, "--effort medium is lower"),
             ((), {"CLAUDE_MODEL": "sonnet"}, "CLAUDE_MODEL=sonnet is general"),
             ((), {"CLAUDE_EFFORT": "low"}, "CLAUDE_EFFORT=low is lower"),
+            (("--model", "sonnet"), {"CLAUDE_MODEL": "opus"}, "--model sonnet is general"),
         ]
         for args, env, message in cases:
             with self.subTest(args=args, env=env):

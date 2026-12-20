@@ -10,7 +10,11 @@ Commit the work and run `fleet review codex` on the branch. Codex reads the chan
 
 ### Is a review by a different AI model better than asking the same one again?
 
-It has a better chance of finding what the first one missed, because a model tends to repeat its own assumptions. We know of no controlled study that says how much better. In this project, Codex found [a defect](https://github.com/glahoti/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
+Not necessarily better, but different reviewers can find different defects, and the research is mixed. In [one preprint](https://arxiv.org/abs/2610.01471) with planted errors, one review by the writer's model and one by another found more than two by the writer's model, but a strong reviewer of another family was not significantly better on its own. In [a study of programming puzzles](https://arxiv.org/abs/2607.21656), where the reviewer rewrote the solution, a stronger second model helped and a weaker one made results worse. Both are small and specific: [what they tested](cross-model-review.md#what-research-shows). In this project, Codex found [a defect](https://github.com/glahoti/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
+
+### Does the reviewer have to be another tool?
+
+No. It has to be another model family. Antigravity runs Gemini and Claude models, so it can review its own work if you name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone).
 
 ### Can I merge when two AI models agree that the code is fine?
 
@@ -87,6 +91,16 @@ Most often the quota is too low, a login ends too soon, or the work is not commi
 ### Does it work on macOS or Windows?
 
 No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/glahoti/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
+
+### Can Fleet work with documents and images, not only code?
+
+Yes, in a Git project. In [a small trial](https://github.com/glahoti/harness-fleet/issues/85), Claude Code and Codex workers read and changed Word, Excel, PDF and PNG files in the sandbox, with scripts and the tools installed system-wide on that computer, such as LibreOffice. Libraries installed only in your home directory are not there. A worker may rebuild a file instead of editing it in place, so open the result before you keep it. Antigravity is [not tried yet](https://github.com/glahoti/harness-fleet/issues/96).
+
+Git shows these files only as changed, and a review can miss what changed inside them ([#95](https://github.com/glahoti/harness-fleet/issues/95)). In the trial, a Codex review found none of four planted errors without the rule below, and all four with it. Add it to your [review rules](project-setup.md#your-own-review-rules):
+
+```markdown
+Git shows Word, Excel, PDF and image files only as "binary files differ". For each changed one, extract the old version with `git show <base>:<path>` into /tmp, read the text or view the image of both versions, and compare every difference with what the commit messages say was meant to change.
+```
 
 ### Can Fleet use OpenCode, Pi or another harness?
 

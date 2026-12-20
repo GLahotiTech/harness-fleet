@@ -4,7 +4,7 @@
 
 # Harness Fleet
 
-**Your AI coding harnesses, working as one team and reviewing each other's code.**<br>
+**Your AI coding harnesses, working as one team and checking each other's work.**<br>
 Works today with Claude Code, Codex and Antigravity; support for more is [planned](https://github.com/glahoti/harness-fleet/issues/83).<br>
 With models from different AI labs, one can catch what another misses, on the subscriptions you already have.
 
@@ -115,7 +115,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 | `fleet init`, `fleet doctor` | Sets up a project and your harnesses, checks both |
 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
-Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
+Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`, or name one with `--model`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 
 ## Good to know
 

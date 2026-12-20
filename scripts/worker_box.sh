@@ -217,6 +217,7 @@ parse_worker_args() {
     sota=0
     tier_opt=
     effort_opt=
+    model_opt=
     case "$mode" in
         task | critique)
             copy_changes=1
@@ -227,9 +228,13 @@ parse_worker_args() {
                 case "$1" in
                     --read-only) [[ $mode == task ]] || usage; write=0; shift ;;
                     --sota) sota=1; shift ;;
-                    --tier | --effort)
+                    --tier | --effort | --model)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
-                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        case $1 in
+                            --tier) tier_opt=$2 ;;
+                            --effort) effort_opt=$2 ;;
+                            *) model_opt=$2 ;;
+                        esac
                         shift 2
                         ;;
                     --)
@@ -273,9 +278,13 @@ parse_worker_args() {
                         ;;
                     --sota) sota=1; shift ;;
                     --strict) [[ $mode == review ]] || usage; strict_flag=1; shift ;;
-                    --tier | --effort)
+                    --tier | --effort | --model)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
-                        if [[ $1 == --tier ]]; then tier_opt=$2; else effort_opt=$2; fi
+                        case $1 in
+                            --tier) tier_opt=$2 ;;
+                            --effort) effort_opt=$2 ;;
+                            *) model_opt=$2 ;;
+                        esac
                         shift 2
                         ;;
                     --)
