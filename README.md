@@ -39,6 +39,15 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 
 A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. Then Codex found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56).
 
+## One setup for all three
+
+`fleet init` sets up Claude Code, Codex and `agy` alike:
+
+- 🚧 **Their edit tools cannot change your main checkout** or files that look secret. Work happens in `.trees/` worktrees. This [guard](docs/project-setup.md#the-edit-guard) does not see shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
+- 🤝 **One skill and instruction block** tell each agent when to ask another.
+- 📏 **One set of review rules**, read from a review's base, not its new commits.
+- 🔒 **Strict reviews for paths you mark**: a stronger model, and a request for a second review.
+
 ## Quick start
 
 1. Install Fleet:
@@ -56,16 +65,14 @@ A real example: Claude wrote `fleet update --project`, and a review by Claude pa
    fleet init
    ```
 
-   It checks your computer, shows which harnesses you have and offers to log in to them. Any two are enough. To add or change one later, run `fleet init codex`, `claude` or `agy`.
-
-   From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself.
+   It checks your computer and offers to log in to your harnesses. Add one later with `fleet init codex`, `claude` or `agy`.
 
 3. Read the new files and commit them. Get the commit onto your default branch, and push it if the project has a remote: new worktrees start from there.
 4. Open the project in your agent, trust it when asked, and work as usual. When a change is ready, say:
 
    > Commit this and get a second opinion on the branch from another model.
 
-Or do it yourself. A review needs a branch with at least one commit of its own:
+Or by hand. A review needs a branch with a commit of its own:
 
 ```sh
 fleet tree new my-change     # a new branch in .trees/my-change
@@ -73,8 +80,6 @@ cd .trees/my-change
 # change something and commit it
 fleet review codex
 ```
-
-For an existing branch, check it out and run `fleet review codex` there.
 
 More: [install, update and remove](docs/install.md), [what `fleet init` changes](docs/project-setup.md).
 
@@ -106,19 +111,19 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 - It can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
 - An accepted patch lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
 
-**Your own agent** is stopped from editing your main checkout and files that look secret. That guard covers its edit tools, not shell commands.
+**Your own agent** gets the edit guard, not the sandbox.
 
 [What a worker can see and do](docs/safety.md).
 
 ## Good to know
 
-- Runs use the quota of your subscriptions. Fleet refuses to start when almost none is left. It does not switch to another CLI by itself: you or your agent decide.
+- Runs use the quota of your subscriptions. Fleet refuses to start when almost none is left. It never switches CLI by itself.
 - Check that your plan allows this use. [What the vendors say](docs/faq.md#can-my-account-be-blocked-for-using-these-clis-this-way).
 - Fleet is young and has no tagged release yet.
 
 ## More
 
-- Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md), [safety](docs/safety.md)
+- Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md)
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
 - [Design](docs/design.md) and [launch plan](docs/plan.md): where Fleet is going
 - [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md)
