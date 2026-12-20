@@ -488,6 +488,72 @@ class Tiers(unittest.TestCase):
              ("refused", r"contradicts --effort")),
         ])
 
+    def test_the_model_option_in_each_launcher_and_mode(self):
+        cases = []
+        for mode in MODES:
+            cases += [
+                (f"claude {mode}", "claude", mode, ("--model", "opus"), {}, ("ok", "opus", "medium")),
+                (f"codex {mode}", "codex", mode, ("--model", "gpt-6.2-sol"), {}, ("ok", "gpt-6.2-sol", "medium")),
+                (f"agy {mode}", "agy", mode, ("--model", "claude-opus-5-5-high"), {},
+                 ("ok", "claude-opus-5-5-high", None)),
+            ]
+        self.run_table(cases)
+
+    def test_the_model_option_wins_over_the_variable_and_follows_the_same_rules(self):
+        quota = {"WORKER_QUOTA_MIN": "3"}
+        self.run_table([
+            ("valid variable", "claude", "review", ("--model", "haiku"), {"CLAUDE_MODEL": "opus"},
+             ("ok", "haiku", "medium")),
+            ("unknown variable", "codex", "task", ("--model", "gpt-6-luna"), {"CODEX_MODEL": "no-such"},
+             ("ok", "gpt-6-luna", "medium")),
+            ("other family variable", "agy", "review", ("--model", "claude-sonnet-5-5-medium"),
+             {"AGY_MODEL": "gemini-4-neon-low"}, ("ok", "claude-sonnet-5-5-medium", None)),
+            ("last one wins", "claude", "review", ("--model", "opus", "--model", "haiku"), {},
+             ("ok", "haiku", "medium")),
+            ("matching tier", "claude", "review", ("--tier", "expert", "--model", "opus"), {},
+             ("ok", "opus", "medium")),
+            ("sota allowed", "claude", "review", ("--model", "fable", "--sota"), {}, ("ok", "fable", "medium")),
+            ("unknown effort", "agy", "adversarial", ("--model", "gemini-pro-orchestrator-neon"), {},
+             ("ok", "gemini-pro-orchestrator-neon", None)),
+            ("unknown", "claude", "review", ("--model", "no-such"), quota,
+             ("refused", r"Unknown or disallowed --model: no-such")),
+            ("other CLI's model", "claude", "review", ("--model", "gpt-6.2-sol"), quota,
+             ("refused", r"Unknown or disallowed --model")),
+            ("tier contradicts", "claude", "review", ("--tier", "expert", "--model", "sonnet"), quota,
+             ("refused", r"--model sonnet is general, which contradicts --tier expert")),
+            ("sota", "claude", "review", ("--model", "fable"), quota, ("refused", SOTA_REFUSAL)),
+            ("attack general", "claude", "adversarial", ("--model", "sonnet"), quota,
+             ("refused", ADVERSARIAL_REFUSAL)),
+            ("attack low model", "agy", "adversarial", ("--model", "gemini-4-neon-low"), quota,
+             ("refused", ADVERSARIAL_REFUSAL)),
+            ("agy effort contradicts", "agy", "review",
+             ("--model", "claude-sonnet-5-5-medium", "--effort", "high"), quota,
+             ("refused", r"--model claude-sonnet-5-5-medium has effort medium, which contradicts")),
+            ("agy unknown effort, high wanted", "agy", "review",
+             ("--model", "gemini-pro-orchestrator-neon", "--effort", "high"), quota,
+             ("refused", r"has effort unknown")),
+            ("strict agy", "agy", "review", ("--strict", "--model", "claude-opus-5-5-high"), {},
+             ("ok", "claude-opus-5-5-high", None)),
+            ("strict claude", "claude", "review", ("--strict", "--model", "opus"), {"CLAUDE_MODEL": "sonnet"},
+             ("ok", "opus", "high")),
+        ])
+        status, stderr, *_ = self.launch("agy", "review", "--strict", "--model", "claude-opus-5-5-high")
+        self.assertIn("run fleet review codex --strict", stderr)
+        for cli, model, pattern in (
+            ("claude", "sonnet", r"needs an Expert model: --model sonnet is general"),
+            ("agy", "claude-opus-5-5-medium", r"needs high effort: --model claude-opus-5-5-medium"),
+            ("agy", "gemini-pro-orchestrator-neon", r"needs high effort: --model gemini-pro-orchestrator-neon"),
+        ):
+            status, stderr, started, *_ = self.launch(cli, "review", "--strict", "--model", model)
+            self.assertEqual((status, started), (2, False), stderr)
+            self.assertRegex(stderr, pattern)
+
+    def test_the_model_option_needs_a_value(self):
+        for flags in (("--model",), ("--model", ""), ("--model", "--sota")):
+            for mode in ("task", "review"):
+                status, stderr, started, *_ = self.launch("claude", mode, *flags)
+                self.assertEqual((status, started), (2, False), (flags, stderr))
+
     def test_the_session_effort_that_claude_code_sets_is_ignored(self):
         inside = {"CLAUDECODE": "1", "CLAUDE_EFFORT": "max"}
         self.run_table([
@@ -537,6 +603,10 @@ class Tiers(unittest.TestCase):
         for model, code in (("gemini-x-low", 2), ("claude-y-low", 0)):
             status, stderr, *_ = self.launch("agy", "review", AGY_MODEL=model, WORKER_QUOTA_MIN="3")
             self.assertEqual(status, code, (model, stderr))
+        # --model decides the pool, not the variable it overrides.
+        status, stderr, *_ = self.launch("agy", "review", "--model", "claude-y-low",
+                                         AGY_MODEL="gemini-x-low", WORKER_QUOTA_MIN="3")
+        self.assertEqual(status, 0, stderr)
 
 
 if __name__ == "__main__":

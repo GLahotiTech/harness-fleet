@@ -283,6 +283,20 @@ class Handoff(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("high effort", result.stderr)
 
+    def test_a_named_model_is_not_saved_and_the_new_cli_takes_its_own_of_that_tier(self):
+        self.launch("claude", "review", "--model", "opus", FAKE_QUOTA_LOW="1")
+        step = self.step("claude")
+        self.assertNotIn("model", step)
+        self.assertEqual((step["tier"], step["effort_chosen"]), ("expert", False))
+        result, _ = self.handoff("codex")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("model gpt-6.2-sol, tier expert, effort medium", result.stderr)
+        # An agy model's effort comes with its name: only --effort makes it a chosen one.
+        for flags, effort in (((), "medium"), (("--effort", "high"), "high")):
+            self.launch("agy", "review", "--model", "claude-opus-5-5-high", *flags, FAKE_QUOTA_LOW="1")
+            result, _ = self.handoff("codex", "--from", "agy")
+            self.assertIn(f"tier expert, effort {effort}", result.stderr)
+
     def test_the_same_cli_is_refused_and_sota_needs_the_option_again(self):
         self.launch("claude", "review", "--tier", "sota", "--sota", FAKE_QUOTA_LOW="1")
         result, got = self.handoff("claude")

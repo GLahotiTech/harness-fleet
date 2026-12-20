@@ -21,9 +21,9 @@ Count the **model family**, not the tool. Antigravity runs Gemini and Claude mod
 
 | Written by | Reviewers of another family |
 | --- | --- |
-| Claude, in Claude Code or Antigravity | `fleet review codex`, or `AGY_MODEL=gemini-4-hydrogen-medium fleet review agy` |
-| GPT, in Codex | `fleet review claude`, `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy`, or `AGY_MODEL=gemini-4-hydrogen-medium fleet review agy` |
-| Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy` |
+| Claude, in Claude Code or Antigravity | `fleet review codex`, or `fleet review agy --model gemini-4-hydrogen-medium` |
+| GPT, in Codex | `fleet review claude`, `fleet review agy --model claude-sonnet-5-5-medium`, or `fleet review agy --model gemini-4-hydrogen-medium` |
+| Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `fleet review agy --model claude-sonnet-5-5-medium` |
 
 Among these, prefer one with quota left (`fleet quota`). The model names are those Fleet ships with; `fleet models` shows the list in your project, which may differ.
 
@@ -31,21 +31,21 @@ Among these, prefer one with quota left (`fleet quota`). The model names are tho
 
 One harness can be enough, because it runs two families. This path has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
 
-Name the reviewer's model in both directions. Your agent may ask before it runs a command with a variable in front, also after `fleet init`.
+Name the reviewer's model in both directions.
 
 ```bash
-AGY_MODEL=claude-sonnet-5-5-medium fleet review agy    # Gemini wrote it
-AGY_MODEL=gemini-4-hydrogen-medium fleet review agy    # Claude wrote it
+fleet review agy --model claude-sonnet-5-5-medium    # Gemini wrote it
+fleet review agy --model gemini-4-hydrogen-medium    # Claude wrote it
 ```
 
-Without `AGY_MODEL`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
+Without `--model`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
 
 ```bash
-AGY_MODEL=claude-opus-5-5-high fleet review agy --strict
-AGY_MODEL=gemini-4-neon-high fleet review agy --strict
+fleet review agy --model claude-opus-5-5-high --strict
+fleet review agy --model gemini-4-neon-high --strict
 ```
 
-`fleet handoff` cannot move a step from one family to the other, because it refuses the CLI that ran it ([#102](https://github.com/glahoti/harness-fleet/issues/102)). Run the command again with the other `AGY_MODEL` and the same options, such as `--base` and `--goal`.
+`fleet handoff` cannot move a step from one family to the other, because it refuses the CLI that ran it ([#102](https://github.com/glahoti/harness-fleet/issues/102)). Run the command again with the other `--model` and the same options, such as `--base` and `--goal`.
 
 ## Review a branch
 

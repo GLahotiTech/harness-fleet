@@ -68,7 +68,7 @@ Findings or changes, verification actually performed, and remaining gaps.
 
 ## Choose a model tier and effort
 
-Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in Fleet's list (`fleet models`; a project can change it in `.fleet/tiers`). Choose the tier with `--tier` and the effort with `--effort`.
+Pick a tier and effort for every step when you write its brief. Start at the lowest tier that can do the step. If the result is weak, narrow the brief or step up one tier, at most twice, then take the blocker to the maintainer. The launchers refuse models that are not in Fleet's list (`fleet models`; a project can change it in `.fleet/tiers`). Choose the tier with `--tier` and the effort with `--effort`, or name one listed model with `--model`.
 
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |

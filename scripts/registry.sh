@@ -108,9 +108,10 @@ registry_load() {
 }
 
 # select_model <cli>: set model, model_tier, model_family and effort for this run, or refuse. Needs the
-# arguments parsed (mode, sota, tier_opt, effort_opt, main, worktree).
+# arguments parsed (mode, sota, tier_opt, effort_opt, model_opt, main, worktree). --model wins over
+# <CLI>_MODEL, which is then not looked at.
 select_model() {
-    local cli=$1 upper=${1^^} var evar want key k
+    local cli=$1 upper=${1^^} var evar want key k named= named_as
     var=${upper}_MODEL evar=${upper}_EFFORT
     # Claude Code sets CLAUDE_EFFORT to its own session's effort in every command it runs. That is no
     # choice for the worker.
@@ -129,15 +130,20 @@ select_model() {
             fail "A strict review needs high effort: $evar=${!evar} is lower"
     fi
     registry_load "$main" "$worktree"
-    model=${!var:-}
-    if [[ -n $model ]]; then
-        key="$cli $model"
-        [[ ${reg_on[$key]-} == 1 ]] || fail "Unknown or disallowed $var: $model"
+    # A model the caller named, and how to say so in a message.
+    if [[ -n $model_opt ]]; then
+        named=$model_opt named_as="--model $model_opt"
+    else
+        named=${!var:-} named_as="$var=${!var:-}"
+    fi
+    if [[ -n $named ]]; then
+        model=$named key="$cli $named"
+        [[ ${reg_on[$key]-} == 1 ]] || fail "Unknown or disallowed ${named_as%[= ]"$named"}: $model"
         model_tier=${reg_tier[$key]}
         (( ! strict )) || [[ $model_tier == expert || $model_tier == sota ]] ||
-            fail "A strict review needs an Expert model: $var=$model is $model_tier"
+            fail "A strict review needs an Expert model: $named_as is $model_tier"
         [[ -z $tier_opt || $tier_opt == "$model_tier" ]] ||
-            fail "$var=$model is $model_tier, which contradicts --tier $tier_opt"
+            fail "$named_as is $model_tier, which contradicts --tier $tier_opt"
     else
         model_tier=$tier_opt
         [[ -n $model_tier ]] || if [[ $mode == adversarial ]] || (( strict )); then model_tier=expert; else model_tier=general; fi
@@ -153,9 +159,9 @@ select_model() {
     fi
     if [[ $cli == agy ]]; then
         effort=${reg_effort[$key]}
-        if [[ -n ${!var:-} ]]; then
+        if [[ -n $named ]]; then
             [[ -z $effort_opt || $effort_opt == "$effort" ]] ||
-                fail "$var=$model has effort ${effort/#-/unknown}, which contradicts --effort $effort_opt"
+                fail "$named_as has effort ${effort/#-/unknown}, which contradicts --effort $effort_opt"
         else
             # The model of this tier and family that has the wanted effort; the family never changes.
             want=${effort_opt:-medium}
@@ -175,14 +181,14 @@ select_model() {
             elif [[ -n $effort_opt && $effort != "$effort_opt" ]]; then
                 fail "No agy $model_tier model of the ${reg_family[$key]} family has $effort_opt effort"
             elif [[ $effort == - ]]; then
-                fail "Model $model has no known effort; name it with AGY_MODEL to run it"
+                fail "Model $model has no known effort; name it with --model to run it"
             fi
         fi
         model_family=${reg_family[$key]}
         [[ $effort != - ]] || effort=unknown
         effort_from="model $model"
         if (( strict )) && [[ $effort != high ]]; then
-            fail "A strict review needs high effort: $var=$model has effort $effort"
+            fail "A strict review needs high effort: $named_as has effort $effort"
         fi
     else
         model_family=${reg_family[$key]}
