@@ -1,18 +1,51 @@
 # Cross-model code review: let another AI check the work
 
-One model writes the code, and a model from another AI lab reviews it. This guide shows how to do that with Claude Code, Codex and Antigravity.
+One model writes the code, and a model of another family reviews it: Claude (Anthropic), GPT (OpenAI) or Gemini (Google). This guide shows how to do that with Claude Code, Codex and Antigravity.
 
-## Why another model
+## Why another model family
 
-A model that reviews its own code starts from the assumptions it wrote the code with. A new session helps a little, but it is still the same model. A model from another lab was trained differently and makes other mistakes, so it has a better chance to see what the first one missed. It still misses things, and some of its findings are wrong. It adds to your tests and your own reading and does not replace them.
+Different reviewers can find different defects, so a second family adds a second view. It is not shown to be a better reviewer than the first model in a new session, it still misses things, and some of its findings are wrong. It adds to your tests and your own reading and does not replace them.
 
-Count the **model family**, not the tool. Antigravity can also run Claude models. A Claude model in Antigravity that reviews code from Claude Code is not an independent review.
+### What research shows
 
-| Written by | Good reviewers |
+The results are mixed. These are two preprints or workshop papers on particular models and tasks, not on Fleet.
+
+- [When Does a Second Model Help?](https://arxiv.org/abs/2610.01471) (single author, 2026): 150 errors planted in 30 files written by a Claude model (code, tutorials and talk scripts, in Korean). The strongest reviewer of another family did not score significantly differently from the writer's model in a new session, and on the code files the writer's model scored higher. Both together found 56.7% of the errors, against 42.7% for two reviews by the writer's model. That was not significantly more than two reviews by the strongest other model, so the gain may come from that model's strength and not from its family. A small model of another family was no better.
+- [Cross-Model LLM Code Review](https://arxiv.org/abs/2607.21656) (2026): 116 competitive programming tasks, with Claude Opus 4.7 and GPT-5.5. Opus reviewing GPT's solutions raised the pass rate from 71.6% to 89.7% (GPT reviewing its own: 84.5%). GPT reviewing Opus's solutions lowered it from 91.4% to 82.8%. The reviewer rewrote the solution without running it. A Fleet reviewer only reports findings, which you check, and this study did not test that or work on a repository.
+
+So a weaker reviewer can do harm if its findings are taken on trust. Choose a capable one and check what it says.
+
+## Pick the reviewer
+
+Count the **model family**, not the tool. Antigravity runs Gemini and Claude models. A Claude model in Antigravity that reviews code written by Claude, in any tool, is the same family.
+
+| Written by | Reviewers of another family |
 | --- | --- |
-| Claude Code | `codex`, or `agy` with its default Gemini models |
-| Codex | `claude` or `agy` |
-| Antigravity with Gemini | `claude` or `codex` |
+| Claude, in Claude Code or Antigravity | `fleet review codex`, or `AGY_MODEL=gemini-4-hydrogen-medium fleet review agy` |
+| GPT, in Codex | `fleet review claude`, `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy`, or `AGY_MODEL=gemini-4-hydrogen-medium fleet review agy` |
+| Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy` |
+
+Among these, prefer one with quota left (`fleet quota`). The model names are those Fleet ships with; `fleet models` shows the list in your project, which may differ.
+
+## With Antigravity alone
+
+One harness can be enough, because it runs two families. This path has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+
+Name the reviewer's model in both directions. Your agent may ask before it runs a command with a variable in front, also after `fleet init`.
+
+```bash
+AGY_MODEL=claude-sonnet-5-5-medium fleet review agy    # Gemini wrote it
+AGY_MODEL=gemini-4-hydrogen-medium fleet review agy    # Claude wrote it
+```
+
+Without `AGY_MODEL`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
+
+```bash
+AGY_MODEL=claude-opus-5-5-high fleet review agy --strict
+AGY_MODEL=gemini-4-neon-high fleet review agy --strict
+```
+
+`fleet handoff` cannot move a step from one family to the other, because it refuses the CLI that ran it ([#102](https://github.com/glahoti/harness-fleet/issues/102)). Run the command again with the other `AGY_MODEL` and the same options, such as `--base` and `--goal`.
 
 ## Review a branch
 
