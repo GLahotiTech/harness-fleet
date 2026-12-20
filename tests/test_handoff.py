@@ -297,6 +297,12 @@ class Handoff(unittest.TestCase):
             result, _ = self.handoff("codex", "--from", "agy")
             self.assertIn(f"tier expert, effort {effort}", result.stderr)
 
+    def test_a_target_agy_model_without_suffix_takes_the_effort_of_the_step(self):
+        for flags, model in (((), "claude-opus-5-5-medium"), (("--effort", "high"), "claude-opus-5-5-high")):
+            self.launch("claude", "review", "--tier", "expert", *flags, FAKE_QUOTA_LOW="1")
+            result, _ = self.handoff("agy", "--from", "claude", AGY_MODEL="claude-opus-5-5")
+            self.assertIn(f"model {model}, tier expert", result.stderr)
+
     def test_the_same_cli_is_refused_and_sota_needs_the_option_again(self):
         self.launch("claude", "review", "--tier", "sota", "--sota", FAKE_QUOTA_LOW="1")
         result, got = self.handoff("claude")

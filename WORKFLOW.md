@@ -82,7 +82,7 @@ These are the models the launchers accept today. Names change as vendors release
 Effort is separate from tier:
 
 - `--effort low|medium|high`, or for Claude and Codex `CLAUDE_EFFORT` and `CODEX_EFFORT`. Use `medium` for every tier. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly. The option wins over the variable.
-- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`; `--effort` picks the model with that effort in the same tier and family.
+- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`; `--effort` picks the model with that effort in the same tier and family. `--model` takes the name with or without the suffix: `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`.
 - Never use `xhigh`, `max`, or `ultra`.
 - Adversarial review requires an Expert or SOTA model and not `low` effort.
 

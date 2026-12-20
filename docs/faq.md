@@ -14,7 +14,7 @@ Not necessarily better, but different reviewers can find different defects, and 
 
 ### Does the reviewer have to be another tool?
 
-No. It has to be another model family. Antigravity runs Gemini and Claude models, so it can review its own work if you name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5-medium` for code that Gemini wrote. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone).
+No. It has to be another model family. Antigravity runs Gemini and Claude models, so it can review its own work if you name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone).
 
 ### Can I merge when two AI models agree that the code is fine?
 

@@ -109,9 +109,10 @@ registry_load() {
 
 # select_model <cli>: set model, model_tier, model_family and effort for this run, or refuse. Needs the
 # arguments parsed (mode, sota, tier_opt, effort_opt, model_opt, main, worktree). --model wins over
-# <CLI>_MODEL, which is then not looked at.
+# <CLI>_MODEL, which is then not looked at. For agy, whose effort is part of the model name, a named model
+# that is not listed and has no effort suffix means <name>-<effort>.
 select_model() {
-    local cli=$1 upper=${1^^} var evar want key k named= named_as
+    local cli=$1 upper=${1^^} var evar want key k named= named_as joined=
     var=${upper}_MODEL evar=${upper}_EFFORT
     # Claude Code sets CLAUDE_EFFORT to its own session's effort in every command it runs. That is no
     # choice for the worker.
@@ -137,8 +138,17 @@ select_model() {
         named=${!var:-} named_as="$var=${!var:-}"
     fi
     if [[ -n $named ]]; then
-        model=$named key="$cli $named"
-        [[ ${reg_on[$key]-} == 1 ]] || fail "Unknown or disallowed ${named_as%[= ]"$named"}: $model"
+        model=$named
+        # An exact line, switched off or not, always wins over adding the effort.
+        if [[ $cli == agy && -z ${reg_family["agy $named"]-} && $named != *-@(low|medium|high) ]]; then
+            joined=${effort_opt:-medium}
+            (( ! strict )) || joined=high
+            model=$named-$joined
+        fi
+        key="$cli $model"
+        [[ ${reg_on[$key]-} == 1 ]] ||
+            fail "Unknown or disallowed ${named_as%[= ]"$named"}: $named${joined:+ (also tried $model)}"
+        [[ -z $joined ]] || named_as+=" (that is $model)"
         model_tier=${reg_tier[$key]}
         (( ! strict )) || [[ $model_tier == expert || $model_tier == sota ]] ||
             fail "A strict review needs an Expert model: $named_as is $model_tier"
@@ -162,6 +172,9 @@ select_model() {
         if [[ -n $named ]]; then
             [[ -z $effort_opt || $effort_opt == "$effort" ]] ||
                 fail "$named_as has effort ${effort/#-/unknown}, which contradicts --effort $effort_opt"
+            # A project line can give a name another effort than its suffix says.
+            [[ -z $joined || $effort == "$joined" ]] ||
+                fail "$named_as has effort ${effort/#-/unknown}, not $joined"
         else
             # The model of this tier and family that has the wanted effort; the family never changes.
             want=${effort_opt:-medium}

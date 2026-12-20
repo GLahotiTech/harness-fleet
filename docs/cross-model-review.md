@@ -21,9 +21,9 @@ Count the **model family**, not the tool. Antigravity runs Gemini and Claude mod
 
 | Written by | Reviewers of another family |
 | --- | --- |
-| Claude, in Claude Code or Antigravity | `fleet review codex`, or `fleet review agy --model gemini-4-hydrogen-medium` |
-| GPT, in Codex | `fleet review claude`, `fleet review agy --model claude-sonnet-5-5-medium`, or `fleet review agy --model gemini-4-hydrogen-medium` |
-| Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `fleet review agy --model claude-sonnet-5-5-medium` |
+| Claude, in Claude Code or Antigravity | `fleet review codex`, or `fleet review agy --model gemini-4-hydrogen` |
+| GPT, in Codex | `fleet review claude`, `fleet review agy --model claude-sonnet-5-5`, or `fleet review agy --model gemini-4-hydrogen` |
+| Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `fleet review agy --model claude-sonnet-5-5` |
 
 Among these, prefer one with quota left (`fleet quota`). The model names are those Fleet ships with; `fleet models` shows the list in your project, which may differ.
 
@@ -34,15 +34,17 @@ One harness can be enough, because it runs two families. This path has not yet b
 Name the reviewer's model in both directions.
 
 ```bash
-fleet review agy --model claude-sonnet-5-5-medium    # Gemini wrote it
-fleet review agy --model gemini-4-hydrogen-medium    # Claude wrote it
+fleet review agy --model claude-sonnet-5-5    # Gemini wrote it
+fleet review agy --model gemini-4-hydrogen    # Claude wrote it
 ```
+
+`--effort` works as with the other CLIs: Fleet adds it to the name, so `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`, and without it the effort is medium, or high for a strict review. [Full names work too](commands.md#models-tiers-and-effort).
 
 Without `--model`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
 
 ```bash
-fleet review agy --model claude-opus-5-5-high --strict
-fleet review agy --model gemini-4-neon-high --strict
+fleet review agy --model claude-opus-5-5 --effort high --strict
+fleet review agy --model gemini-4-neon --effort high --strict
 ```
 
 `fleet handoff` cannot move a step from one family to the other, because it refuses the CLI that ran it ([#102](https://github.com/glahoti/harness-fleet/issues/102)). Run the command again with the other `--model` and the same options, such as `--base` and `--goal`.

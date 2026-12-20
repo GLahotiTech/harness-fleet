@@ -59,7 +59,8 @@ These are the defaults. `fleet models` prints the full list with this project's 
 - `--tier` chooses the tier. Without it and without a named model, `attack` and [strict reviews](#strict-reviews) use `expert` and the others `general`. `sota` also needs `--sota`.
 - `--model <name>` names one model of the list instead, on `task`, `review`, `attack` and `critique`. The rules for its tier apply: a `--tier` that contradicts it is refused.
 - `--effort low|medium|high` chooses how much the model thinks. The default is `medium`, also for `expert`. `attack` refuses `low`.
-- With `agy` the effort is part of the model name, so `--effort` picks the matching model of the same tier and family. A named model is never swapped: a contradicting `--effort` is refused.
+- With `agy` the effort is part of the model name. Without a named model, `--effort` picks the model with that effort in the same tier and family.
+- A named `agy` model works as with the other CLIs: `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`, and `--model claude-sonnet-5-5` runs `claude-sonnet-5-5-medium` (a strict review adds `-high`). A full name such as `gemini-4-neon-high` works too, and a name that is in the list exactly, such as `gemini-pro-orchestrator`, is used as it is. A named model is never swapped: a contradicting `--effort` is refused, and so is a name whose variant with that effort is not in the list.
 - `CLAUDE_MODEL`, `CODEX_MODEL` and `AGY_MODEL` name a model too, under the same rules, and `--model` wins. `CLAUDE_EFFORT` and `CODEX_EFFORT` set the effort, and `--effort` wins. An empty variable counts as not set. Inside Claude Code, `CLAUDE_EFFORT` is ignored because Claude Code sets it for itself.
 
 Every run prints its model, tier and effort before it starts.

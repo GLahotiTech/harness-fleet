@@ -548,6 +548,72 @@ class Tiers(unittest.TestCase):
             self.assertEqual((status, started), (2, False), stderr)
             self.assertRegex(stderr, pattern)
 
+    def test_an_agy_name_without_the_effort_gets_it_added(self):
+        quota = {"WORKER_QUOTA_MIN": "3"}
+        cases = []
+        for name in ("gemini-4-neon", "claude-opus-5-5"):
+            cases += [
+                (f"{name} default", "agy", "review", ("--model", name), {}, ("ok", f"{name}-medium", None)),
+                (f"{name} variable", "agy", "task", (), {"AGY_MODEL": name}, ("ok", f"{name}-medium", None)),
+                (f"{name} high", "agy", "adversarial", ("--model", name, "--effort", "high"), {},
+                 ("ok", f"{name}-high", None)),
+            ]
+        cases += [
+            ("general", "agy", "review", ("--model", "claude-sonnet-5-5", "--effort", "high"), {},
+             ("ok", "claude-sonnet-5-5-high", None)),
+            ("option wins", "agy", "review", ("--model", "claude-sonnet-5-5"), {"AGY_MODEL": "gemini-4-neon-low"},
+             ("ok", "claude-sonnet-5-5-medium", None)),
+            ("listed name without a suffix", "agy", "review", ("--model", "gemini-pro-orchestrator-neon"), {},
+             ("ok", "gemini-pro-orchestrator-neon", None)),
+            ("tier contradicts", "agy", "review", ("--tier", "general", "--model", "gemini-4-neon"), quota,
+             ("refused", r"contradicts --tier general")),
+            ("sota", "agy", "review", ("--model", "gemini-4-carbon"), quota, ("refused", SOTA_REFUSAL)),
+            ("attack low", "agy", "adversarial", ("--model", "gemini-4-neon", "--effort", "low"), quota,
+             ("refused", ADVERSARIAL_REFUSAL)),
+            ("unknown", "agy", "review", ("--model", "gemini-9"), quota,
+             ("refused", r"Unknown or disallowed --model: gemini-9 \(also tried gemini-9-medium\)")),
+            ("unknown variable", "agy", "review", ("--effort", "low"), quota | {"AGY_MODEL": "gemini-9"},
+             ("refused", r"Unknown or disallowed AGY_MODEL: gemini-9 \(also tried gemini-9-low\)")),
+            ("suffix is not added twice", "agy", "review", ("--model", "gemini-9-high"), quota,
+             ("refused", r"Unknown or disallowed --model: gemini-9-high$")),
+            ("claude adds nothing", "claude", "review", ("--model", "op", "--effort", "high"), quota,
+             ("refused", r"Unknown or disallowed --model: op$")),
+        ]
+        self.select_table(cases)
+        # Through the launcher, which also shows that the joined name is what agy gets. A strict review adds high.
+        self.run_table([
+            ("option", "agy", "review", ("--model", "gemini-4-neon", "--effort", "high"), {},
+             ("ok", "gemini-4-neon-high", None)),
+            ("strict option", "agy", "review", ("--strict", "--model", "claude-opus-5-5"), {},
+             ("ok", "claude-opus-5-5-high", None)),
+            ("strict variable", "agy", "review", ("--strict",), {"AGY_MODEL": "gemini-4-neon"},
+             ("ok", "gemini-4-neon-high", None)),
+        ])
+        status, stderr, started, *_ = self.launch("agy", "review", "--strict", "--model", "claude-sonnet-5-5")
+        self.assertEqual((status, started), (2, False), stderr)
+        self.assertIn("needs an Expert model: --model claude-sonnet-5-5 (that is claude-sonnet-5-5-high)", stderr)
+
+    def test_project_lines_and_the_added_agy_effort(self):
+        self.commit_tiers(
+            "agy mine-high gemini expert high\n"
+            "agy exact gemini expert -\nagy exact-medium gemini expert medium\n"
+            "agy gemini-pro-orchestrator-neon off\nagy gemini-pro-orchestrator-neon-medium gemini expert medium\n"
+            "agy claude-sonnet-5-5-medium off\n"
+            "agy odd-medium gemini expert -\n")
+        quota = {"WORKER_QUOTA_MIN": "3"}
+        self.select_table([
+            ("project pair", "agy", "review", ("--model", "mine", "--effort", "high"), {}, ("ok", "mine-high", None)),
+            ("missing variant", "agy", "review", ("--model", "mine"), quota,
+             ("refused", r"mine \(also tried mine-medium\)")),
+            ("exact name wins", "agy", "review", ("--model", "exact"), {}, ("ok", "exact", None)),
+            ("exact name is off", "agy", "review", ("--model", "gemini-pro-orchestrator-neon"), quota,
+             ("refused", r"Unknown or disallowed --model: gemini-pro-orchestrator-neon$")),
+            ("variant is off", "agy", "review", ("--model", "claude-sonnet-5-5"), quota,
+             ("refused", r"also tried claude-sonnet-5-5-medium")),
+            ("variant has another effort", "agy", "review", ("--model", "odd"), quota,
+             ("refused", r"--model odd \(that is odd-medium\) has effort unknown, not medium")),
+        ])
+
     def test_the_model_option_needs_a_value(self):
         for flags in (("--model",), ("--model", ""), ("--model", "--sota")):
             for mode in ("task", "review"):
