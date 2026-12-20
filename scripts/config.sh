@@ -91,7 +91,8 @@ critical_paths() {
     (( ${#cfg_critical[@]} )) || return 0
     git -C "$1" diff --name-only --no-renames --ignore-submodules=none -z "$2" "$3" -- |
         while IFS= read -r -d '' path; do
-            ! critical_match "$path" || printf '%s\0' "$path"
+            # Explicit, because the caller's && turns off set -e here: a lost path must fail the whole list.
+            ! critical_match "$path" || printf '%s\0' "$path" || exit 1
         done
 }
 
