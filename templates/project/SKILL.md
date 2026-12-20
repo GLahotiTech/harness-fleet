@@ -18,7 +18,7 @@ description: Get a second opinion from another AI model. Use for plain requests 
 For a second opinion, pick a model of another family than the one that wrote the work. The tool does not matter.
 
 1. Find the family of the model that did the writing: Claude (Anthropic), GPT (OpenAI) or Gemini (Google). If that model is you, use your own model, not the tool you run in: Antigravity (`agy`) runs Gemini and Claude models.
-2. Pick another family. `claude` runs Claude models and `codex` runs GPT models. `agy` runs a Gemini model unless `AGY_MODEL` names a Claude one, so it can review its own harness's work.
+2. Pick another family. `claude` runs Claude models and `codex` runs GPT models. `agy` runs both, so it can review its own harness's work: name its model with `AGY_MODEL` on every run. Without it, Fleet's list picks a Gemini model, but a project's `.fleet/tiers` can change that.
 3. Prefer a model with quota left (`fleet quota`). Run `fleet doctor` to see which CLIs are installed, and `fleet models` to see the models, because a project can change the list.
 
 | Written by | Reviewer |

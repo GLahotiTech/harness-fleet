@@ -38,7 +38,7 @@ AGY_MODEL=claude-sonnet-5-5-medium fleet review agy    # Gemini wrote it
 AGY_MODEL=gemini-4-hydrogen-medium fleet review agy    # Claude wrote it
 ```
 
-Without `AGY_MODEL`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
+Without `AGY_MODEL`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
 
 ```bash
 AGY_MODEL=claude-opus-5-5-high fleet review agy --strict
