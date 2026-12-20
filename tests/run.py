@@ -35,7 +35,7 @@ AFFECTS = {
     "scripts/agy.sh": (*REVIEWS, "test_fingerprint", "test_fleet"),
     "scripts/claude.sh": (*REVIEWS, "test_fleet", "test_update"),
     "scripts/codex.sh": (*REVIEWS, "test_fleet", "test_install"),
-    "scripts/doctor.sh": ("test_current_dir", "test_doctor", "test_fleet", "test_quota", "test_setup", "test_versions"),
+    "scripts/doctor.sh": (*INIT, "test_current_dir", "test_doctor", "test_fleet", "test_quota", "test_versions"),
     "scripts/handoff.sh": ("test_handoff",),
     "scripts/project_setup.sh": (*INIT, "test_handoff"),
     "scripts/quota.sh": ("test_quota",),

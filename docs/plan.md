@@ -10,7 +10,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 - The engine is installed at user level. Customizable parts live in the project's `.fleet/`, and skills are linked from there.
 - Install with an install script or a manual clone. A Homebrew tap comes with macOS.
 - Runs of the same CLI work in parallel, from any project, terminal, or orchestrator. There is no limit of one run per CLI.
-- Fleet uses the login that each CLI already has. If a CLI is logged out, Fleet says so and gives its login command. `fleet init` can run that command.
+- Fleet uses the login that each CLI already has. If a CLI is logged out, Fleet says so and gives its login command. `fleet init` can run that command, and after a yes also a missing CLI's official installer.
 - `fleet` calls the current launcher scripts. They stay as internal parts, and the docs show only `fleet`.
 - Instruction file: `CLAUDE.md` by default. Fleet detects the existing setup, appends one marked block, and links the other file to it.
 - Strict review on critical paths is opt-in.

@@ -82,6 +82,7 @@ class InstallBase(unittest.TestCase):
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_NOSYSTEM": "1",
             "LC_ALL": "C",
+            "SHELL": "/bin/sh",  # else Bash takes it from the account that runs the tests
         }
         env.update(extra)
         return env
@@ -129,8 +130,8 @@ class InstallSource(InstallBase):
         self.assertEqual(version[:2], ["v0.10.0", git(self.origin, "rev-parse", "v0.10.0^{commit}")])
         self.assertFalse((self.base / "v0.10.0/.git").exists())
         self.assertEqual(os.readlink(self.link), f"{self.base}/current/bin/fleet")
-        self.assertIn("fleet doctor", r.stdout)
-        self.assertIn("not on your PATH", r.stdout)
+        self.assertIn("fleet init", r.stdout)
+        self.assertIn('export PATH="$HOME/.local/bin:$PATH"', r.stdout)
 
     def test_pipe_without_tags_installs_main(self):
         head = git(self.origin, "rev-parse", "HEAD")
@@ -454,6 +455,152 @@ class InstallFailures(InstallBase):
                 capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(os.listdir(self.home), [], f"cut at line {cut}: {r.stderr}")
+
+
+class StartupFiles(InstallBase):
+    def rc(self, name, text="# mine\n"):
+        path = self.home / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def install(self, shell, **extra):
+        r = self.pipe(SHELL=shell, **extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def uninstall(self, **extra):
+        r = self.pipe(args=["--uninstall"], **extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r
+
+    def test_each_shell_gets_one_line_and_uninstall_restores_the_file(self):
+        zdot = self.home / "zdot"
+        for shell, name, extra in (("/usr/bin/zsh", ".zshrc", {}), ("/bin/bash", ".bashrc", {}), ("/bin/sh", ".profile", {}),
+                                   ("/usr/bin/zsh", "zdot/.zshrc", {"ZDOTDIR": str(zdot)})):
+            with self.subTest(name=name):
+                rc = self.rc(name)
+                rc.chmod(0o600)
+                self.assertIn(f"in {rc}.", self.install(shell, **extra).stdout)
+                once = rc.read_text()
+                self.assertTrue(once.startswith("# mine\ncase "))
+                self.assertTrue(once.endswith("# added by the Fleet installer\n"))
+                self.assertEqual(once.count("\n"), 2)
+                self.assertIn("already has the Fleet line", self.install(shell, **extra).stdout)
+                self.assertEqual(rc.read_text(), once)
+                self.uninstall(**extra)
+                self.assertEqual(rc.read_text(), "# mine\n")
+                self.assertEqual(rc.stat().st_mode & 0o777, 0o600)
+                self.assertEqual([p.name for p in rc.parent.glob(rc.name + "*")], [rc.name])
+                rc.unlink()
+
+    def test_the_line_puts_fleet_on_the_path_once(self):
+        rc = self.rc(".bashrc")
+        self.install("/bin/bash")
+        for shell in ("bash", "zsh", "dash"):
+            if not shutil.which(shell):
+                continue
+            with self.subTest(shell=shell):
+                r = subprocess.run([shell, "-c", f'. "{rc}"; . "{rc}"; command -v fleet; echo "$PATH"'],
+                                   env=self.env(PATH="/usr/bin:/bin"), capture_output=True, text=True)
+                self.assertEqual(r.stdout, f"{self.link}\n{self.home}/.local/bin:/usr/bin:/bin\n", r.stderr)
+
+    def test_last_line_without_a_newline_stays_whole(self):
+        rc = self.rc(".bashrc", "alias x=y")
+        self.install("/bin/bash")
+        self.assertTrue(rc.read_text().startswith("alias x=y\ncase "))
+
+    def test_a_linked_startup_file_stays_a_link(self):
+        real = self.rc("dotfiles/zshrc")
+        (self.home / ".zshrc").symlink_to("dotfiles/zshrc")
+        self.install("/usr/bin/zsh")
+        self.assertIn("added by the Fleet installer", real.read_text())
+        self.uninstall()
+        self.assertEqual(os.readlink(self.home / ".zshrc"), "dotfiles/zshrc")
+        self.assertEqual(real.read_text(), "# mine\n")
+
+    def test_nothing_is_changed_without_need_or_permission(self):
+        rc = self.rc(".bashrc")
+        self.assertIn("Add this line", self.install("/bin/bash", FLEET_NO_MODIFY_PATH="1").stdout)
+        self.assertNotIn("Add this line", self.install("/bin/bash", PATH=f"{self.home}/.local/bin:{os.environ['PATH']}").stdout)
+        self.assertEqual(rc.read_text(), "# mine\n")
+
+    def test_a_missing_or_read_only_startup_file_gets_the_line_to_add(self):
+        self.assertIn("Add this line", self.install("/usr/bin/zsh").stdout)
+        self.assertFalse((self.home / ".zshrc").exists())
+        self.rc(".bashrc").chmod(0o400)
+        self.assertIn("Add this line", self.install("/bin/bash").stdout)
+
+    def test_another_shell_or_an_edited_line_gets_the_line_to_add(self):
+        profile, rc = self.rc(".profile"), self.rc(".bashrc", "# off: x # added by the Fleet installer\n")
+        for shell, path in (("/usr/bin/tcsh", profile), ("/bin/bash", rc)):
+            with self.subTest(shell=shell):
+                before = path.read_text()
+                self.assertIn("Add this line", self.install(shell).stdout)
+                self.assertEqual(path.read_text(), before)
+        self.assertIn("after you log in again", self.install("/bin/sh").stdout)
+
+    def test_an_update_changes_no_startup_file(self):
+        rc = self.rc(".bashrc")
+        self.install("/bin/bash", FLEET_NO_MODIFY_PATH="1")
+        self.commit("second")
+        r = self.pipe(args=["--latest"], SHELL="/bin/bash")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(rc.read_text(), "# mine\n")
+
+    def test_uninstall_ignores_a_file_without_exactly_the_line(self):
+        rc = self.rc(".bashrc")
+        self.install("/bin/bash")
+        line = rc.read_text().splitlines()[1]
+        for text in ("# mine\n", "# mine\n" + line.replace("export", "export  ") + "\n", f"# mine\n  {line}\n", f"echo '{line}'\n"):
+            with self.subTest(text=text):
+                rc.write_text(text)
+                before = rc.stat()
+                r = self.uninstall()
+                self.assertEqual(rc.read_text(), text)
+                self.assertEqual((rc.stat().st_ino, rc.stat().st_mtime_ns), (before.st_ino, before.st_mtime_ns))
+                self.assertNotIn(".bashrc", r.stdout + r.stderr)
+
+    def test_uninstall_says_when_other_programs_lose_the_path(self):
+        rc = self.rc(".bashrc", "")
+        self.install("/bin/bash")
+        (self.home / ".local/bin/other").write_text("x")
+        r = self.uninstall()
+        self.assertEqual(rc.read_text(), "")
+        self.assertIn("other programs are in it", r.stdout)
+
+    def test_fish_gets_a_file_of_its_own(self):
+        conf = self.home / ".config/fish/conf.d"
+        self.assertIn("fish_add_path", self.install("/usr/bin/fish").stdout)
+        conf.mkdir(parents=True)
+        self.install("/usr/bin/fish")
+        self.assertIn(".local/bin", (conf / "fleet.fish").read_text())
+        self.assertIn("already adds", self.install("/usr/bin/fish").stdout)
+        self.uninstall()
+        self.assertEqual(list(conf.iterdir()), [])
+
+
+class Packages(InstallBase):
+    def path_without(self, *missing):
+        bindir = self.tmp / "tools"
+        bindir.mkdir()
+        for d in os.environ["PATH"].split(":"):
+            for tool in Path(d).iterdir() if Path(d).is_dir() else ():
+                if tool.name not in missing and not (bindir / tool.name).is_symlink():
+                    (bindir / tool.name).symlink_to(tool)
+        return str(bindir)
+
+    def test_missing_git_names_every_package_and_writes_nothing(self):
+        r = self.pipe(PATH=self.path_without("git", "jq", "bwrap"))
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("sudo apt-get install git jq bubblewrap\n", r.stderr)
+        self.assertEqual(snapshot(self.home), {})
+
+    def test_missing_jq_is_named_after_the_install(self):
+        r = self.pipe(PATH=self.path_without("jq"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("sudo apt-get install jq\n", r.stdout)
+        self.assertTrue(self.link.is_symlink())
 
 
 class Uninstall(InstallBase):
