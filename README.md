@@ -26,7 +26,7 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 
 **For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported.
 
-**Used on real work.** This workflow has helped build financial systems that make real money, and this repository too.
+**Used on real work.** This workflow has helped build production ready financial systems used for investing, and this repository too.
 
 **Small on purpose.** Today's best models work out most things themselves, and too many rules, tools and skills [can hold them back](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools). Fleet adds only what a model cannot give itself: a second view, a sandbox and a check on the result.
 
