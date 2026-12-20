@@ -13,20 +13,20 @@ A proposal for [#70](https://github.com/glahoti/harness-fleet/issues/70): people
 
 **It did not appear.** On 2026-12-20 we ran 11 questions that a user might ask, and the project's name, through the web search tool of Claude Code (US results). Fleet was in none of the 12 answers.
 
-| Exact query | What the answer named |
-| --- | --- |
-| use Codex to review Claude Code changes tool | Codex plugin, hooks, skills |
-| cross-model code review Claude Code Codex Antigravity CLI open source tool | codex-claude-bridge, nitpicker, ask-llm, rocket-review |
-| use Antigravity from Claude Code plugin second opinion | antigravity-for-claude-code and four others |
-| alternative to codex-plugin-cc review Claude Code with Codex and Gemini | A Gemini plugin, and "no single established tool" for both |
-| how to get a second opinion from another AI model on code Claude Code wrote | Blog posts, 2ndOpinion |
-| let Claude Code and Codex review each other's code subscription no API key Linux sandbox | Codex plugin, cc-plugin-codex |
-| have another AI critique my implementation plan before coding Claude Code Codex plan review tool | PlanCollab, codex-reviewer, codex-review |
-| Claude Code hit usage limit continue work with Codex or Antigravity handoff tool | Blog posts, LegCLI, ai-handoff |
-| check remaining quota Claude Code Codex Antigravity one command CLI | quota-axi, cq, ai-limits |
-| run Claude Code and Codex headless in bubblewrap sandbox git worktree Linux tool | ai-jail, cco, Sandcastle |
-| one Google AI Pro subscription Antigravity Claude review Gemini code different model | No tool, and sources that contradict each other |
-| "harness-fleet" OR "Harness Fleet" Claude Code Codex Antigravity github | Other projects with similar names |
+| # | Exact query | What the answer named |
+| --- | --- | --- |
+| 1 | use Codex to review Claude Code changes tool | Codex plugin, hooks, skills |
+| 2 | cross-model code review Claude Code Codex Antigravity CLI open source tool | codex-claude-bridge, nitpicker, ask-llm, rocket-review |
+| 3 | use Antigravity from Claude Code plugin second opinion | antigravity-for-claude-code and four others |
+| 4 | alternative to codex-plugin-cc review Claude Code with Codex and Gemini | A Gemini plugin, and "no single established tool" for both |
+| 5 | how to get a second opinion from another AI model on code Claude Code wrote | Blog posts, 2ndOpinion |
+| 6 | let Claude Code and Codex review each other's code subscription no API key Linux sandbox | Codex plugin, cc-plugin-codex |
+| 7 | have another AI critique my implementation plan before coding Claude Code Codex plan review tool | PlanCollab, codex-reviewer, codex-review |
+| 8 | Claude Code hit usage limit continue work with Codex or Antigravity handoff tool | Blog posts, LegCLI, ai-handoff |
+| 9 | check remaining quota Claude Code Codex Antigravity one command CLI | quota-axi, cq, ai-limits |
+| 10 | run Claude Code and Codex headless in bubblewrap sandbox git worktree Linux tool | ai-jail, cco, Sandcastle |
+| 11 | one Google AI Pro subscription Antigravity Claude review Gemini code different model | No tool, and sources that contradict each other |
+| Name | "harness-fleet" OR "Harness Fleet" Claude Code Codex Antigravity github | Other projects with similar names |
 
 This is one tool on one day. We did not test Google AI Mode, ChatGPT, Claude, Perplexity or Gemini themselves: that is [the first step of measuring](#measure).
 
@@ -57,7 +57,7 @@ Do not claim that another model reviews better ([the research is mixed](cross-mo
 
 | Priority | Question | Why we can win | Page |
 | --- | --- | --- | --- |
-| 1 | What can I use instead of, or besides, the Codex plugin, for Gemini too? | The search we ran named none | [Comparison](alternatives.md), **done here** |
+| 1 | What can I use instead of, or besides, the Codex plugin, for Gemini too? | Small tools exist, but the search we ran named no established one for both | [Comparison](alternatives.md), **done here** |
 | 1 | Can one Google AI Pro plan review with two model families? | Sources contradict each other | [Subscriptions](subscriptions.md), after #41 |
 | 2 | How do Claude Code and Codex review each other? | We have first-hand results | [Cross-model review](cross-model-review.md) and the results page below |
 | 2 | My limit is reached, what now? | Answers are blog posts and small tools | [Usage limits](usage-limits.md) |
@@ -104,7 +104,7 @@ Four weeks after it is up, look at the index reports. If the guides are indexed,
 
 ### 3. Be ready for visitors
 
-Most of this is in the [roadmap](plan.md#before-the-first-release) already. Do not announce before all of it is done:
+Some of this is in the [roadmap](plan.md#before-the-first-release) already. Do not announce before all of it is done:
 
 - A tagged release with a changelog.
 - A short demo: a request in a chat, the review, and the finding.
@@ -112,13 +112,15 @@ Most of this is in the [roadmap](plan.md#before-the-first-release) already. Do n
 - Antigravity checked with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)), or taken out of the announcement.
 - The vendors' terms checked again.
 
+The roadmap also asks for API key support and smoke tests against pinned CLI versions before the first release. The announcement does not need them, so we suggest moving both behind the release ([decision 5](#decisions-for-the-maintainer)).
+
 ### 4. Publish what we know
 
 One page with the results from our own pull requests: which model wrote the change, which one reviewed it, what it found, what was confirmed and what was wrong. Count every review, also those that found nothing. Nobody else can write this page, and it gives others a reason to link to us.
 
 ### 5. Go where people install such tools
 
-The tools in the comparison that work inside Claude Code install as plugins. So move the Claude Code plugin up from "Later" in the roadmap. Steps 6 and 7 do not wait for it.
+Most tools in the comparison that work inside Claude Code install as plugins. So move the Claude Code plugin up from "Later" in the roadmap. Steps 6 and 7 do not wait for it.
 
 - **Our own plugin marketplace first**, in this repository. It needs no approval. The plugin holds the skill and calls the installed `fleet`.
 - **[Anthropic's directory](https://claude.com/docs/plugins/submit.md)** next (**maintainer**). A paid Claude plan can submit. Expect a closer look, because the skill runs a program that is installed separately.
@@ -169,7 +171,7 @@ These targets are guesses to decide by, not forecasts:
 | 4 weeks after the announcement | 5 people we do not know report a completed review, and 50 stars | Ask those who stopped why, before more promotion |
 | 3 months after the announcement | Fleet is named for 3 of the 11 questions in at least 2 assistants | Look at which sources are cited, and choose other questions |
 
-Fleet has no telemetry and this plan adds none, so completed reviews are known only from people who tell us. For that, add an issue template "I tried Fleet" with the release (what worked, what stopped you, which system), and link it in the README and in each post. If macOS is the most common reason to leave, that is the argument for taking up [#40](https://github.com/glahoti/harness-fleet/issues/40) again.
+Fleet has no telemetry and this plan adds none, so completed reviews are known only from people who tell us. For that, add an "I tried Fleet" issue template when the release is made. It asks what worked, what stopped you and which system you use. Link it in the README and in each post. If macOS is the most common reason to leave, that is the argument for taking up [#40](https://github.com/glahoti/harness-fleet/issues/40) again.
 
 ## Risks
 
@@ -183,6 +185,7 @@ Fleet has no telemetry and this plan adds none, so completed reviews are known o
 2. **Start the Claude Code plugin now?** Recommended: yes, as our own marketplace, without holding up the announcement.
 3. **GitHub Pages at `glahoti.github.io/harness-fleet`, or an own domain?** Recommended: GitHub Pages. A domain can come later.
 4. **Is a public plan fine?** Recommended: yes. Nothing here is secret, and the rest of the project is open too.
+5. **Release without API key support and pinned smoke tests?** Recommended: yes, and say in the release notes which CLI versions were tried.
 
 ## Issues
 
