@@ -27,9 +27,9 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 ## Why use it
 
 - 🔍 **Catch what your agent misses.** A model from another AI lab can [review, attack or critique](docs/cross-model-review.md) its work.
-- 🤝 **Set up once for all your agents.** `fleet init` gives them one skill, one instruction block, one set of [review rules](docs/project-setup.md#your-own-review-rules) and one [edit guard](docs/project-setup.md#the-edit-guard). Once Claude Code and Codex trust the project, the guard stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. It misses shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
-- 🔋 **Keep work moving when a subscription runs low.** [`fleet quota` shows what is left, and `fleet handoff`](docs/usage-limits.md) runs a step on another CLI.
-- 🔑 **Use the subscriptions you already have.** [No API keys needed](docs/faq.md#can-i-use-my-claude-chatgpt-and-google-subscriptions-or-do-i-need-api-keys).
+- 🤝 **Set up each project once for all your agents.** `fleet init` gives them one skill, one instruction block, one set of [review rules](docs/project-setup.md#your-own-review-rules) and one edit guard that keeps their edit tools out of your main checkout ([its limits](#safety)).
+- 🔋 **Keep work moving when a subscription runs low.** [`fleet quota` shows what is left, and `fleet handoff`](docs/usage-limits.md) repeats the last Fleet run on another CLI. Your own chat does not move.
+- 🔑 **Use the subscriptions you already have.** Fleet uses your CLI logins; [API keys do not work today](docs/faq.md#can-i-use-my-claude-chatgpt-and-google-subscriptions-or-do-i-need-api-keys).
 - 🎯 **Save your strongest model for hard work.** Give routine work to a cheaper [model tier](docs/commands.md#models-tiers-and-effort).
 
 Also: a second agent works [on a copy of your project](docs/safety.md), and paths you mark get [strict reviews](docs/commands.md#strict-reviews).
@@ -65,7 +65,9 @@ No harness yet? Install one from the links above, or see how [`fleet init` helps
    fleet init
    ```
 
-   It checks your computer and offers logins. Add one later with `fleet init codex`, `claude` or `agy`.
+   It checks your computer and offers to log in to your harnesses. Add another later with `fleet init codex`, `claude` or `agy`.
+
+   From then on **your agent edits in worktrees under `.trees/`, not in your main checkout**. You can still edit anything yourself.
 
 3. Read the new files, commit them to your default branch, and push if you have a remote. Agents work in [new task folders](docs/commands.md#where-to-run-them), and those only get committed files.
 4. Open the project in your agent, trust it when asked, and work as usual. When a change is ready, say:
@@ -91,7 +93,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 - The agent can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
 - A patch that Fleet accepts lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
 
-**Your own agent** gets the edit guard, not the sandbox.
+**Your own agent** gets the [edit guard](docs/project-setup.md#the-edit-guard), not the sandbox. Once Claude Code and Codex trust the project, the guard stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. It does not see shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
 
 [What a worker can see and do](docs/safety.md).
 
@@ -119,7 +121,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 - Runs use the quota of your subscriptions. Fleet refuses to start when almost none is left. It never switches CLI by itself.
 - Check that your plan allows this use. [What the vendors say](docs/faq.md#can-my-account-be-blocked-for-using-these-clis-this-way).
-- Fleet has no tagged release yet.
+- Fleet is young and has no tagged release yet.
 
 ## More
 
