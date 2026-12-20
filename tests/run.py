@@ -62,7 +62,7 @@ AFFECTS = {
     ".codex/rules/harness-fleet.rules": ("test_setup",),
 }
 # Only the documentation tests read these, and they always run.
-DOCS = ("CLAUDE.md", "CONTRIBUTING.md", "README.md", "SECURITY.md", "WORKFLOW.md", ".agents/skills/doc-update/SKILL.md",
+DOCS = ("CLAUDE.md", "CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "README.md", "SECURITY.md", "WORKFLOW.md", ".agents/skills/doc-update/SKILL.md",
         ".agents/skills/git-cleanup/SKILL.md", ".agents/skills/lean-tests/SKILL.md")
 ALWAYS = ("test_doc_refs",)
 
