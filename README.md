@@ -4,9 +4,9 @@
 
 # Harness Fleet
 
-**Your AI coding agents, working as one team and reviewing each other's code.**<br>
-Claude Code, Codex and Antigravity bring models from different AI labs, so one can catch what another misses,<br>
-on the subscriptions you already have.
+**Your AI coding harnesses, working as one team and reviewing each other's code.**<br>
+Works today with Claude Code, Codex and Antigravity; support for more is [planned](https://github.com/glahoti/harness-fleet/issues/83).<br>
+With models from different AI labs, one can catch what another misses, on the subscriptions you already have.
 
 [![CI](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml)
 [![License](https://img.shields.io/github/license/glahoti/harness-fleet?style=flat)](LICENSE)
@@ -46,7 +46,7 @@ You need Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] 
 
 macOS and Windows are not supported yet.
 
-No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Support for more harnesses, such as OpenCode and Pi, is planned: [ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
+No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Want another harness? [Ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
 
 ## Quick start
 
