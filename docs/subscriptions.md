@@ -53,7 +53,7 @@ Yes: commit the work and run `fleet review codex`. Codex reads the branch in a [
 
 ## What if one subscription reaches its limit?
 
-Run `fleet quota` to see what is left, then give the work to a subscription that still has room. `fleet handoff codex` repeats the last Fleet step of this checkout on Codex, from the beginning; your own chat does not move. [Usage limits](usage-limits.md).
+Run `fleet quota` to see what is left, then give the work to a subscription that still has room. `fleet handoff <cli>` repeats the last Fleet step of this checkout on a CLI other than the one that ran it, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
 
 With Antigravity only, `fleet handoff` cannot change the model family: run your command again with the other `AGY_MODEL`. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
 
