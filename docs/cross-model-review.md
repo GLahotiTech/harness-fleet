@@ -31,7 +31,7 @@ Among these, prefer one with quota left (`fleet quota`). The model names are tho
 
 One harness can be enough, because it runs two families. This path has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
 
-Name the reviewer's model in both directions:
+Name the reviewer's model in both directions. Your agent may ask before it runs a command with a variable in front, also after `fleet init`.
 
 ```bash
 AGY_MODEL=claude-sonnet-5-5-medium fleet review agy    # Gemini wrote it

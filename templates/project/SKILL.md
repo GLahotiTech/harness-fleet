@@ -27,9 +27,9 @@ For a second opinion, pick a model of another family than the one that wrote the
 | GPT | `fleet review claude`, or `fleet review agy` with `AGY_MODEL=claude-sonnet-5-5-medium` or `AGY_MODEL=gemini-4-hydrogen-medium` in front |
 | Gemini, in `agy` | `fleet review claude`, `fleet review codex`, or `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy` |
 
-So a Claude writer never counts a Claude model in `agy` as a second family, and a Gemini writer never runs `fleet review agy` without naming a Claude model. If more than one family wrote the work, pick one that wrote none of it, or say in your report that none was available. `AGY_MODEL` works the same way on `critique`, `task` and `attack` (`attack` needs an Expert model).
+So a Claude writer never counts a Claude model in `agy` as a second family, and a Gemini writer never runs `fleet review agy` without naming a Claude model. If more than one family wrote the work, pick one that wrote none of it, or say in your report that none was available. `AGY_MODEL` works the same way on `critique`, `task` and `attack` (`attack` needs an Expert model). The allow rules of `fleet init` start with `fleet`, so your harness may ask before it runs a command with `AGY_MODEL` in front.
 
-A strict review (`--strict`, or a diff that changes a critical path) needs an Expert model at high effort, so the models above are refused. With `agy`, use `AGY_MODEL=claude-opus-5-5-high fleet review agy --strict` or `AGY_MODEL=gemini-4-neon-high fleet review agy --strict`.
+A strict review (`--strict`, or a diff that changes a critical path) needs an Expert model at high effort, so the `AGY_MODEL` names above are refused (`claude` and `codex` pick a strict model themselves). With `agy`, use `AGY_MODEL=claude-opus-5-5-high fleet review agy --strict` or `AGY_MODEL=gemini-4-neon-high fleet review agy --strict`.
 
 ## Commands
 
