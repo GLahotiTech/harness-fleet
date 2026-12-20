@@ -1,5 +1,7 @@
 # Contributing
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
 Open a GitHub issue for a reproducible bug or a feature proposal. For a bug, include the Linux distribution, Git and Python versions, affected agent CLI and version, and the smallest command or fixture that reproduces it. Share redacted output. Use the [security reporting instructions](SECURITY.md) for suspected isolation or credential-handling issues.
 
 Run the checks from the repository root before submitting a pull request.
