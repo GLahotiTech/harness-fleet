@@ -10,7 +10,11 @@ Commit the work and run `fleet review codex` on the branch. Codex reads the chan
 
 ### Is a review by a different AI model better than asking the same one again?
 
-It has a better chance of finding what the first one missed, because a model tends to repeat its own assumptions. We know of no controlled study that says how much better. In this project, Codex found [a defect](https://github.com/glahoti/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
+Not necessarily better, but different reviewers can find different defects, and the research is mixed. In [one preprint](https://arxiv.org/abs/2610.01471) with planted errors, one review by the writer's model and one by another found more than two by the writer's model, but a strong reviewer of another family was not significantly better on its own. In [a study of programming puzzles](https://arxiv.org/abs/2607.21656), where the reviewer rewrote the solution, a stronger second model helped and a weaker one made results worse. Both are small and specific: [what they tested](cross-model-review.md#what-research-shows). In this project, Codex found [a defect](https://github.com/glahoti/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
+
+### Does the reviewer have to be another tool?
+
+No. It has to be another model family. Antigravity runs Gemini and Claude models, so it can review its own work if you name a model of the other family, such as `AGY_MODEL=claude-sonnet-5-5-medium fleet review agy` for code that Gemini wrote. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone).
 
 ### Can I merge when two AI models agree that the code is fine?
 
