@@ -12,7 +12,7 @@ on the subscriptions you already have.
 [![License](https://img.shields.io/github/license/GLahotiTech/harness-fleet?style=flat)](LICENSE)
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-E95420?style=flat)
 
-[Why](#why-use-it) • [Quick start](#quick-start) • [Commands](#commands) • [Safety](#safety) • [Guides](docs/cross-model-review.md) • [FAQ](docs/faq.md) • [Architecture](docs/architecture.md)
+[Why](#why-use-it) • [Quick start](#quick-start) • [Safety](#safety) • [Commands](#commands) • [Guides](docs/cross-model-review.md) • [FAQ](docs/faq.md) • [Architecture](docs/architecture.md)
 
 <br>
 
@@ -23,14 +23,6 @@ on the subscriptions you already have.
 </div>
 
 Ask your usual agent for "a second opinion on this branch" or to "have another model do this task". It runs `fleet` for you.
-
-**For you if** you use Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. macOS and Windows are not supported yet. Your project must use Git; a remote is optional.
-
-No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Support for more harnesses, such as OpenCode and Pi, is planned: [ask for yours](https://github.com/GLahotiTech/harness-fleet/issues/83).
-
-**Used on real work.** This workflow has helped build financial systems that make real money, and this repository too.
-
-**Small on purpose.** Today's best models work out most things themselves, and too many rules, tools and skills [can hold them back](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools). Fleet adds only what a model cannot give itself: a second view, a sandbox and a check on the result.
 
 ## Why use it
 
@@ -43,6 +35,18 @@ No harness yet? Install one from the links above, or see how [`fleet init` helps
 Also: a second agent works [on a copy of your project](docs/safety.md), and paths you mark get [strict reviews](docs/commands.md#strict-reviews).
 
 A real example: Claude's review of its own `fleet update --project` passed over a defect. Codex found that the command could replace a file that Fleet had not created ([fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd), [review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56)).
+
+**Used on real work.** This workflow has helped build financial systems that make real money, and this repository too.
+
+**Small on purpose.** Today's best models work out most things themselves, and too many rules, tools and skills [can hold them back](https://vercel.com/blog/we-removed-80-percent-of-our-agents-tools). Fleet adds only what a model cannot give itself: a second view, a sandbox and a check on the result.
+
+## Requirements
+
+You need Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. Your project must use Git; a remote is optional.
+
+macOS and Windows are not supported yet.
+
+No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Support for more harnesses, such as OpenCode and Pi, is planned: [ask for yours](https://github.com/GLahotiTech/harness-fleet/issues/83).
 
 ## Quick start
 
@@ -79,6 +83,18 @@ fleet review codex
 
 More: [install, update and remove](docs/install.md), [what `fleet init` changes](docs/project-setup.md).
 
+## Safety
+
+**An agent that Fleet starts** runs in a sandbox without your home directory. But:
+
+- That agent's copy holds the Git history and all tracked files, including any secret you committed.
+- The agent can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
+- A patch that Fleet accepts lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
+
+**Your own agent** gets the edit guard, not the sandbox.
+
+[What a worker can see and do](docs/safety.md).
+
 ## Commands
 
 `<cli>` is `claude`, `codex` or `agy`.
@@ -98,18 +114,6 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
 Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
-
-## Safety
-
-**An agent that Fleet starts** runs in a sandbox without your home directory. But:
-
-- That agent's copy holds the Git history and all tracked files, including any secret you committed.
-- The agent can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
-- A patch that Fleet accepts lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
-
-**Your own agent** gets the edit guard, not the sandbox.
-
-[What a worker can see and do](docs/safety.md).
 
 ## Good to know
 
