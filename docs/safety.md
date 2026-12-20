@@ -22,7 +22,7 @@ To the vendor of the CLI you name, as when you use that CLI yourself. Fleet has 
 ## Secrets
 
 - **New files** whose names look secret are not copied. A **changed tracked** file with such a name stops a task or critique. The names: `.env*`, `*.key`, `*.pem`, `*.p12`, `*.pfx`, `secrets*`, `credentials*`, `.npmrc`, `.pypirc`, `id_rsa*`, `id_ed25519*`.
-- Other names are not recognized. A new `prod.env` that Git does not ignore is copied ([#74](https://github.com/GLahotiTech/harness-fleet/issues/74)). Add such files to `.gitignore`: ignored files are never copied.
+- Other names are not recognized. A new `prod.env` that Git does not ignore is copied ([#74](https://github.com/glahoti/harness-fleet/issues/74)). Add such files to `.gitignore`: ignored files are never copied.
 - **A secret that is already committed is in the copy**, also when a later commit removed it, because the history is there. Replace such a secret.
 - A worker can read the login of the CLI it runs. It does not get the logins of the others.
 

@@ -12,7 +12,7 @@
 set -euo pipefail
 
 # FLEET_REPO_URL is for the tests.
-REPO_URL=${FLEET_REPO_URL:-https://github.com/GLahotiTech/harness-fleet.git}
+REPO_URL=${FLEET_REPO_URL:-https://github.com/glahoti/harness-fleet.git}
 VERSION_RE='^(v[0-9]+\.[0-9]+\.[0-9]+|git-[0-9a-f]{12})$'
 
 die() {
@@ -186,7 +186,7 @@ resolve_release() {
 # Update: the install must exist, and nothing is written when it already has the latest commit.
 check_update() {
     [[ -L $base/current ]] ||
-        die 'Fleet is not installed. Install it with: curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash'
+        die 'Fleet is not installed. Install it with: curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | bash'
     resolve_release
     if [[ -f $base/current/VERSION && $(sed -n 2p -- "$base/current/VERSION") == "$ref_commit" ]]; then
         echo "Fleet $old_current is already current."

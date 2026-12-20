@@ -5,7 +5,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 ## Decisions
 
 - Name: Harness Fleet, with the `fleet` command.
-- Ubuntu 26.04 comes first. macOS is paused and has its own plan in [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Nothing else waits for it.
+- Ubuntu 26.04 comes first. macOS is paused and has its own plan in [#40](https://github.com/glahoti/harness-fleet/issues/40). Nothing else waits for it.
 - Installing and using Fleet needs Bash 5.2 or newer, Git, jq 1.8.1 or newer, and bubblewrap, but no Python. Only the tests use Python.
 - The engine is installed at user level. Customizable parts live in the project's `.fleet/`, and skills are linked from there.
 - Install with an install script or a manual clone. A Homebrew tap comes with macOS.
@@ -19,19 +19,19 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 
 ## Phases
 
-1. **Remove Python** ([#21](https://github.com/GLahotiTech/harness-fleet/issues/21)), done. The quota gate, the launchers, the worktree fingerprint, the edit guard, the hook installer (with `--remove`), and the doc checker run on Bash and jq. The doctor checks for Bash 5.2 and jq 1.8.1. The tests stay in Python.
-2. **`fleet` entry point and install** ([#43](https://github.com/GLahotiTech/harness-fleet/issues/43)), done. `fleet` runs today's launchers, the doctor (with `--fix`) and `tree new`. `install.sh` installs a clone's HEAD, or the latest tag (main until the first tag exists). `fleet update` and `fleet uninstall` act on the user install.
-3. **Project integration** ([#50](https://github.com/GLahotiTech/harness-fleet/issues/50)), done. Adds `fleet init` (vendor detection and login, instruction block, `.fleet/` templates and project prompts that add to Fleet's own, skill links, permissions for `task`, `review`, `attack`, `tree`, `doctor` and `version` only, with the `agy` rule printed and not written, and the edit guard), `fleet uninstall --project`, and `fleet update --project`. `.fleet/config` and `.fleet/tiers` come in Phase 4.
-4. **Tiers and review commands** ([#57](https://github.com/GLahotiTech/harness-fleet/issues/57)), done:
-   - [#55](https://github.com/GLahotiTech/harness-fleet/issues/55): a table test of today's model rules, then the tier names Entry, General, Expert and SOTA.
-   - [#58](https://github.com/GLahotiTech/harness-fleet/issues/58): a model registry in place of the hardcoded lists, with `.fleet/tiers`, `--tier`, `--effort` and `fleet models`.
-   - [#59](https://github.com/GLahotiTech/harness-fleet/issues/59): `fleet review` from the current directory, and `fleet critique`.
-   - [#60](https://github.com/GLahotiTech/harness-fleet/issues/60): `fleet quota`.
-   - [#61](https://github.com/GLahotiTech/harness-fleet/issues/61): `.fleet/config`, critical paths and opt-in `--strict`.
-   - [#62](https://github.com/GLahotiTech/harness-fleet/issues/62): `fleet handoff`.
+1. **Remove Python** ([#21](https://github.com/glahoti/harness-fleet/issues/21)), done. The quota gate, the launchers, the worktree fingerprint, the edit guard, the hook installer (with `--remove`), and the doc checker run on Bash and jq. The doctor checks for Bash 5.2 and jq 1.8.1. The tests stay in Python.
+2. **`fleet` entry point and install** ([#43](https://github.com/glahoti/harness-fleet/issues/43)), done. `fleet` runs today's launchers, the doctor (with `--fix`) and `tree new`. `install.sh` installs a clone's HEAD, or the latest tag (main until the first tag exists). `fleet update` and `fleet uninstall` act on the user install.
+3. **Project integration** ([#50](https://github.com/glahoti/harness-fleet/issues/50)), done. Adds `fleet init` (vendor detection and login, instruction block, `.fleet/` templates and project prompts that add to Fleet's own, skill links, permissions for `task`, `review`, `attack`, `tree`, `doctor` and `version` only, with the `agy` rule printed and not written, and the edit guard), `fleet uninstall --project`, and `fleet update --project`. `.fleet/config` and `.fleet/tiers` come in Phase 4.
+4. **Tiers and review commands** ([#57](https://github.com/glahoti/harness-fleet/issues/57)), done:
+   - [#55](https://github.com/glahoti/harness-fleet/issues/55): a table test of today's model rules, then the tier names Entry, General, Expert and SOTA.
+   - [#58](https://github.com/glahoti/harness-fleet/issues/58): a model registry in place of the hardcoded lists, with `.fleet/tiers`, `--tier`, `--effort` and `fleet models`.
+   - [#59](https://github.com/glahoti/harness-fleet/issues/59): `fleet review` from the current directory, and `fleet critique`.
+   - [#60](https://github.com/glahoti/harness-fleet/issues/60): `fleet quota`.
+   - [#61](https://github.com/glahoti/harness-fleet/issues/61): `.fleet/config`, critical paths and opt-in `--strict`.
+   - [#62](https://github.com/glahoti/harness-fleet/issues/62): `fleet handoff`.
 5. **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command. Keep runs of the same CLI parallel.
-6. **macOS, paused.** See [#40](https://github.com/GLahotiTech/harness-fleet/issues/40). Phase 7 does not wait for it.
-7. **Launch.** The README, guides and FAQ are done ([#49](https://github.com/GLahotiTech/harness-fleet/issues/49)). Record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
+6. **macOS, paused.** See [#40](https://github.com/glahoti/harness-fleet/issues/40). Phase 7 does not wait for it.
+7. **Launch.** The README, guides and FAQ are done ([#49](https://github.com/glahoti/harness-fleet/issues/49)). Record a demo of an in-chat request starting `fleet review`. Add issue templates, a changelog, the first tagged release, and an announcement.
 
 ## How to build the phases
 
@@ -40,7 +40,7 @@ Goal: make onboarding, adoption, and retention easy for a public release. The ta
 - Keep each feature small, about 400 changed lines or fewer, excluding tests, so that the pull request can be read feature by feature.
 - Follow the phase order. Start a feature only after everything it depends on is on main or on the integration branch of its batch. The maintainer agrees to building on that branch. Any other unmerged branch needs agreement first, as the [workflow](../WORKFLOW.md) says.
 - While a pull request waits for the maintainer, plan and critique the next independent feature. Do not build on it before it has merged, unless the maintainer agrees.
-- A feature that writes to a project or a home directory ships with its removal ([#34](https://github.com/GLahotiTech/harness-fleet/issues/34)).
+- A feature that writes to a project or a home directory ships with its removal ([#34](https://github.com/glahoti/harness-fleet/issues/34)).
 
 ## Model tiers for this project's work
 

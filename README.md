@@ -8,8 +8,8 @@
 Claude Code, Codex and Antigravity bring models from different AI labs, so one can catch what another misses,<br>
 on the subscriptions you already have.
 
-[![CI](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/GLahotiTech/harness-fleet?style=flat)](LICENSE)
+[![CI](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/glahoti/harness-fleet?style=flat)](LICENSE)
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-E95420?style=flat)
 
 [Quick start](#quick-start) • [Commands](#commands) • [Safety](#safety) • [Guides](docs/cross-model-review.md) • [FAQ](docs/faq.md) • [Architecture](docs/architecture.md)
@@ -37,14 +37,14 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 - 🔋 **One subscription runs out while another sits unused.** See who has quota left, and hand a step to another model with one command.
 - 🛡️ **A second agent loose in your repository is a risk.** Fleet gives it a copy and checks its patch.
 
-A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. Then Codex found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56).
+A real example: Claude wrote `fleet update --project`, and a review by Claude passed over a defect. Then Codex found that the command could replace a file that Fleet had not created. See [the fix](https://github.com/glahoti/harness-fleet/commit/4da9efd) and [the review rounds](https://github.com/glahoti/harness-fleet/pull/56).
 
 ## Quick start
 
 1. Install Fleet:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | bash
    ```
 
    It names any Ubuntu package that is missing. Want to read it first? [Download it](docs/install.md#install).

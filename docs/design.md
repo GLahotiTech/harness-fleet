@@ -52,7 +52,7 @@ The user-level install holds the engine. A project install holds the parts you c
 
 How to install it:
 
-- **Script:** `curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and adds `~/.local/bin` to `PATH` in the startup file of the login shell if needed, with one marked line that uninstall removes. `docs/install.md` shows the download-inspect-run variant.
+- **Script:** `curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | bash`. The script is short and readable. It clones the latest tagged release with Git, or the main branch until the first release exists, links `fleet` into `~/.local/bin`, and adds `~/.local/bin` to `PATH` in the startup file of the login shell if needed, with one marked line that uninstall removes. `docs/install.md` shows the download-inspect-run variant.
 - **Manual:** `git clone`, then `./install.sh`. From a clone it installs that clone's `HEAD`.
 
 `fleet uninstall` removes the user install. `fleet uninstall --project` removes the project install. It deletes only what the install record names and its PATH line, lists anything else, and does not look at projects.
@@ -149,7 +149,7 @@ Rules:
 
 ## Platforms and dependencies
 
-- **Systems:** Ubuntu 26.04. macOS is paused, and its design (Seatbelt sandbox, tools, Homebrew) is in [#40](https://github.com/GLahotiTech/harness-fleet/issues/40).
+- **Systems:** Ubuntu 26.04. macOS is paused, and its design (Seatbelt sandbox, tools, Homebrew) is in [#40](https://github.com/glahoti/harness-fleet/issues/40).
 - **Shell:** the scripts run under `#!/usr/bin/env bash` and need Bash 5.2 or newer, found first on `PATH`. Your login shell can be zsh, fish, or anything else. Installing and using Fleet does not need Python; only its tests do. Fleet works on repositories in any language.
 - **jq:** reads the CLIs' JSON results and quota output, merges hook settings, and parses tool-call input in the edit guard. It needs jq 1.8.1 or newer, from the distribution package.
 - **Sandbox:** bubblewrap with user namespaces.
