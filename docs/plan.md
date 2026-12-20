@@ -8,7 +8,7 @@ What is planned and not built yet. What works today is in the [README](../README
 - **Workers and secrets.** Treat the same file names as secret in the sandbox and in the edit guard ([#74](https://github.com/GLahotiTech/harness-fleet/issues/74)).
 - **Workers and the instruction block.** Do not tell Fleet's own workers to use Fleet ([#75](https://github.com/GLahotiTech/harness-fleet/issues/75)).
 - **Antigravity.** Check the launcher and the edit guard with the real `agy` ([#41](https://github.com/GLahotiTech/harness-fleet/issues/41)).
-- **New models and harnesses.** A clear way to update the model list ([#82](https://github.com/GLahotiTech/harness-fleet/issues/82)) and to add a harness ([#83](https://github.com/GLahotiTech/harness-fleet/issues/83)).
+- **New models and harnesses.** A clear way to update the model list ([#82](https://github.com/GLahotiTech/harness-fleet/issues/82)) and to add a harness, such as OpenCode or Pi ([#83](https://github.com/GLahotiTech/harness-fleet/issues/83)).
 
 ## Before the first release
 
