@@ -56,10 +56,12 @@ A worker does not get files that Git ignores, such as `node_modules` or build ou
 
 These are the defaults. `fleet models` prints the full list with this project's changes.
 
-- `--tier` chooses the tier. Without it, `attack` uses `expert` and the others `general`. `sota` also needs `--sota`.
+- `--tier` chooses the tier. Without it and without a named model, `attack` and [strict reviews](#strict-reviews) use `expert` and the others `general`. `sota` also needs `--sota`.
+- `--model <name>` names one model of the list instead, on `task`, `review`, `attack` and `critique`. The rules for its tier apply: a `--tier` that contradicts it is refused.
 - `--effort low|medium|high` chooses how much the model thinks. The default is `medium`, also for `expert`. `attack` refuses `low`.
-- With `agy` the effort is part of the model name, so `--effort` picks the matching model of the same tier and family.
-- `CLAUDE_MODEL`, `CODEX_MODEL` and `AGY_MODEL` name a model, and are refused if they contradict `--tier`. `CLAUDE_EFFORT` and `CODEX_EFFORT` set the effort, and `--effort` wins. An empty variable counts as not set. Inside Claude Code, `CLAUDE_EFFORT` is ignored because Claude Code sets it for itself.
+- With `agy` the effort is part of the model name. Without a named model, `--effort` picks the model with that effort in the same tier and family.
+- A named `agy` model works as with the other CLIs: `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`, and `--model claude-sonnet-5-5` runs `claude-sonnet-5-5-medium` (a strict review adds `-high`). A full name such as `gemini-4-neon-high` works too, and a name that is in the list exactly, such as `gemini-pro-orchestrator`, is used as it is. A named model is never swapped: a contradicting `--effort` is refused, and so is a name whose variant with that effort is not in the list.
+- `CLAUDE_MODEL`, `CODEX_MODEL` and `AGY_MODEL` name a model too, under the same rules, and `--model` wins. `CLAUDE_EFFORT` and `CODEX_EFFORT` set the effort, and `--effort` wins. An empty variable counts as not set. Inside Claude Code, `CLAUDE_EFFORT` is ignored because Claude Code sets it for itself.
 
 Every run prints its model, tier and effort before it starts.
 
@@ -131,7 +133,7 @@ An accepted patch is already in your worktree, uncommitted. Read it before you r
 | `Nothing to review` | The branch has no committed changes. | Commit first, or check `--base`. |
 | `Expected a linked worktree directly under` | A task that writes was started elsewhere. | `fleet tree new <name>`, then run it there. |
 | `is SOTA; pass --sota` | The most capable tier needs an explicit yes. | Ask the person who pays for it. |
-| `A strict review needs` | The tier or effort is too low for a critical path. | Leave out `--tier` and `--effort`. |
+| `A strict review needs` | The tier or effort is too low for a critical path. | Leave out `--tier`, `--effort` and `--model` (or unset `<CLI>_MODEL`), or name a model that is strong enough. |
 | `secret-like path` | A changed tracked file looks secret. | Keep it out of Git. See [Safety](safety.md#secrets). |
 
 ## Quota and handoff
