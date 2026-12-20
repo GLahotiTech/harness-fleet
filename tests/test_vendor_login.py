@@ -376,7 +376,7 @@ class Init(unittest.TestCase):
         (broken / ".git").write_text("gitdir: /nonexistent/x\n")
         r = self.fleet_init(cwd=broken)
         self.assertEqual(r.returncode, 2)
-        self.assertIn("/nonexistent/x", r.stderr)
+        self.assertIn("fatal: ", r.stderr)  # Git's own message, whose wording depends on its version
         self.assertNotIn("This is not a Git project", r.stdout)
 
     def test_git_directory_is_refused(self):
