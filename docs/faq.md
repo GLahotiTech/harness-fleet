@@ -14,7 +14,7 @@ Not necessarily better, but different reviewers can find different defects, and 
 
 ### Does the reviewer have to be another tool?
 
-No. It has to be another model family. Antigravity runs Gemini and Claude models, so it can review its own work if you name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone).
+No. It has to be another model family. Antigravity runs Gemini and Claude models, and a paid Google AI Pro plan offers both (a trial has no Claude), so one subscription can be enough: name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. Fleet has not yet run this setup with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone) has the commands, and [one Google AI Pro subscription](subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model) what the plan includes.
 
 ### Can I merge when two AI models agree that the code is fine?
 
@@ -29,10 +29,6 @@ Yes. Save the plan to a file and run `fleet critique codex plan.md`. The critic 
 ### Should I get two $20 AI subscriptions or one bigger one?
 
 Two plans from different AI labs let one model family review the other's work; one bigger plan gives more quota from one vendor. For a mid-sized project we would start with two, which is advice and not a measured result. [Plans and prices](subscriptions.md).
-
-### Is one Google AI Pro subscription enough for a review by another model?
-
-A paid plan offers both Gemini and Claude models in Antigravity, so one can review the other; trials have no Claude. Fleet has not yet run this setup with the real `agy`. [The commands](subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model).
 
 ### Claude Code hit its usage limit. Can Codex or Antigravity take over?
 

@@ -26,7 +26,7 @@ The bigger plans are [Claude Max](https://claude.com/pricing) ($100), [ChatGPT P
 Any two that give you models from different AI labs, and with Google AI Pro one subscription can be enough.
 
 - **Claude Pro and ChatGPT Plus.** Write with one and review with the other.
-- **Google AI Pro alone.** Antigravity runs Gemini and Claude models. See the next question.
+- **Google AI Pro alone.** Antigravity runs Gemini and Claude models. Fleet has not yet run this with the real `agy`: see the next question.
 - **Your main plan and free Antigravity.** A Claude Pro or ChatGPT Plus user can add Gemini reviews at no cost. The free plan [has no Gemini Neon](https://antigravity.google/docs/models) and no Claude, so do not count on it for `fleet attack` or [strict reviews](commands.md#strict-reviews), which need a stronger model.
 
 ## Can one Google AI Pro subscription review code with a different model?

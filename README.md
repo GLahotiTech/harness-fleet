@@ -42,7 +42,7 @@ A real example: Claude's review of its own `fleet update --project` passed over 
 
 ## Requirements
 
-You need Ubuntu 26.04 and [Claude Code][claude], [Codex][codex] or [Antigravity][agy] (`agy`). An independent review needs a model from another AI lab: from a second one of these, or from [Antigravity on a paid Google AI Pro plan](docs/subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model). Your project must use Git; a remote is optional.
+You need Ubuntu 26.04 and [Claude Code][claude], [Codex][codex] or [Antigravity][agy] (`agy`). An independent review needs a model from another AI lab: from a second one of these, or from [Antigravity on a paid Google AI Pro plan](docs/subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model) (not yet run with the real `agy`). Your project must use Git; a remote is optional.
 
 macOS and Windows are not supported yet.
 
