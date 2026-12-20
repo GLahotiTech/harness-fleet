@@ -25,6 +25,7 @@ To the vendor of the CLI you name, as when you use that CLI yourself. Fleet has 
 - Other names are not recognized. A new `prod.env` that Git does not ignore is copied ([#74](https://github.com/glahoti/harness-fleet/issues/74)). Add such files to `.gitignore`: ignored files are never copied.
 - **A secret that is already committed is in the copy**, also when a later commit removed it, because the history is there. Replace such a secret.
 - A worker can read the login of the CLI it runs. It does not get the logins of the others.
+- The Claude Code login copy includes its refresh token. A renewal inside the box is not copied back, so a run can leave your own Claude Code logged out. A [token file](install.md) avoids this.
 
 ## What happens to a patch
 
