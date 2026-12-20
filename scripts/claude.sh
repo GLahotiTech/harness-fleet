@@ -93,6 +93,8 @@ fi
 # Copied after the quota query: a token that claude renewed for it is the one the box gets.
 if [[ -n "$creds" ]]; then
     cp -- "$creds" "$run/claude/.credentials.json" || fail "cannot copy the claude login: $creds"
+    # jq's errors are dropped: they can quote the file.
+    is_json_object "$run/claude/.credentials.json" || fail "invalid credentials JSON in $creds"
 fi
 
 announce_model

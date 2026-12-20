@@ -169,6 +169,14 @@ class ClaudeLauncher(unittest.TestCase):
         (self.home / ".claude/.credentials.json").unlink()
         self.assert_refused(self.launch(success()), "claude is not logged in")
 
+    def test_unreadable_json_is_refused_without_quoting_it(self):
+        s = LOGIN_MARKER
+        for name, text in {"invalid": '{"a":"%s"' % s, "empty": "", "two documents": '{"a":"%s"}{}' % s,
+                           "array": '["%s"]' % s}.items():
+            with self.subTest(name):
+                self.write_login(text)
+                self.assert_refused(self.launch(success()), r"^claude\.sh: invalid credentials JSON in ")
+
     # 4
     def test_successful_result_is_printed_intact(self):
         text = "line one\n\u00e9\u4e2d\u6587 \U0001f600\nlast"
