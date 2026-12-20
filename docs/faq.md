@@ -22,6 +22,14 @@ Yes. Save the plan to a file and run `fleet critique codex plan.md`. The critic 
 
 ## Quota and cost
 
+### Should I get two $20 AI subscriptions or one bigger one?
+
+Two plans from different AI labs let one model family review the other's work; one bigger plan gives more quota from one vendor. For a mid-sized project we would start with two, which is advice and not a measured result. [Plans and prices](subscriptions.md).
+
+### Is one Google AI Pro subscription enough for a review by another model?
+
+A paid plan offers both Gemini and Claude models in Antigravity, so one can review the other; trials have no Claude. Fleet has not yet run this setup with the real `agy`. [The commands](subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model).
+
 ### Claude Code hit its usage limit. Can Codex or Antigravity take over?
 
 Yes, with a short brief. `fleet quota` shows who has quota left. `fleet task codex brief.md` gives the work to Codex, and `fleet handoff codex` repeats a Fleet step that was refused or failed. The conversation itself does not move, and nothing switches by itself. [Usage limits](usage-limits.md).

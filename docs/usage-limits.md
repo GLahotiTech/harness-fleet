@@ -36,3 +36,5 @@ If the limit has already stopped your agent, write the brief yourself. The code 
 - **Use the subscription you would not use up.** A second one that is mostly idle can do the reviews for your main one.
 - **Keep briefs narrow.** Name the files and the result you want, so the worker reads less.
 - **Raise `--effort` only when needed.** The default, `medium`, is meant for most work.
+
+Which plans to pay for: [getting more from your AI subscriptions](subscriptions.md).
