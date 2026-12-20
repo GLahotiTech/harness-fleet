@@ -4,8 +4,8 @@
 
 # Harness Fleet
 
-**The right AI model for every task, a different one to review it.**<br>
-Claude Code, Codex and Antigravity do tasks for each other and review each other's work,<br>
+**Your AI coding agents, working as one team and reviewing each other's code.**<br>
+Claude Code, Codex and Antigravity bring models from different AI labs, so one can catch what another misses,<br>
 on the subscriptions you already have.
 
 [![CI](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml)
