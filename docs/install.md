@@ -4,7 +4,7 @@ The short version is in the [README](../README.md#quick-start). This page has th
 
 ## Requirements
 
-- Ubuntu 26.04. Other systems are not supported. macOS is [paused](https://github.com/GLahotiTech/harness-fleet/issues/40).
+- Ubuntu 26.04. Other systems are not supported. macOS is [paused](https://github.com/glahoti/harness-fleet/issues/40).
 - Git, Bash 5.2 or newer, coreutils, jq 1.8.1 or newer, and bubblewrap with user namespaces available.
 - At least one of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`), which `fleet init` helps you to install and log in to. Two model families make reviews independent.
 
@@ -20,13 +20,13 @@ sudo apt-get install git jq bubblewrap curl
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | bash
 ```
 
 Or read the script first, then run it:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh -o install.sh
 less install.sh
 bash install.sh
 ```
@@ -34,7 +34,7 @@ bash install.sh
 This installs the latest release, which is the highest `vX.Y.Z` tag, or `main` while there is no tag. From a clone, `./install.sh` installs the clone's committed `HEAD`:
 
 ```sh
-git clone https://github.com/GLahotiTech/harness-fleet.git
+git clone https://github.com/glahoti/harness-fleet.git
 cd harness-fleet
 ./install.sh
 ```
@@ -48,7 +48,7 @@ If `~/.local/bin` is not on your `PATH`, the script adds one line, which ends wi
 It never creates a startup file. If yours does not exist, cannot be written or has an edited Fleet line, or if you use another shell, it prints the line to add. To keep your files as they are, set `FLEET_NO_MODIFY_PATH`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | FLEET_NO_MODIFY_PATH=1 bash
+curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | FLEET_NO_MODIFY_PATH=1 bash
 ```
 
 Nothing else outside `~/.local` is touched.

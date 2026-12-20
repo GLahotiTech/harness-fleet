@@ -8,8 +8,8 @@
 Claude Code, Codex and Antigravity bring models from different AI labs, so one can catch what another misses,<br>
 on the subscriptions you already have.
 
-[![CI](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GLahotiTech/harness-fleet/actions/workflows/ci.yml)
-[![License](https://img.shields.io/github/license/GLahotiTech/harness-fleet?style=flat)](LICENSE)
+[![CI](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/glahoti/harness-fleet/actions/workflows/ci.yml)
+[![License](https://img.shields.io/github/license/glahoti/harness-fleet?style=flat)](LICENSE)
 ![Ubuntu 26.04](https://img.shields.io/badge/Ubuntu-26.04-E95420?style=flat)
 
 [Why](#why-use-it) • [Quick start](#quick-start) • [Safety](#safety) • [Commands](#commands) • [Guides](docs/cross-model-review.md) • [FAQ](docs/faq.md) • [Architecture](docs/architecture.md)
@@ -34,7 +34,7 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 
 Also: a second agent works [on a copy of your project](docs/safety.md), and paths you mark get [strict reviews](docs/commands.md#strict-reviews).
 
-A real example: Claude's review of its own `fleet update --project` passed over a defect. Codex found that the command could replace a file that Fleet had not created ([fix](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd), [review rounds](https://github.com/GLahotiTech/harness-fleet/pull/56)).
+A real example: Claude's review of its own `fleet update --project` passed over a defect. Codex found that the command could replace a file that Fleet had not created ([fix](https://github.com/glahoti/harness-fleet/commit/4da9efd), [review rounds](https://github.com/glahoti/harness-fleet/pull/56)).
 
 **Used on real work.** This workflow has helped build financial systems that are used for investing. It built this project too.
 
@@ -46,14 +46,14 @@ You need Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] 
 
 macOS and Windows are not supported yet.
 
-No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Support for more harnesses, such as OpenCode and Pi, is planned: [ask for yours](https://github.com/GLahotiTech/harness-fleet/issues/83).
+No harness yet? Install one from the links above, or see how [`fleet init` helps](docs/install.md#set-up-your-harnesses). Support for more harnesses, such as OpenCode and Pi, is planned: [ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
 
 ## Quick start
 
 1. Install Fleet:
 
    ```sh
-   curl -fsSL https://raw.githubusercontent.com/GLahotiTech/harness-fleet/main/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/glahoti/harness-fleet/main/install.sh | bash
    ```
 
    It names missing Ubuntu packages. Want to read it first? [Download it](docs/install.md#install).
@@ -93,7 +93,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 - The agent can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
 - A patch that Fleet accepts lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
 
-**Your own agent** gets the [edit guard](docs/project-setup.md#the-edit-guard), not the sandbox. Once Claude Code and Codex trust the project, the guard stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. It does not see shell commands, and is [untested with the real `agy`](https://github.com/GLahotiTech/harness-fleet/issues/41).
+**Your own agent** gets the [edit guard](docs/project-setup.md#the-edit-guard), not the sandbox. Once Claude Code and Codex trust the project, the guard stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. It does not see shell commands, and is [untested with the real `agy`](https://github.com/glahoti/harness-fleet/issues/41).
 
 [What a worker can see and do](docs/safety.md).
 

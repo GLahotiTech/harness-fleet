@@ -10,7 +10,7 @@ Commit the work and run `fleet review codex` on the branch. Codex reads the chan
 
 ### Is a review by a different AI model better than asking the same one again?
 
-It has a better chance of finding what the first one missed, because a model tends to repeat its own assumptions. We know of no controlled study that says how much better. In this project, Codex found [a defect](https://github.com/GLahotiTech/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
+It has a better chance of finding what the first one missed, because a model tends to repeat its own assumptions. We know of no controlled study that says how much better. In this project, Codex found [a defect](https://github.com/glahoti/harness-fleet/commit/4da9efd) that a review by Claude, the writer, had passed over.
 
 ### Can I merge when two AI models agree that the code is fine?
 
@@ -78,11 +78,11 @@ Most often the quota is too low, a login ends too soon, or the work is not commi
 
 ### Does it work on macOS or Windows?
 
-No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/GLahotiTech/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
+No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [planned but paused](https://github.com/glahoti/harness-fleet/issues/40). Your project can use any programming language, but a worker does not get ignored dependencies such as `node_modules`. [What it gets](commands.md#tasks-and-critiques).
 
 ### Can Fleet use OpenCode, Pi or another harness?
 
-Not today. Fleet runs Claude Code, Codex and Antigravity. Support for more, such as OpenCode and Pi, is planned. [Ask for yours](https://github.com/GLahotiTech/harness-fleet/issues/83).
+Not today. Fleet runs Claude Code, Codex and Antigravity. Support for more, such as OpenCode and Pi, is planned. [Ask for yours](https://github.com/glahoti/harness-fleet/issues/83).
 
 ### How do I remove it completely?
 
@@ -90,4 +90,4 @@ Run `fleet uninstall --project` in each project, then `fleet uninstall`. Files y
 
 ## Still stuck?
 
-Run `fleet doctor --fix`, then [open an issue](https://github.com/GLahotiTech/harness-fleet/issues). For a security problem, follow [Security](../SECURITY.md).
+Run `fleet doctor --fix`, then [open an issue](https://github.com/glahoti/harness-fleet/issues). For a security problem, follow [Security](../SECURITY.md).
