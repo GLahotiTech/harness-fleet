@@ -42,7 +42,7 @@ A real example: Claude's review of its own `fleet update --project` passed over 
 
 ## Requirements
 
-You need Ubuntu 26.04 and at least two of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`). One is enough to run Fleet, but only a model from another AI lab gives an independent review. Your project must use Git; a remote is optional.
+You need Ubuntu 26.04 and [Claude Code][claude], [Codex][codex] or [Antigravity][agy] (`agy`). An independent review needs a model from another AI lab: from a second one of these, or from [Antigravity on a paid Google AI Pro plan](docs/subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model) (not yet run with the real `agy`). Your project must use Git; a remote is optional.
 
 macOS and Windows are not supported yet.
 
@@ -125,7 +125,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 ## More
 
-- Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md)
+- Guides: [getting more from your AI subscriptions](docs/subscriptions.md), [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md)
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
 - [Roadmap](docs/plan.md): where Fleet is going
 - [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md)
