@@ -86,7 +86,7 @@ Effort is separate from tier:
 - Never use `xhigh`, `max`, or `ultra`.
 - Adversarial review requires an Expert or SOTA model and not `low` effort.
 
-Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and final review Expert. [docs/plan.md](docs/plan.md#model-tiers-for-this-projects-work) gives Harness Fleet's own examples.
+Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and final review Expert. In Harness Fleet, for example, finding every use of a command is Entry work, a Bash and jq script with its tests is General, and debugging the sandbox or the final review of a change to `scripts/worker_box.sh`, the quota gate or the edit guard is Expert.
 
 ## Critique, ask, and approve the plan
 

@@ -120,7 +120,7 @@ Choose the model with `--tier entry|general|expert|sota` and `--effort low|mediu
 
 - Guides: [cross-model code review](docs/cross-model-review.md), [usage limits](docs/usage-limits.md), [safety](docs/safety.md)
 - [Project workflow](WORKFLOW.md): from issue to pull request with several models
-- [Design](docs/design.md) and [launch plan](docs/plan.md): where Fleet is going
+- [Roadmap](docs/plan.md): where Fleet is going
 - [Contributing](CONTRIBUTING.md), [security reports](SECURITY.md)
 
 [claude]: https://code.claude.com/docs/en/overview

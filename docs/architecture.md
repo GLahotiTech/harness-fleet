@@ -111,4 +111,4 @@ flowchart TB
 - **No automatic choice of CLI.** You or your agent name the CLI, so it is always clear which vendor gets your code.
 - **Bash and `jq`.** The scripts can be read before you run them, and there is nothing to build.
 
-Planned changes are in the [design](design.md). To work on Fleet, read [Contributing](../CONTRIBUTING.md).
+Planned changes are in the [roadmap](plan.md). To work on Fleet, read [Contributing](../CONTRIBUTING.md).

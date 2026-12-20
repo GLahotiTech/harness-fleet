@@ -12,3 +12,11 @@ python3 -B tests/run.py
 ```
 
 Tests use temporary Git repositories, fake logins, and fake CLI binaries. `tests/run.py [jobs]` runs the tests in parallel. While you work, `python3 -B tests/run.py --changed` runs only the test modules that your changes since `main` can affect. Run everything before you submit; `python3 -B -m unittest discover -s tests -v` runs them one after another. The real bubblewrap smoke test requires user namespaces and skips when they are unavailable, except with `FLEET_REQUIRE_BWRAP=1`, as in CI, where it fails. For launcher changes, include the CLI and install layout you verified. Keep fixtures synthetic and reusable across projects.
+
+## Rules for new features
+
+- Installing and using Fleet needs no Python. Only the tests use it.
+- A feature that writes to a project or a home directory ships with its removal.
+- Keep a feature small, about 400 changed lines or fewer without tests. Combine the finished features of a batch in one pull request, so that there are few of them, with a separate commit for each feature.
+- Describe what Fleet adds, and make no claims about failures of other tools. Keep the private project that Fleet came from anonymous.
+- Planned work is in the [roadmap](docs/plan.md). Remove an item there when it ships.
