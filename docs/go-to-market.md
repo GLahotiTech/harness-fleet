@@ -4,7 +4,7 @@ A proposal for [#70](https://github.com/glahoti/harness-fleet/issues/70): people
 
 ## In short
 
-1. Fleet did not show up in any search we tried. We think it needs three things: a description that names the products, pages that search engines can tell apart, and other sites that mention it.
+1. Fleet did not show up in any search we tried. The repository was three days old, so that was to be expected. We think age alone will not fix it, and that it needs three things: a description that names the products, pages that search engines can tell apart, and other sites that mention it.
 2. Do not compete for "Codex review in Claude Code". OpenAI's own plugin has 36,000 stars and answers it. Aim at questions where we saw no clear answer.
 3. Make Fleet ready before telling people about it. A launch gets one first look.
 4. Ubuntu 26.04 only is the largest limit on reach. The plan works inside it and says so openly.
@@ -32,10 +32,11 @@ This is one tool on one day. We did not test Google AI Mode, ChatGPT, Claude, Pe
 
 **Likely causes.** These are observations that fit, not a proven diagnosis:
 
+- **It is new, and its address has just changed.** The repository was created on 2026-12-17, and the GitHub account was renamed shortly before this research ([#90](https://github.com/glahoti/harness-fleet/issues/90)). This may explain most of the result by itself. So treat the searches as a starting point, and repeat them before you conclude that something is wrong.
 - **The repository is indexed there, and we did not see the guides.** A search limited to our repository returned its home page and nine issues, and none of the guides in `docs/`. GitHub's [robots.txt](https://github.com/robots.txt) does not block them, so they may only be too new.
 - **The guides look alike.** On GitHub every guide has the title `harness-fleet/docs/<file>.md at main` and the repository's description. We cannot change either there.
 - **The repository does not say what it is.** It has no topics and no website, and its description, "Your AI coding harnesses as one team, checking each other's work", names no product that people search for.
-- **We found no mention of it elsewhere.** It is three days old and has 1 star. GitHub counted 2 unique visitors up to 2026-12-18. The 49 unique cloners probably include our own CI, so do not count them as users.
+- **We found no mention of it elsewhere.** It has 1 star. GitHub counted 2 unique visitors up to 2026-12-18. The 49 unique cloners probably include our own CI, so do not count them as users.
 
 ## Who it is for
 
@@ -92,6 +93,8 @@ Steps 1 to 4 and 6 to 7 go in this order. Step 5, the plugin, runs beside them a
 
   The small topics matter most: on 2026-12-20 `cross-model` had 47 repositories and `second-opinion` 96, while `claude-code` had over 150,000.
   Drop "(experimental)" when [#41](https://github.com/glahoti/harness-fleet/issues/41) is done.
+- Protect the old address (**maintainer**). GitHub redirects the old repository links, but [anyone can claim the old account name](https://docs.github.com/en/account-and-profile/concepts/username-changes), and a repository with the same name there ends the redirect. That would be serious for an install command that people copied earlier. Our own links use the new name since #90. Change links you posted elsewhere, and consider registering the old name with a second account if GitHub's terms allow it for you.
+- Keep the account and repository names from now on. Every link, listing and search result starts again with a new address.
 - Add a social preview image in the repository settings (**maintainer**).
 
 ### 2. Give the guides their own site
@@ -183,7 +186,7 @@ Fleet has no telemetry and this plan adds none, so completed reviews are known o
 
 1. **Launch on Ubuntu only, or wait for macOS?** Recommended: launch on Ubuntu, and let the answers decide about macOS.
 2. **Start the Claude Code plugin now?** Recommended: yes, as our own marketplace, without holding up the announcement.
-3. **GitHub Pages at `glahoti.github.io/harness-fleet`, or an own domain?** Recommended: GitHub Pages. A domain can come later.
+3. **GitHub Pages at `glahoti.github.io/harness-fleet`, or an own domain?** Recommended: GitHub Pages if the account name is final. If it may change again, use an own domain from the start, because the address contains the account name.
 4. **Is a public plan fine?** Recommended: yes. Nothing here is secret, and the rest of the project is open too.
 5. **Release without API key support and pinned smoke tests?** Recommended: yes, and say in the release notes which CLI versions were tried.
 
