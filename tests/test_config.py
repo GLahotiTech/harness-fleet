@@ -192,7 +192,9 @@ class Config(unittest.TestCase):
     def test_a_list_of_paths_that_git_cannot_read_stops_the_review(self):
         self.change("src/auth/b.py")
         fake = self.bin / "git"
-        fake.write_text('#!/bin/sh\ncase "$*" in *--name-only*--no-renames*) exit 1 ;; esac\nexec /usr/bin/git "$@"\n')
+        # It fails after it printed a part of the list, which must not pass as the whole list.
+        fake.write_text('#!/bin/sh\ncase "$*" in *--name-only*--no-renames*) printf "other.txt\\0"; exit 1 ;; esac\n'
+                        'exec /usr/bin/git "$@"\n')
         fake.chmod(0o755)
         result, got = self.launch()
         self.assertEqual(result.returncode, 2)

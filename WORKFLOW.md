@@ -73,8 +73,8 @@ Pick a tier and effort for every step when you write its brief. Start at the low
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |
 | Entry | `haiku` | `gpt-6-luna` | `gemini-4-hydrogen-low` | Reading and fact finding, running a command and reporting, mechanical edits |
-| General | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the standard review and critique of a normal change |
-| Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, the final pass of the full review sequence, and adversarial review |
+| General | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the review and critique of a normal change |
+| Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, strict reviews, and adversarial review |
 | SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon-{low,medium,high}`, `gemini-pro-orchestrator`, `gemini-pro-orchestrator-argon` | Only when the maintainer explicitly allows it, with `--sota` |
 
 These are the models the launchers accept today. Names change as vendors release models, so treat the table as examples of each tier, not a fixed list. When a harness offers another family's models, such as `agy` with Claude models, the model's own family and tier apply.
@@ -86,7 +86,7 @@ Effort is separate from tier:
 - Never use `xhigh`, `max`, or `ultra`.
 - Adversarial review requires an Expert or SOTA model and not `low` effort.
 
-Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and final review Expert. [docs/plan.md](docs/plan.md#model-tiers-for-this-projects-work) gives Harness Fleet's own examples.
+Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and their review Expert. In Harness Fleet, for example, finding every use of a command is Entry work, a Bash and jq script with its tests is General, and debugging the sandbox or reviewing a change to `scripts/worker_box.sh`, the quota gate or the edit guard is Expert.
 
 ## Critique, ask, and approve the plan
 
@@ -125,21 +125,18 @@ For a small change, such as a typo, a doc edit, or a few lines of config, one re
 CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
 ```
 
-For anything larger, use the full sequence below.
-
-Review the committed diff against the recorded base. The full review sequence is two standard reviews at medium effort, with at least one from a different model family than the writer, followed by a final review with a more capable model at medium effort. Prefer another family for that final pass where available. Count the underlying model family when a harness offers models from several providers.
+Anything larger needs two reviews of the committed diff against the recorded base, from two different model families. The writer's family may be one of them. Medium effort is enough.
 
 If Claude wrote the change, this is one possible lineup.
 
 ```bash
 CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
-AGY_MODEL=gemini-4-hydrogen-medium ./scripts/agy.sh review "$tree" --base "$base"
-AGY_MODEL=gemini-4-neon-medium ./scripts/agy.sh review "$tree" --base "$base"
+CLAUDE_EFFORT=medium ./scripts/claude.sh review "$tree" --base "$base"
 ```
 
 Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and let the next round check them.
 
-Do at most three review rounds per pull request. Every review run counts, repeats included. In the full review sequence, do not repeat a standard review: the last round is the final review with the more capable model, and it covers the earlier fixes too. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide. Open an issue for each one the maintainer wants done later.
+Do at most three review rounds per pull request. Every review run counts, repeats included. With two required reviews, that leaves one to check the fixes. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide. Open an issue for each one the maintainer wants done later.
 
 When the review is clear or the limit is reached, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify the affected part again, and review it again if rounds are left. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
 
