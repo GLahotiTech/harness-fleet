@@ -17,6 +17,6 @@ Tests use temporary Git repositories, fake logins, and fake CLI binaries. `tests
 
 - Installing and using Fleet needs no Python. Only the tests use it.
 - A feature that writes to a project or a home directory ships with its removal.
-- Keep a feature small, about 400 changed lines or fewer without tests. Combine the finished features of a batch in one pull request, so that there are few of them, with a separate commit for each feature.
+- Keep a feature small, about 400 changed lines or fewer without tests. Build and review each one on its own branch. Then merge the finished features of a batch into one integration branch and open one pull request for it, so that there are few of them.
 - Describe what Fleet adds, and make no claims about failures of other tools. Keep the private project that Fleet came from anonymous.
 - Planned work is in the [roadmap](docs/plan.md). Remove an item there when it ships.

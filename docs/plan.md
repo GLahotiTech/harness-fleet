@@ -17,6 +17,7 @@ What is planned and not built yet. What works today is in the [README](../README
 - Verify that Claude Code, Codex and `agy` follow the linked skill directories that `fleet init` creates.
 - Verify that Claude Code follows a `CLAUDE.md` that is a link to `AGENTS.md`. The link in the other direction works in Codex and `agy` ([#8](https://github.com/GLahotiTech/harness-fleet/issues/8)).
 - Check the vendors' terms for headless use of a subscription login again, and update the [FAQ](faq.md#can-my-account-be-blocked-for-using-these-clis-this-way).
+- Add issue templates for bug reports and feature requests.
 - Record a demo of a request in a chat that starts `fleet review`.
 - Add a changelog, tag the first release and announce it. Make the project easier to find ([#70](https://github.com/GLahotiTech/harness-fleet/issues/70)).
 

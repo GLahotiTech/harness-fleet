@@ -9,7 +9,7 @@ Make the suite faster and smaller with no loss of protection. Remove a test only
 
 ## Measure
 
-Work from the task worktree.
+Work from the task worktree. Some fixtures copy the whole checkout, so a run in the primary checkout also copies `.trees/` and is slower.
 
 Check `pgrep -af unittest`, `uptime` and `nproc` first. If another suite is running or the load is high, do the static work below and measure later. Run one measurement at a time, and record the commit, command, cores and load. Discard a run if other load appeared during it.
 
