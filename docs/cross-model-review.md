@@ -29,7 +29,7 @@ Among these, take the first in the ranking of `fleet quota`. The model names are
 
 ## With Antigravity alone
 
-One harness can be enough, because it runs two families. This path has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+One harness can be enough, because it runs two families.
 
 Name the reviewer's model in both directions.
 

@@ -6,7 +6,7 @@ The short version is in the [README](../README.md#quick-start). This page has th
 
 - Ubuntu 26.04. Other systems are not supported. macOS is [paused](https://github.com/glahoti/harness-fleet/issues/40).
 - Git, Bash 5.2 or newer, coreutils, jq 1.8.1 or newer, and bubblewrap with user namespaces available.
-- At least one of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`), which `fleet init` helps you to install and log in to. A review is independent when a model of another family does it. With Claude Code or Codex that takes a second CLI. With Antigravity a second CLI is optional, because it [runs Gemini and Claude models](cross-model-review.md#with-antigravity-alone); this has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+- At least one of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`), which `fleet init` helps you to install and log in to. A review is independent when a model of another family does it. With Claude Code or Codex that takes a second CLI. With Antigravity a second CLI is optional, because it [runs Gemini and Claude models](cross-model-review.md#with-antigravity-alone).
 
 Fleet needs no Python. Only its own tests do (3.11 or newer; CI uses 3.14).
 
