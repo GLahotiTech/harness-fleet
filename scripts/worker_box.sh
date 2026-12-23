@@ -76,10 +76,10 @@ save_step() {
     chmod 700 -- "$step_dir" || true
     jq -n --arg run_id "$run_id" --arg cli "$step_cli" --arg mode "$mode" --argjson write "$write" \
         --rawfile brief "${brief:-/dev/null}" --arg base "$([[ $mode == @(review|adversarial) ]] && printf %s "$base")" \
-        --arg goal "$goal" --arg focus "$focus" --arg tier "$model_tier" --arg effort "$effort" \
+        --arg goal "$goal" --arg focus "$focus" --arg tier "$model_tier" --arg effort "$effort" --arg family "$model_family" \
         --argjson chosen "$step_chosen" \
         --argjson strict "$strict" --arg head "$(git -C "$worktree" rev-parse HEAD)" '{
-            version: 1, run_id: $run_id, cli: $cli, mode: $mode, read_only: ($write == 0),
+            version: 1, run_id: $run_id, cli: $cli, family: $family, mode: $mode, read_only: ($write == 0),
             brief: (if $mode == "task" or $mode == "critique" then $brief else null end),
             base: (if $base == "" then null else $base end), goal: $goal, focus: $focus,
             tier: $tier, effort: $effort, effort_chosen: $chosen, strict: ($strict == 1),

@@ -136,7 +136,7 @@ An accepted patch is already in your worktree, uncommitted. Read it before you r
 
 | Message contains | Reason | What to do |
 | --- | --- | --- |
-| `Quota is below 3.5%` | The CLI has too little quota left. | Wait for the reset that is printed, or `fleet handoff <other cli>`. `--low-quota` runs anyway. |
+| `Quota is below 3.5%` | The CLI has too little quota left. | Wait for the reset that is printed, or `fleet handoff <other cli>`. In `agy`, the other model family may have quota: `fleet handoff agy --model <name>`. `--low-quota` runs anyway. |
 | `run codex in a terminal once` | The Codex login is missing or ends too soon. | Start `codex` once, or `codex login`. |
 | `is not logged in` | There is no saved login. | Log in to that CLI. |
 | `Expected a Codex release` | Codex is not the standalone version. | `fleet doctor --fix` |
@@ -162,8 +162,9 @@ It ends with a ranking, so that quota that would expire is used first. The score
 
 Fleet never picks a harness from it. You or your agent do, because a review also needs another model family.
 
-A run saves its step once its place, options and model are accepted: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI.
+A run saves its step once its place, options and model are accepted: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI. `--model <name>` names the model, which must be of the same tier.
 
+- In `agy` a step can move between the Gemini and Claude models: `fleet handoff agy --model claude-sonnet-5-5`. The CLI that ran the step is refused without `--model`, or when the model is of the family that ran it. No Claude model is listed at the Entry tier, so an Entry step cannot move this way.
 - It starts from the beginning and does not continue a half-done run.
 - The brief is the saved text, even if the file changed. You are told when `HEAD` has moved.
 - A strict review stays strict, and a read-only task stays read-only. `sota` needs `--sota` again, and `xhigh` becomes high unless you add `--effort xhigh`. `--low-quota` is not saved.

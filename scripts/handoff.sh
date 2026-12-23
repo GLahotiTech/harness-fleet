@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# fleet handoff <cli> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]: run the saved step of the newest run (or of one CLI) on
-# another CLI at the same tier. The step is data from disk: every field is checked, nothing is run
+# fleet handoff <cli> [--from <cli>] [--model <name>] [--sota] [--low-quota] [--effort xhigh]: run the saved
+# step of the newest run (or of one CLI) on another CLI at the same tier, or on the same CLI with a --model of
+# another family (agy). The step is data from disk: every field is checked, nothing is run
 # from it, and the launcher arguments are built as an array. Saving the step: scripts/worker_box.sh.
 set -euo pipefail
 
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${script%/*/*}
+source "$engine/scripts/registry.sh"
 
 fail() {
-    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]}" >&2
+    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--model <name>] [--sota] [--low-quota] [--effort xhigh]}" >&2
     exit 2
 }
 
@@ -16,7 +18,7 @@ fail() {
 top=$1 target=$2
 shift 2
 [[ $target == @(claude|codex|agy) ]] || fail "unknown CLI: $target"
-from= sota=0 xhigh=0 low_quota=0
+from= model= sota=0 xhigh=0 low_quota=0
 while (( $# )); do
     case $1 in
         --sota) sota=1; shift ;;
@@ -31,6 +33,11 @@ while (( $# )); do
             from=$2
             shift 2
             ;;
+        --model)
+            [[ $# -ge 2 && -n $2 && $2 != -* ]] || fail '--model needs a name'
+            model=$2
+            shift 2
+            ;;
         *) fail "unexpected argument: $1" ;;
     esac
 done
@@ -41,6 +48,7 @@ valid='
   type == "object" and .version == 1
   and (.run_id | type == "string" and test("^[0-9]{19}-[0-9]+-[0-9]+$"))
   and (.cli | IN("claude", "codex", "agy"))
+  and ((has("family") | not) or (.family | IN("claude", "gpt", "gemini")))
   and (.mode | IN("task", "critique", "review", "adversarial"))
   and (.read_only | type == "boolean") and (.strict | type == "boolean") and (.effort_chosen | type == "boolean")
   and (.tier | IN("entry", "general", "expert", "sota"))
@@ -76,12 +84,20 @@ done
 
 # One value per field, each ended by a NUL: only the strings that cannot hold a NUL are free text.
 mapfile -d '' -t f < <(jq -j '[.cli, .mode, (.read_only | tostring), (.strict | tostring), .tier, .effort,
-    (.effort_chosen | tostring), .head, .base // "", .goal, .focus, .end.how // "", .end.reason // ""][] | ., "\u0000"' "$best")
-(( ${#f[@]} == 13 )) || fail 'the saved step could not be read'
+    (.effort_chosen | tostring), .head, .base // "", .goal, .focus, .end.how // "", .end.reason // "", .family // ""][] | ., "\u0000"' "$best")
+(( ${#f[@]} == 14 )) || fail 'the saved step could not be read'
 step_cli=${f[0]} mode=${f[1]} read_only=${f[2]} strict=${f[3]} tier=${f[4]} effort=${f[5]}
-chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]}
+chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]} family=${f[13]}
 
-[[ $target != "$step_cli" ]] || fail "the step ran on $step_cli already: hand it to another CLI"
+# The same CLI only with a model of another family, which has its own quota. The launcher checks the name.
+if [[ $target == "$step_cli" ]]; then
+    ran="the step ran on $step_cli${family:+ with a $family model} already: hand it to another CLI"
+    [[ $target != agy ]] || ran+=', or name a model of another family with --model'
+    [[ -n $model ]] || fail "$ran"
+    [[ -n $family ]] || fail "the step does not say which model family ran it: run the command again with --model $model"
+    new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
+    [[ $new_family != "$family" ]] || fail "$ran"
+fi
 
 case $how/$reason in
     finished/*) ended='finished' ;;
@@ -113,6 +129,7 @@ case $mode in
         ;;
 esac
 args+=(--tier "$tier")
+[[ -z $model ]] || args+=(--model "$model")
 if (( xhigh )); then
     [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
     args+=(--effort xhigh)

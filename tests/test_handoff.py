@@ -315,6 +315,60 @@ class Handoff(unittest.TestCase):
         result, got = self.handoff("codex", "--sota")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_step_moves_between_the_model_families_of_agy(self):
+        self.launch("agy", "review", "--goal", "check auth", FAKE_QUOTA_LOW="1")
+        self.assertEqual(self.step("agy")["family"], "gemini")
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "claude-sonnet-5-5-medium")
+        self.assertIn("check auth", got["args"])
+        self.assertIn(self.git("rev-parse", "main"), got["args"])
+        self.assertEqual((self.step("agy")["family"], self.step("agy")["goal"]), ("claude", "check auth"))
+        result, got = self.handoff("agy", "--model", "gemini-helium")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "gemini-helium-medium")
+
+    def test_a_strict_step_stays_strict_on_the_other_family_of_agy(self):
+        self.launch("agy", "review", "--strict", FAKE_QUOTA_LOW="1")
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual((result.returncode, got), (2, {}))
+        result, got = self.handoff("agy", "--from", "agy", "--model", "claude-opus-5-5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "claude-opus-5-5-high")
+
+    def test_the_same_cli_needs_a_model_of_another_family(self):
+        self.launch("agy", "review", FAKE_QUOTA_LOW="1")
+        for flags, message in (
+            ((), "name a model of another family with --model"),
+            (("--model", "gemini-helium"), "ran on agy with a gemini model already"),
+            (("--model", "mystery"), "no model of a known family"),
+            (("--model", "claude-none"), "Unknown or disallowed --model"),
+            (("--model", "claude-opus-5-5"), "contradicts --tier general"),
+            (("--model",), "--model needs a name"),
+            (("--model", "--sota"), "--model needs a name"),
+        ):
+            with self.subTest(flags=flags):
+                result, got = self.handoff("agy", *flags)
+                self.assertEqual((result.returncode, got), (2, {}))
+                self.assertIn(message, result.stderr)
+        for cli, model in (("claude", "opus"), ("codex", "gpt-6.2-sol")):
+            with self.subTest(cli=cli):
+                self.launch(cli, "review", FAKE_QUOTA_LOW="1")
+                result, got = self.handoff(cli, "--from", cli, "--model", model)
+                self.assertEqual((result.returncode, got), (2, {}))
+                self.assertIn("another CLI", result.stderr)
+
+    def test_a_step_without_a_family_moves_only_to_another_cli(self):
+        self.launch("agy", "review", FAKE_QUOTA_LOW="1")
+        path = self.step_dir() / "agy.json"
+        step = json.loads(path.read_text())
+        del step["family"]
+        path.write_text(json.dumps(step))
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("does not say which model family", result.stderr)
+        self.assertEqual(self.handoff("codex", "--model", "gpt-6.1-terra")[0].returncode, 0)
+
     def test_xhigh_and_low_quota_are_not_handed_on(self):
         self.launch("claude", "review", "--tier", "expert", "--effort", "xhigh", "--low-quota")
         self.assertEqual(self.step("claude")["effort"], "xhigh")
@@ -354,7 +408,7 @@ class Handoff(unittest.TestCase):
         path = self.step_dir() / "claude.json"
         good = json.loads(path.read_text())
         for key, value in (("tier", "$(touch pwned)"), ("base", "-x"), ("mode", "task"), ("cli", "bash"),
-                           ("head", "abc"), ("effort_chosen", "yes")):
+                           ("head", "abc"), ("effort_chosen", "yes"), ("family", "$(x)"), ("family", None)):
             with self.subTest(key=key):
                 path.write_text(json.dumps(good | {key: value}))
                 result, got = self.handoff("codex", "--from", "claude")

@@ -135,7 +135,11 @@ fi
 count_ready
 case ${#ready[@]} in
     0) printf 'No harness is logged in, so Fleet cannot run anything yet. Run fleet init again after you set one up.\n' ;;
-    1) printf 'Only %s is logged in. Fleet works, but a review is independent only with a second harness.\n' "${ready[0]}" ;;
+    1) if [[ ${cli_is[agy]} == in ]]; then
+           printf 'Only Antigravity is logged in. Its Gemini and Claude models can review each other, if your plan has both: name the reviewer with --model.\n'
+       else
+           printf 'Only %s is logged in. Fleet works, but a review is independent only with a second harness.\n' "${ready[0]}"
+       fi ;;
     2) printf 'Logged in: %s and %s. They can review each other.\n' "${ready[@]}" ;;
     *) printf 'Logged in: %s, %s and %s. They can review each other.\n' "${ready[@]}" ;;
 esac

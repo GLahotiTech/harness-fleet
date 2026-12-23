@@ -52,9 +52,9 @@ Yes: commit the work and run `fleet review codex`. Codex reads the branch in a [
 
 ## What if one subscription reaches its limit?
 
-Run `fleet quota` to see what is left and which subscription to use first. `fleet handoff <cli>` repeats the last Fleet step of this checkout on a CLI other than the one that ran it, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
+Run `fleet quota` to see what is left and which subscription to use first. `fleet handoff <cli>` repeats the last Fleet step of this checkout on another CLI, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
 
-For a review, pick a model family that did not write the work. With Antigravity only, `fleet handoff` cannot change the model family. For a task, run your command again with `--model` naming a model of the other family. For a review, wait for the reset, because the other family is the one that wrote the work. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
+For a review, pick a model family that did not write the work. With Antigravity only, `fleet handoff agy --model <name>` repeats a task on a model of the other family. For a review, wait for the reset, because the other family is the one that wrote the work. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
 
 ## Will I be charged extra when the included quota runs out?
 

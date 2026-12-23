@@ -64,7 +64,7 @@ The doctor checks the tools, the sandbox, and which CLIs are installed and logge
 
 ## Set up your harnesses
 
-`fleet init` shows which of the three CLIs you have. Any two are a complete setup, and [Antigravity alone](cross-model-review.md#with-antigravity-alone) can be one, although `fleet init` still says that a review needs a second harness ([#103](https://github.com/glahoti/harness-fleet/issues/103)). On a terminal it asks before each step, and Enter means no:
+`fleet init` shows which of the three CLIs you have. Any two are a complete setup, and [Antigravity alone](cross-model-review.md#with-antigravity-alone) can be one if your plan has both its Gemini and Claude models. On a terminal it asks before each step, and Enter means no:
 
 - It offers to log in to a CLI that is logged out.
 - While fewer than two are logged in, it offers to run the official installer of a missing one, and shows the command first. That installer may ask questions and change your shell files, and `fleet uninstall` does not undo it.
