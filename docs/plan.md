@@ -6,8 +6,8 @@ What is planned and not built yet. What works today is in the [README](../README
 
 - **Logins.** When a CLI is logged out or its login is about to expire, every command says so in the same way and gives the login command.
 - **Workers and secrets.** Treat the same file names as secret in the sandbox and in the edit guard ([#74](https://github.com/glahoti/harness-fleet/issues/74)).
-- **Workers and the instruction block.** Do not tell Fleet's own workers to use Fleet ([#75](https://github.com/glahoti/harness-fleet/issues/75)).
-- **New models and harnesses.** A clear way to update the model list ([#82](https://github.com/glahoti/harness-fleet/issues/82)) and to add a harness, such as OpenCode or Pi ([#83](https://github.com/glahoti/harness-fleet/issues/83)).
+- **Local data for workers.** Give a worker a copy of files that Git ignores ([#117](https://github.com/glahoti/harness-fleet/issues/117)).
+- **New harnesses.** A clear way to add a harness, such as OpenCode or Pi ([#83](https://github.com/glahoti/harness-fleet/issues/83)).
 
 ## Before the first release
 

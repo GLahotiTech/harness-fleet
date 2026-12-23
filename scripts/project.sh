@@ -1,6 +1,9 @@
 # Shared helpers, only sourced: the project of a checkout (project_at sets project_top, common_dir and
 # main, the primary checkout), its default branch, files read from a commit, and the vendor CLIs (where
 # they are, how to install them, their login check). project_blob needs a fail function.
+# Percent that a quota window must have left for a run to start (worker_box.sh) or be ranked (quota.sh).
+quota_minimum=3.5
+
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 project_at() {
@@ -166,7 +169,7 @@ worker_login() {
 # cli_state <cli>: print three lines: the state, the binary and the problem, if any. The states are
 # missing, unusable (the problem says why), out (logged out), unknown (the check failed) and in (logged in).
 # A login that the launchers cannot copy, such as an API key, counts as logged out and has a problem.
-# "in" does not promise a run: the launchers also refuse a login that expires too soon.
+# "in" does not promise a run: the Codex launcher also refuses a login that expires too soon.
 cli_state() {
     local cli=$1 variable=${1^^}_BIN binary= problem= state
     if ! binary=$(worker_binary "$cli" "${!variable:-}" 2>/dev/null); then

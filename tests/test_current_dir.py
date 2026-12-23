@@ -224,12 +224,14 @@ class CurrentDir(unittest.TestCase):
         self.assertIn("RULES-ON-MAIN", got["stdin"])
         self.assertIn("git diff", got["stdin"])
 
-    def test_codex_review_without_a_goal_or_rules_uses_its_own_prompt(self):
+    def test_every_worker_is_told_that_it_is_one(self):
         self.prepare(rules={"review": "<!-- only a comment -->\n"})
-        result, got = self.launch("codex", "review")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--base", got["args"])
-        self.assertEqual(got["stdin"], "")
+        for cli in ("claude", "codex", "agy"):
+            for mode, args in (("review", ()), ("adversarial", ()), ("critique", (self.plan,)), ("task", (self.plan, "--read-only"))):
+                with self.subTest(cli=cli, mode=mode):
+                    result, got = self.launch(cli, mode, *args)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("You are a worker that Fleet started", got["stdin"] + got["args"])
 
     def test_a_checkout_that_contains_the_home_directory_is_refused(self):
         self.prepare()

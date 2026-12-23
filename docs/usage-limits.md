@@ -8,11 +8,25 @@ Each coding subscription has its own limits. When one runs out, another may stil
 fleet quota
 ```
 
-This prints the percent left, the reset time and the affected model tiers for each installed CLI. It does not call a model. Your agent may run it too, and can choose a CLI with quota before it starts a worker. Fleet itself never chooses or switches.
+This prints the percent left, the reset time and the affected model tiers for each installed CLI. It does not call a model.
+
+## Use quota before it expires
+
+Weekly limits reset on different days, and what is left then is lost. So `fleet quota` ends with a ranking: the weekly quota left per hour until the reset. For example, 42% that resets in 12 hours ranks far above 94% that has six more days.
+
+```text
+Use first (weekly percent left per hour until the reset; the review still needs another model family):
+  1. claude  3.58
+  2. agy Claude  0.58
+  3. agy Gemini  0.54
+  4. codex  0.25
+```
+
+The harness you are chatting in keeps a reserve, so that reviews do not use up your own session. Your agent reads the ranking before it starts a worker. Fleet itself never chooses or switches. [How the score works](commands.md#quota-and-handoff).
 
 ## When a Fleet run is refused
 
-Before each run Fleet checks the quota and refuses to start with 3% or less, because a run that dies half way wastes what is left. Run the same step on another CLI:
+Before each run Fleet checks the quota and refuses to start with less than 3.5%, because a run that dies half way wastes what is left. Run the same step on another CLI:
 
 ```bash
 fleet handoff codex

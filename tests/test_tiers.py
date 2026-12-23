@@ -5,6 +5,7 @@ SOTA), so that the test does not depend on what the tiers are called. A fake bwr
 CLI would have got.
 """
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -65,32 +66,29 @@ RANKS = {
     "claude": {"haiku": 0, "sonnet": 1, "opus": 2, "fable": 3},
     "codex": {"gpt-6-luna": 0, "gpt-6.1-terra": 1, "gpt-6.2-sol": 2, "gpt-6.3-astra": 3},
     "agy": {
-        "gemini-4-hydrogen-low": 0,
-        "gemini-4-hydrogen-medium": 1,
-        "gemini-4-hydrogen-high": 1,
+        "gemini-helium-low": 0,
+        "gemini-helium-medium": 1,
+        "gemini-helium-high": 1,
         "claude-sonnet-5-5-low": 1,
         "claude-sonnet-5-5-medium": 1,
         "claude-sonnet-5-5-high": 1,
         "gemini-4-neon-low": 2,
         "gemini-4-neon-medium": 2,
         "gemini-4-neon-high": 2,
-        "gemini-pro-orchestrator-neon": 2,
         "claude-opus-5-5-low": 2,
         "claude-opus-5-5-medium": 2,
         "claude-opus-5-5-high": 2,
         "gemini-4-carbon-low": 3,
         "gemini-4-carbon-medium": 3,
         "gemini-4-carbon-high": 3,
-        "gemini-pro-orchestrator": 3,
-        "gemini-pro-orchestrator-argon": 3,
     },
 }
 DEFAULT_MODEL = {
     "claude": {"task": "sonnet", "review": "sonnet", "adversarial": "opus"},
     "codex": {"task": "gpt-6.1-terra", "review": "gpt-6.1-terra", "adversarial": "gpt-6.2-sol"},
     "agy": {
-        "task": "gemini-4-hydrogen-medium",
-        "review": "gemini-4-hydrogen-medium",
+        "task": "gemini-helium-medium",
+        "review": "gemini-helium-medium",
         "adversarial": "gemini-4-neon-medium",
     },
 }
@@ -240,7 +238,7 @@ class Tiers(unittest.TestCase):
             for mode in MODES
             for sota in (False, True)
         ]
-        self.assertEqual(len(cases), (4 + 4 + 18) * 3 * 2)
+        self.assertEqual(len(cases), (4 + 4 + 15) * 3 * 2)
         self.select_table(cases)
 
     def test_default_model_of_each_launcher_in_each_mode(self):
@@ -277,7 +275,8 @@ class Tiers(unittest.TestCase):
                 cases.append((f"{cli} adversarial {effort}", cli, "adversarial", (), {var: effort}, adversarial))
             for mode in MODES:
                 for bad in ("xhigh", "max", "ultra", "HIGH", "minimal"):
-                    cases.append((f"{cli} {mode} {bad}", cli, mode, (), {var: bad}, ("refused", EFFORT_REFUSAL)))
+                    refusal = r"needs an explicit --effort xhigh" if bad == "xhigh" else EFFORT_REFUSAL
+                    cases.append((f"{cli} {mode} {bad}", cli, mode, (), {var: bad}, ("refused", refusal)))
         self.select_table(cases)
 
     def test_low_effort_with_a_sota_model_in_adversarial_mode_is_refused(self):
@@ -322,24 +321,102 @@ class Tiers(unittest.TestCase):
 
     PROJECT_LINES = (
         "# comment\n\n"
-        "claude newmodel claude general - default\n"
-        "claude haiku claude general -\n"
-        "claude opus off\n"
-        "codex gpt-6.1-terra off\n"
-        "agy gemini-4-hydrogen-medium gemini general medium\n"
+        "[claude]\n"
+        "general = newmodel haiku\n"
+        "expert =\n"
+        "[codex]\n"
+        "efforts = low high\n"
+        "general=gpt-new:high gpt-other\n"
+        "[agy]\n"
+        "expert = gemini-helium:high claude-opus-5-5:high,xhigh\n"
     )
 
-    def test_project_lines_add_move_and_switch_off(self):
+    def test_a_project_line_replaces_the_list_of_its_tier(self):
         self.commit_tiers(self.PROJECT_LINES)
         self.run_table([
-            ("added default", "claude", "review", (), {}, ("ok", "newmodel", "medium")),
+            ("new default", "claude", "review", (), {}, ("ok", "newmodel", "medium")),
+            ("replaced", "claude", "review", (), {"CLAUDE_MODEL": "sonnet"}, ("refused", UNKNOWN_REFUSAL)),
             ("moved", "claude", "review", (), {"CLAUDE_MODEL": "haiku"}, ("ok", "haiku", "medium")),
-            ("moved tier", "claude", "review", ("--tier", "entry"), {}, ("refused", r"No entry model for claude")),
-            ("off", "claude", "review", (), {"CLAUDE_MODEL": "opus"}, ("refused", UNKNOWN_REFUSAL)),
-            ("tier left empty", "claude", "adversarial", (), {}, ("refused", r"No expert model for claude")),
-            ("codex off", "codex", "review", (), {}, ("refused", r"No general model for codex")),
-            ("shipped stays", "codex", "adversarial", (), {}, ("ok", "gpt-6.2-sol", "medium")),
-            ("agy default moved", "agy", "review", (), {}, ("ok", "gemini-4-hydrogen-medium", None)),
+            ("the tier it left has the effort nobody moved", "claude", "review", ("--tier", "entry"), {},
+             ("refused", r"No entry model for claude")),
+            ("emptied tier", "claude", "adversarial", (), {}, ("refused", r"No expert model for claude")),
+            ("its model", "claude", "review", (), {"CLAUDE_MODEL": "opus"}, ("refused", UNKNOWN_REFUSAL)),
+            ("other tier stays", "codex", "adversarial", (), {}, ("ok", "gpt-6.2-sol", "medium")),
+            ("only effort", "codex", "review", (), {}, ("ok", "gpt-new", "high")),
+            ("not its effort", "codex", "review", ("--effort", "low"), {},
+             ("refused", r"gpt-new of codex may not run at low effort \(allowed: high\)")),
+            ("section efforts, no medium", "codex", "review", ("--model", "gpt-other"), {}, ("ok", "gpt-other", "high")),
+            ("one effort moved", "agy", "review", ("--model", "gemini-helium-high", "--tier", "expert"), {},
+             ("ok", "gemini-helium-high", None)),
+            ("the other effort stayed", "agy", "review", (), {}, ("ok", "gemini-helium-medium", None)),
+            ("moved away", "agy", "review", ("--tier", "general", "--model", "gemini-helium", "--effort", "high"), {},
+             ("refused", r"at high effort is expert, which contradicts --tier general")),
+        ])
+
+    def test_xhigh_runs_only_when_the_effort_option_asks_for_it(self):
+        self.commit_tiers("[codex]\nentry = gpt-top:xhigh\n[agy]\nexpert = gemini-4-neon:medium,xhigh\n")
+        quota = {"WORKER_QUOTA_MIN": "3"}
+        explicit = r"xhigh needs an explicit --effort xhigh"
+        self.run_table([
+            ("claude", "claude", "review", ("--effort", "xhigh"), {}, ("ok", "sonnet", "xhigh")),
+            ("attack", "claude", "adversarial", ("--effort", "xhigh"), {}, ("ok", "opus", "xhigh")),
+            ("agy", "agy", "review", ("--model", "gemini-4-neon", "--effort", "xhigh"), {},
+             ("ok", "gemini-4-neon-xhigh", None)),
+            ("full name and option", "agy", "review", ("--model", "gemini-4-neon-xhigh", "--effort", "xhigh"), {},
+             ("ok", "gemini-4-neon-xhigh", None)),
+            ("full name alone", "agy", "review", ("--model", "gemini-4-neon-xhigh"), quota, ("refused", explicit)),
+            ("variable", "agy", "review", (), quota | {"AGY_MODEL": "gemini-4-neon-xhigh"}, ("refused", explicit)),
+            ("not offered", "claude", "review", ("--model", "haiku", "--effort", "xhigh"), quota,
+             ("refused", r"haiku of claude may not run at xhigh")),
+            ("never by default", "codex", "review", ("--tier", "entry"), quota,
+             ("refused", r"has no effort that this run may choose \(allowed: xhigh\)")),
+            ("strict", "claude", "review", ("--strict", "--effort", "xhigh"), {}, ("ok", "opus", "xhigh")),
+            ("strict default is high", "codex", "review", ("--strict",), {}, ("ok", "gpt-6.2-sol", "high")),
+        ])
+        status, stderr, started, *_ = self.launch("agy", "review", "--strict", **quota)
+        self.assertEqual((status, started), (2, False), stderr)
+        self.assertIn("has no effort that this run may choose (allowed: medium xhigh)", stderr)
+
+    def test_models_check_compares_the_list_with_the_clis(self):
+        def check():
+            result = self.run_command(self.setup / "bin/fleet", "models", "--check", check=False)
+            return result.returncode, result.stdout.splitlines()
+
+        efforts = [{"effort": e} for e in ("low", "medium", "high", "xhigh")]
+        models = [{"slug": m, "supported_reasoning_levels": efforts} for m in (*RANKS["codex"], "gpt-new")] + [{"slug": "gpt-plain", "supported_reasoning_levels": None}]
+        agy = [m for m in RANKS["agy"]] + ["gemini-helium-xhigh", "gemini-4-neon-xhigh", "gemini-pro-orchestrator"]
+        (self.bin / "codex").write_text(f"#!/bin/sh\n[ \"$*\" = 'debug models' ] && echo '{json.dumps({'models': models})}'\n")
+        (self.bin / "agy").write_text("#!/bin/sh\necho Fetching >&2\nprintf '%s\\tName\\n' " + " ".join(agy) + "\n")
+        unknown = "claude: cannot be checked, Claude Code has no command that lists its models"
+        self.assertEqual(check(), (0, [
+            unknown, "codex: every listed model and effort is offered", "codex: offered but not listed: gpt-new",
+            "agy: every listed model and effort is offered"]))
+        self.commit_tiers("[agy]\nexpert = gemini-4-neon:high,xhigh gemini-gone:high\n[codex]\nentry = gpt-new\n")
+        self.assertEqual(check(), (1, [
+            unknown, "codex: every listed model and effort is offered", "codex: offered but not listed: gpt-6-luna",
+            "agy: NOT OFFERED: gemini-gone at high (expert)", "agy: offered but not listed: claude-opus-5-5"]))
+        for cli in ("codex", "agy"):
+            (self.bin / cli).write_text("#!/bin/sh\nexit 1\n")
+        code, lines = check()
+        self.assertEqual(code, 2)
+        self.assertIn("agy: could not be asked", lines[-1])
+
+    def test_one_model_in_two_tiers(self):
+        self.run_table([
+            ("medium by default", "agy", "review", ("--model", "gemini-helium"), {}, ("ok", "gemini-helium-medium", None)),
+            ("the tier decides", "agy", "review", ("--model", "gemini-helium", "--tier", "entry"), {},
+             ("ok", "gemini-helium-low", None)),
+            ("the effort decides", "agy", "adversarial", ("--model", "gemini-helium-high"), {},
+             ("refused", ADVERSARIAL_REFUSAL)),
+        ])
+        self.assertIn("tier entry", self.launch("agy", "review", "--model", "gemini-helium", "--effort", "low")[1])
+        self.commit_tiers("[agy]\ngeneral = gemini-4-neon:low,medium\nexpert = gemini-4-neon:high\nsota = gemini-x:medium\nentry = gemini-x:low\n")
+        self.run_table([
+            ("attack takes the Expert effort", "agy", "adversarial", ("--model", "gemini-4-neon"), {},
+             ("ok", "gemini-4-neon-high", None)),
+            ("review takes medium", "agy", "review", ("--model", "gemini-4-neon"), {}, ("ok", "gemini-4-neon-medium", None)),
+            ("not the SOTA effort", "agy", "review", ("--model", "gemini-x"), {}, ("ok", "gemini-x-low", None)),
+            ("attack with only a SOTA effort", "agy", "adversarial", ("--model", "gemini-x"), {}, ("refused", SOTA_REFUSAL)),
         ])
 
     def test_the_same_lines_on_a_task_branch_change_nothing(self):
@@ -360,15 +437,26 @@ class Tiers(unittest.TestCase):
 
     def test_a_broken_line_is_refused_with_its_number(self):
         for text, number, word in (
-            ("# one\nclaude x claude bogus -\n", 2, "unknown tier"),
+            ("# one\n[claude]\nbogus = x\n", 3, "unknown tier"),
             ("\n\nclaude sonnet\n", 3, "expected"),
-            ("claude a claude general - default\nclaude b claude general - default\n", 2, "two default"),
-            ("claude a claude general -\nclaude a claude expert -\n", 2, "twice"),
-            ("claude nothing off\n", 1, "not a model"),
-            ("claude a gpt general -\n", 1, "does not run"),
-            ("codex a gpt general low\n", 1, "effort must be -"),
-            ("agy a gemini general max\n", 1, "effort must be"),
-            ("cursor a claude general -\n", 1, "unknown CLI"),
+            ("claude x claude general -\n", 1, "expected"),
+            ("general = a\n", 1, "before a"),
+            ("[claude]\ngeneral = a a\n", 2, "listed twice"),
+            ("[claude]\ngeneral = a\nexpert = a:high\n", 3, "listed twice"),
+            ("[claude]\ngeneral = a\ngeneral = b\n", 3, "there twice"),
+            ("[claude]\n[codex]\n[claude]\n", 3, "there twice"),
+            ("[claude]\ngeneral = gpt-9\n", 2, "does not run"),
+            ("[agy]\ngeneral = mystery\n", 2, "does not run"),
+            ("[agy]\ngeneral = gemini-x-high\n", 2, "without its effort"),
+            ("[agy]\nsota = gemini-pro-orchestrator\n", 2, "orchestrator"),
+            ("[codex]\ngeneral = a:max\n", 2, "unknown effort"),
+            ("[codex]\ngeneral = a:\n", 2, "no efforts"),
+            ("[codex]\ngeneral = a:low,,high\n", 2, "invalid efforts"),
+            ("[codex]\ngeneral = a:h*\n", 2, "invalid efforts"),
+            ("[codex]\ngeneral = a:low,low\n", 2, "given twice"),
+            ("[codex]\nefforts =\n", 2, "no efforts"),
+            ("[codex]\nefforts = low\n", 2, "only to the tiers of its own section"),
+            ("[cursor]\n", 1, "unknown CLI"),
         ):
             with self.subTest(text):
                 self.git("checkout", "-q", "main") if self.git("branch", "--show-current") != "main" else None
@@ -381,7 +469,7 @@ class Tiers(unittest.TestCase):
                 self.git("reset", "-q", "--hard", "HEAD~1")
 
     def test_a_link_or_a_large_or_binary_file_is_refused(self):
-        for label, data, word in (("binary", b"claude a claude general -\0\n", "NUL"), ("large", b"#" * 32769, "32 KiB")):
+        for label, data, word in (("binary", b"[claude]\ngeneral = a\0\n", "NUL"), ("large", b"#" * 32769, "32 KiB")):
             with self.subTest(label):
                 (self.repo / ".fleet").mkdir(exist_ok=True)
                 (self.repo / ".fleet/tiers").write_bytes(data)
@@ -407,6 +495,13 @@ class Tiers(unittest.TestCase):
         status, stderr, started, _, _ = self.launch("claude", "review")
         self.assertEqual(status, 2)
         self.assertIn("No default branch", stderr)
+        # The primary checkout counts too, not only the worktree.
+        (self.repo / ".fleet").mkdir()
+        (self.repo / ".fleet/tiers").write_text("")
+        status, stderr, started, _, _ = self.launch("claude", "task", "--read-only")
+        self.assertEqual((status, started), (2, False), stderr)
+        self.assertIn("no default branch to read them from", stderr)
+        (self.repo / ".fleet/tiers").unlink()
         (self.tree / ".fleet").mkdir()
         (self.tree / ".fleet/config").write_text("")
         status, stderr, started, _, _ = self.launch("claude", "review", "--base", "work")
@@ -415,12 +510,12 @@ class Tiers(unittest.TestCase):
         self.assertFalse(started)
 
     def test_the_model_name_rule_keeps_codex_toml_safe(self):
-        self.commit_tiers("codex my.model_1-x gpt general -\n")
+        self.commit_tiers("[codex]\ngeneral = my.model_1-x\n")
         status, stderr, started, model, _ = self.launch("codex", "task", CODEX_MODEL="my.model_1-x")
         self.assertEqual((status, model), (0, "my.model_1-x"), stderr)
-        for name in ('x"\nsandbox_mode = "off', "a b", "-x", 'q"', "x\\y", "x\ty", "é"):
+        for name in ('x"\nsandbox_mode = "off', "-x", 'q"', "x\\y", "é", "a/b"):
             with self.subTest(name):
-                self.commit_tiers(f"codex {name} gpt general -\n")
+                self.commit_tiers(f"[codex]\ngeneral = {name}\n")
                 status, stderr, started, _, _ = self.launch("codex", "task")
                 self.assertEqual(status, 2, stderr)
                 self.assertFalse(started)
@@ -439,9 +534,9 @@ class Tiers(unittest.TestCase):
             "codex": {"entry": "gpt-6-luna", "general": "gpt-6.1-terra", "expert": "gpt-6.2-sol", "sota": "gpt-6.3-astra"},
         }
         agy = {
-            "entry": {"": "gemini-4-hydrogen-low", "low": "gemini-4-hydrogen-low"},
-            "general": {"": "gemini-4-hydrogen-medium", "medium": "gemini-4-hydrogen-medium",
-                        "high": "gemini-4-hydrogen-high"},
+            "entry": {"": "gemini-helium-low", "low": "gemini-helium-low"},
+            "general": {"": "gemini-helium-medium", "medium": "gemini-helium-medium",
+                        "high": "gemini-helium-high"},
             "expert": {"": "gemini-4-neon-medium", "medium": "gemini-4-neon-medium",
                        "high": "gemini-4-neon-high", "low": "gemini-4-neon-low"},
             "sota": {"": "gemini-4-carbon-medium", "medium": "gemini-4-carbon-medium",
@@ -469,7 +564,7 @@ class Tiers(unittest.TestCase):
                     elif effort in agy[tier]:
                         cases.append((label, "agy", mode, flags, {}, ("ok", agy[tier][effort], None)))
                     else:
-                        cases.append((label, "agy", mode, flags, {}, ("refused", r"No agy \w+ model")))
+                        cases.append((label, "agy", mode, flags, {}, ("refused", r"of agy may not run at")))
         self.select_table(cases)
 
     def test_attack_defaults_to_expert_and_the_option_wins_over_the_variable(self):
@@ -482,8 +577,6 @@ class Tiers(unittest.TestCase):
              {"CODEX_EFFORT": "max"}, ("ok", "gpt-6.1-terra", "low")),
             ("agy model name, no option", "agy", "review", (), {"AGY_MODEL": "claude-sonnet-5-5-high"},
              ("ok", "claude-sonnet-5-5-high", None)),
-            ("agy named model, unknown effort", "agy", "adversarial", (), {"AGY_MODEL": "gemini-pro-orchestrator-neon"},
-             ("ok", "gemini-pro-orchestrator-neon", None)),
             ("agy family stays", "agy", "review", ("--effort", "high"), {"AGY_MODEL": "claude-sonnet-5-5-medium"},
              ("refused", r"contradicts --effort")),
         ])
@@ -513,8 +606,8 @@ class Tiers(unittest.TestCase):
             ("matching tier", "claude", "review", ("--tier", "expert", "--model", "opus"), {},
              ("ok", "opus", "medium")),
             ("sota allowed", "claude", "review", ("--model", "fable", "--sota"), {}, ("ok", "fable", "medium")),
-            ("unknown effort", "agy", "adversarial", ("--model", "gemini-pro-orchestrator-neon"), {},
-             ("ok", "gemini-pro-orchestrator-neon", None)),
+            ("orchestrator", "agy", "adversarial", ("--model", "gemini-pro-orchestrator-neon", "--sota"), quota,
+             ("refused", r"Unknown or disallowed --model")),
             ("unknown", "claude", "review", ("--model", "no-such"), quota,
              ("refused", r"Unknown or disallowed --model: no-such")),
             ("other CLI's model", "claude", "review", ("--model", "gpt-6.2-sol"), quota,
@@ -529,20 +622,16 @@ class Tiers(unittest.TestCase):
             ("agy effort contradicts", "agy", "review",
              ("--model", "claude-sonnet-5-5-medium", "--effort", "high"), quota,
              ("refused", r"--model claude-sonnet-5-5-medium has effort medium, which contradicts")),
-            ("agy unknown effort, high wanted", "agy", "review",
-             ("--model", "gemini-pro-orchestrator-neon", "--effort", "high"), quota,
-             ("refused", r"has effort unknown")),
             ("strict agy", "agy", "review", ("--strict", "--model", "claude-opus-5-5-high"), {},
              ("ok", "claude-opus-5-5-high", None)),
             ("strict claude", "claude", "review", ("--strict", "--model", "opus"), {"CLAUDE_MODEL": "sonnet"},
              ("ok", "opus", "high")),
         ])
         status, stderr, *_ = self.launch("agy", "review", "--strict", "--model", "claude-opus-5-5-high")
-        self.assertIn("run fleet review codex --strict", stderr)
+        self.assertIn("yet: fleet review codex --strict, fleet review agy --model gemini-4-neon --strict", stderr)
         for cli, model, pattern in (
             ("claude", "sonnet", r"needs an Expert model: --model sonnet is general"),
             ("agy", "claude-opus-5-5-medium", r"needs high effort: --model claude-opus-5-5-medium"),
-            ("agy", "gemini-pro-orchestrator-neon", r"needs high effort: --model gemini-pro-orchestrator-neon"),
         ):
             status, stderr, started, *_ = self.launch(cli, "review", "--strict", "--model", model)
             self.assertEqual((status, started), (2, False), stderr)
@@ -563,17 +652,15 @@ class Tiers(unittest.TestCase):
              ("ok", "claude-sonnet-5-5-high", None)),
             ("option wins", "agy", "review", ("--model", "claude-sonnet-5-5"), {"AGY_MODEL": "gemini-4-neon-low"},
              ("ok", "claude-sonnet-5-5-medium", None)),
-            ("listed name without a suffix", "agy", "review", ("--model", "gemini-pro-orchestrator-neon"), {},
-             ("ok", "gemini-pro-orchestrator-neon", None)),
             ("tier contradicts", "agy", "review", ("--tier", "general", "--model", "gemini-4-neon"), quota,
              ("refused", r"contradicts --tier general")),
             ("sota", "agy", "review", ("--model", "gemini-4-carbon"), quota, ("refused", SOTA_REFUSAL)),
             ("attack low", "agy", "adversarial", ("--model", "gemini-4-neon", "--effort", "low"), quota,
              ("refused", ADVERSARIAL_REFUSAL)),
             ("unknown", "agy", "review", ("--model", "gemini-9"), quota,
-             ("refused", r"Unknown or disallowed --model: gemini-9 \(also tried gemini-9-medium\)")),
+             ("refused", r"Unknown or disallowed --model: gemini-9$")),
             ("unknown variable", "agy", "review", ("--effort", "low"), quota | {"AGY_MODEL": "gemini-9"},
-             ("refused", r"Unknown or disallowed AGY_MODEL: gemini-9 \(also tried gemini-9-low\)")),
+             ("refused", r"Unknown or disallowed AGY_MODEL: gemini-9$")),
             ("suffix is not added twice", "agy", "review", ("--model", "gemini-9-high"), quota,
              ("refused", r"Unknown or disallowed --model: gemini-9-high$")),
             ("claude adds nothing", "claude", "review", ("--model", "op", "--effort", "high"), quota,
@@ -591,28 +678,7 @@ class Tiers(unittest.TestCase):
         ])
         status, stderr, started, *_ = self.launch("agy", "review", "--strict", "--model", "claude-sonnet-5-5")
         self.assertEqual((status, started), (2, False), stderr)
-        self.assertIn("needs an Expert model: --model claude-sonnet-5-5 (that is claude-sonnet-5-5-high)", stderr)
-
-    def test_project_lines_and_the_added_agy_effort(self):
-        self.commit_tiers(
-            "agy mine-high gemini expert high\n"
-            "agy exact gemini expert -\nagy exact-medium gemini expert medium\n"
-            "agy gemini-pro-orchestrator-neon off\nagy gemini-pro-orchestrator-neon-medium gemini expert medium\n"
-            "agy claude-sonnet-5-5-medium off\n"
-            "agy odd-medium gemini expert -\n")
-        quota = {"WORKER_QUOTA_MIN": "3"}
-        self.select_table([
-            ("project pair", "agy", "review", ("--model", "mine", "--effort", "high"), {}, ("ok", "mine-high", None)),
-            ("missing variant", "agy", "review", ("--model", "mine"), quota,
-             ("refused", r"mine \(also tried mine-medium\)")),
-            ("exact name wins", "agy", "review", ("--model", "exact"), {}, ("ok", "exact", None)),
-            ("exact name is off", "agy", "review", ("--model", "gemini-pro-orchestrator-neon"), quota,
-             ("refused", r"Unknown or disallowed --model: gemini-pro-orchestrator-neon$")),
-            ("variant is off", "agy", "review", ("--model", "claude-sonnet-5-5"), quota,
-             ("refused", r"also tried claude-sonnet-5-5-medium")),
-            ("variant has another effort", "agy", "review", ("--model", "odd"), quota,
-             ("refused", r"--model odd \(that is odd-medium\) has effort unknown, not medium")),
-        ])
+        self.assertIn("needs an Expert model: --model claude-sonnet-5-5 is general", stderr)
 
     def test_the_model_option_needs_a_value(self):
         for flags in (("--model",), ("--model", ""), ("--model", "--sota")):
@@ -648,7 +714,7 @@ class Tiers(unittest.TestCase):
             ("bad tier", "claude", "review", ("--tier", "huge"), quota, ("refused", r"Invalid --tier")),
             ("bad effort", "claude", "review", ("--effort", "max"), quota, ("refused", r"Invalid --effort")),
             ("agy no such effort", "agy", "review", ("--tier", "entry", "--effort", "high"), quota,
-             ("refused", r"No agy entry model")),
+             ("refused", r"gemini-helium of agy may not run at high")),
         ]
         self.run_table(cases)
 
@@ -658,8 +724,7 @@ class Tiers(unittest.TestCase):
         self.assertIn("codex.sh: model gpt-6.2-sol, tier expert, effort high", stderr.splitlines())
 
     def test_the_agy_quota_pool_follows_the_registry_family(self):
-        # A project may run a model of any name in the other family: the family decides, not the name.
-        self.commit_tiers("agy gemini-x-low gemini entry low\nagy claude-y-low claude entry low\n")
+        self.commit_tiers("[agy]\nentry = gemini-x:low claude-y:low\n")
         bin_log = self.scratch / "quota-args"
         agy = self.bin / "agy"
         agy.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >>'{bin_log}'\n"
