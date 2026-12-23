@@ -56,7 +56,7 @@ Your agent may run `fleet task`, `review`, `attack`, `critique`, `handoff`, `tre
 
 For `agy`, `init` only prints the rules and the file to add them to (`~/.gemini/antigravity-cli/settings.json`), because Fleet does not write to your home directory.
 
-If you turned on `enableTerminalSandbox` in `agy`, a worker must be started outside that sandbox, because the sandbox hides the login that Fleet copies.
+If you turned on `enableTerminalSandbox` in `agy`, `fleet` commands that start a worker or read the quota must run outside that sandbox: inside it the `agy` login is hidden and the Codex quota cannot be read.
 
 `templates/permissions/` has optional templates for your own interactive sessions, `claude-settings.json`, `codex.rules` and `agy-settings.json`. They allow routine Git and `gh` commands, and deny or ask about destructive ones. `fleet init` does not install them, and they do not apply to workers. They are guardrails, not a complete security boundary.
 
