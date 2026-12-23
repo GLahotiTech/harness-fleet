@@ -140,7 +140,7 @@ class GateReaders(QuotaCase):
         for fraction, minimum in ((0.03, 3), (0.07, 7), (0.035, 3.5)):
             reply = emit(agy_reply(bucket(fraction)))
             self.assert_gate(self.gate("agy", reply, minimum), 0, f"{minimum}% left")
-        self.assert_gate(self.gate("agy", emit(agy_reply(bucket(0.0346))), 3.5), 3, "quota: 3.5% left")
+        self.assert_gate(self.gate("agy", emit(agy_reply(bucket(0.0346))), 3.5), 3, "quota: 3.4% left")
 
     def test_claude_applies_only_the_requested_family(self):
         text = (
@@ -460,7 +460,7 @@ class FleetQuota(QuotaCase):
     def setUp(self):
         super().setUp()
         self.env.update(FLEET_LOGIN_TIMEOUT="1", CLAUDE_BIN="/nonexistent", CODEX_BIN="/nonexistent", AGY_BIN="/nonexistent")
-        for name in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"):
+        for name in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT", "WORKER_QUOTA_MIN"):
             self.env.pop(name, None)
         self.tokens = self.scratch / "tokens"
 
@@ -557,6 +557,39 @@ class FleetQuota(QuotaCase):
         for args, env in (((), {"ANTIGRAVITY_AGENT": "1"}), (("--orchestrator", "agy"), {})):
             self.assertEqual(self.ranking(*args, **env), [
                 "1. codex 0.06", "2. agy Gemini 18 (last: reserve of the harness that runs this session)"])
+
+    def test_a_pool_without_a_model_below_sota_is_not_ranked(self):
+        week = "Current session: 10% used\nCurrent week (all models): 50% used\n"
+        self.cli("codex", "exit 0", "read -r a; read -r b; read -r c\n" + emit(
+            {"id": 2, "result": {"rateLimits": {"primary": {"usedPercent": 50, "windowDurationMins": 10080}}}}))
+        self.cli("agy", "exit 0", emit(agy_reply(bucket(0.5))))
+        only_opus = "[claude]\nentry =\ngeneral =\n"
+        rest = "[codex]\nentry =\ngeneral =\nexpert =\n[agy]\nentry =\ngeneral =\nexpert = claude-opus-5-5\n"
+        for tiers, usage, want in (
+            (only_opus, week + "Current week (Opus): 50% used", ["1. claude Opus 0.3"]),
+            (only_opus + "expert =\n", week, ["none: ask which subscription may be used up"]),
+        ):
+            with self.subTest(tiers):
+                (self.repo / ".fleet").mkdir(exist_ok=True)
+                (self.repo / ".fleet/tiers").write_text(tiers + rest)
+                self.git("add", ".fleet/tiers")
+                self.git("commit", "-qm", "tiers")
+                self.cli("claude", "exit 0", emit(usage))
+                self.assertEqual(self.ranking(), want)
+
+    def test_the_ranking_uses_the_minimum_of_the_gate(self):
+        self.cli("agy", "exit 0", emit(agy_reply(bucket(0.0346))))
+        self.assertEqual(self.ranking()[-1], "not ranked: agy Gemini, below 3.5%")
+        self.cli("agy", "exit 0", emit(agy_reply(bucket(0.42))))
+        self.assertEqual(self.ranking(WORKER_QUOTA_MIN="50")[-1], "not ranked: agy Gemini, below 50%")
+
+    def test_a_named_harness_has_a_reserve_also_with_a_worker_token(self):
+        token = self.home / ".claude/worker-oauth-token"
+        token.parent.mkdir(parents=True, exist_ok=True)
+        token.write_text("worker\n")
+        self.cli("claude", "exit 0", emit("Current session: 80% used\nCurrent week (all models): 50% used"))
+        self.assertNotIn("reserve", self.ranking(CLAUDECODE="1")[0])
+        self.assertIn("reserve", self.ranking("--orchestrator", "claude")[0])
 
     def test_what_cannot_be_ranked_is_named(self):
         self.cli("claude", "exit 0", emit("Current session: 50% used\nCurrent week (all models): 97% used · resets Dec 40, 5pm (No/Zone)"))

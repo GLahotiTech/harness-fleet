@@ -66,6 +66,8 @@ registry_parse() {
             problem=$(efforts_check "${words[@]}")
             [[ -z $problem ]] || fail "$label line ${at["$cli efforts"]}: $problem"
             base="${words[*]}"
+            [[ -n ${at["$cli entry"]-}${at["$cli general"]-}${at["$cli expert"]-}${at["$cli sota"]-} ]] ||
+                fail "$label line ${at["$cli efforts"]}: efforts applies only to the tiers of its own section, and [$cli] has none"
             [[ $origin != shipped ]] || reg_base_efforts[$cli]=$base
         fi
         for tier in "${reg_tiers[@]}"; do
@@ -191,7 +193,7 @@ select_model() {
         [[ $want == @(low|medium|high|xhigh) ]] ||
             fail "Invalid $evar: $want (must be low, medium, or high)"
     fi
-    [[ $want != xhigh || $effort_opt == xhigh ]] || fail "xhigh needs an explicit --effort xhigh${named_as:+ ($named_as)}"
+    [[ $want != xhigh || $effort_opt == xhigh ]] || fail "xhigh needs an explicit --effort xhigh ($want_as)"
     if (( strict )); then
         # Strict: Expert (or SOTA) at high effort or above. What the caller asked for may not be lower.
         [[ -z $tier_opt || $tier_opt == expert || $tier_opt == sota ]] ||

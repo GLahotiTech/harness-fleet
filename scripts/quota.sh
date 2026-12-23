@@ -72,7 +72,8 @@ reset_epoch() {
 pool() {
     local label=$1 cli=$2 name left reset pattern reserved=false
     shift 2
-    [[ $orchestrators != *" $cli "* || ( $cli == claude && -n $oauth_token ) ]] || reserved=true
+    # A worker token is taken for another account than the session's, unless the harness was named by hand.
+    [[ $orchestrators != *" $cli "* || ( $cli == claude && -n $oauth_token && $explicit == 0 ) ]] || reserved=true
     while IFS=$'\t' read -r name left reset; do
         for pattern; do
             # shellcheck disable=SC2053
@@ -91,7 +92,6 @@ rank() {
     local name word others=()
     now=$(date +%s)
     : >"$dir/pools"
-    # The worker token is another account, so the session's reserve does not count for it.
     claude_token || oauth_token=
     if [[ -f $dir/claude.ok ]]; then
         # A model with a window of its own is a pool of its own, limited by the shared windows too.
@@ -101,14 +101,19 @@ rank() {
             others+=("${word^}")
             pool "claude ${word^}" claude "$name" 'Current session' '*all models*'
         done
-        pool "claude${others[*]:+ (not ${others[*]})}" claude 'Current session' '*all models*'
+        # What is left for the shared pool: a model that has no window of its own and is not SOTA.
+        for name in ${reg_models["claude entry"]-} ${reg_models["claude general"]-} ${reg_models["claude expert"]-}; do
+            for word in "${others[@]}"; do [[ $name != *"${word,,}"* ]] || continue 2; done
+            pool "claude${others[*]:+ (not ${others[*]})}" claude 'Current session' '*all models*'
+            break
+        done
     fi
-    [[ ! -f $dir/codex.ok ]] || pool codex codex '*'
+    [[ ! -f $dir/codex.ok || $(window_tiers codex all) == @(SOTA|'no model') ]] || pool codex codex '*'
     if [[ -f $dir/agy.ok ]]; then
-        [[ $(window_tiers agy gemini) == 'no model' ]] || pool 'agy Gemini' agy 'Gemini*'
-        [[ $(window_tiers agy claude) == 'no model' ]] || pool 'agy Claude' agy '[!G]*'
+        [[ $(window_tiers agy gemini) == @(SOTA|'no model') ]] || pool 'agy Gemini' agy 'Gemini*'
+        [[ $(window_tiers agy claude) == @(SOTA|'no model') ]] || pool 'agy Claude' agy '[!G]*'
     fi
-    jq -rs --argjson now "$now" --arg minimum "$quota_minimum" '
+    jq -rs --argjson now "$now" --arg minimum "$minimum" '
         ($minimum | tonumber) as $minimum
         | def weekly: (.name | ascii_downcase | contains("week"))
               or ((.name | capture("^codex (?<m>[0-9]+) min$") | .m | tonumber) // 0) > 1440;
@@ -128,7 +133,6 @@ rank() {
               end]
         | (map(select(.why == null)) | sort_by([.kept, -.score])) as $ranked
         | map(select(.why != null)) as $out
-        | select(length > 0)
         | "", "Use first (weekly percent left per hour until the reset; the review still needs another model family):",
           ($ranked | to_entries[] | "  \(.key + 1). \(.value.pool)  \(.value.score * 100 | round / 100)"
               + (if .value.kept then "  (last: reserve of the harness that runs this session)" else "" end)),
@@ -188,7 +192,9 @@ finish() {
 }
 
 (($# <= 1)) && [[ ${1-none} == @(claude|codex|agy|none) ]] || fail "unexpected argument: $1"
-orchestrators=" ${1-} "
+orchestrators=" ${1-} " explicit=$#
+minimum=${WORKER_QUOTA_MIN:-$quota_minimum}
+[[ $minimum =~ ^[0-9]{1,2}(\.[0-9]+)?$ ]] || fail "Invalid WORKER_QUOTA_MIN: $minimum (expected 0-99)"
 if ((!$#)); then
     [[ -z ${CLAUDECODE-} ]] || orchestrators+='claude '
     [[ -z ${CODEX_THREAD_ID-} ]] || orchestrators+='codex '

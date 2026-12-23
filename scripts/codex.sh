@@ -111,23 +111,16 @@ box+=(
     --setenv CODEX_HOME "$HOME/.codex"
 )
 
+# With `review -`, Codex reviews with our prompt, which tells it that it is a worker and adds the project's rules.
 args=(-)
+[[ "$mode" != review ]] || args=(review -)
 if [[ "$mode" == task ]]; then
     read_task_prompt
-    input=$run/prompt
-    printf '%s' "$prompt" >"$input"
 else
     read_review_prompt
-    if [[ "$mode" == review && -z "$goal" && -z "$rules" ]]; then
-        # No project rules and no goal: Codex's own review prompt does the job.
-        args=(review --base "$base")
-        input=/dev/null
-    else
-        [[ "$mode" != review ]] || args=(review -)
-        input=$run/prompt
-        printf '%s' "$prompt" >"$input"
-    fi
 fi
+input=$run/prompt
+printf '%s' "$prompt" >"$input"
 
 status=0
 run_worker_box "$timeout_spec" "$codex_bin" exec \

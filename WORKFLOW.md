@@ -73,7 +73,7 @@ Pick a tier and effort for every step when you write its brief. Start at the low
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |
 | Entry | `haiku` | `gpt-6-luna` | `gemini-helium` at low | Reading and fact finding, running a command and reporting, mechanical edits |
-| General | `sonnet` | `gpt-6.1-terra` | `gemini-helium` at medium or high, `claude-sonnet-5-5` | Routine changes, tests, docs, and the review and critique of a normal change |
+| General | `sonnet` | `gpt-6.1-terra` | `gemini-helium` at medium or above, `claude-sonnet-5-5` | Routine changes, tests, docs, and the review and critique of a normal change |
 | Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon`, `claude-opus-5-5` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, strict reviews, and adversarial review |
 | SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon` | Only when the maintainer explicitly allows it, with `--sota` |
 
@@ -127,7 +127,9 @@ stateDiagram-v2
     Kind --> OneReview: normal change
     Kind --> Areas: critical change
     Areas --> Areas: more than about six areas, split into stacked pull requests
-    Areas --> Fixes: all area reviews are in
+    Areas --> Fixes: all area reviews are in, findings to fix
+    Areas --> EndToEnd: several areas, all clean
+    Areas --> Done: one area, both reviews clean
     OneReview --> Fixes: findings to fix
     Fixes --> EndToEnd: fixed in one batch, checks pass
     EndToEnd --> Fixes: findings to fix, at most two more rounds

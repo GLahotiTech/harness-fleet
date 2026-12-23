@@ -446,6 +446,7 @@ class Tiers(unittest.TestCase):
             ("[codex]\ngeneral = a:low,,high\n", 2, "invalid efforts"),
             ("[codex]\ngeneral = a:low,low\n", 2, "given twice"),
             ("[codex]\nefforts =\n", 2, "no efforts"),
+            ("[codex]\nefforts = low\n", 2, "only to the tiers of its own section"),
             ("[cursor]\n", 1, "unknown CLI"),
         ):
             with self.subTest(text):

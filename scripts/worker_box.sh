@@ -69,7 +69,7 @@ save_step() {
     trap 'step_signal 143' TERM
     gitdir=$(git -C "$worktree" rev-parse --absolute-git-dir) || gitdir=
     step_dir=$gitdir/fleet-handoff
-    if [[ -z $gitdir || -L $step_dir ]] || { [[ ! -d $step_dir ]] && ! mkdir -m 700 -- "$step_dir"; }; then
+    if [[ -z $gitdir || -L $step_dir ]] || ! mkdir -p -m 700 -- "$step_dir"; then
         worker_message "warning: the step could not be saved, so it cannot be handed off"
         return 0
     fi
@@ -394,10 +394,16 @@ parse_worker_timeout() {
 
 # A critical change needs strict reviews from two families: after one, name the ways to get another family.
 ask_second_review() {
-    local model tier ways=
+    local model cli ways=
     (( strict )) || return 0
-    [[ $model_family == claude || -z ${reg_models["claude expert"]-} ]] || ways+=", fleet review claude --strict"
-    [[ $model_family == gpt || -z ${reg_models["codex expert"]-} ]] || ways+=", fleet review codex --strict"
+    for cli in claude codex; do
+        # The command runs the default Expert model at high effort, so that must be allowed.
+        model=${reg_models["$cli expert"]-}
+        model=${model%% *}
+        [[ -n $model && $(model_family "$cli" "$model") != "$model_family" &&
+           " ${reg_efforts["$cli expert $model"]} " == *" high "* ]] || continue
+        ways+=", fleet review $cli --strict"
+    done
     for model in ${reg_models["agy expert"]-}; do
         [[ $(model_family agy "$model") != "$model_family" && " ${reg_efforts["agy expert $model"]} " == *" high "* ]] || continue
         ways+=", fleet review agy --model $model --strict"

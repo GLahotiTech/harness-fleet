@@ -116,7 +116,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 | `fleet init`, `fleet doctor` | Sets up a project and your harnesses, checks both |
 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
-Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`, or name one with `--model`. `sota` models and `xhigh` effort run only when a command names them. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
+Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`, or name one with `--model`. A SOTA model also needs `--sota`, and `xhigh` runs only with `--effort xhigh`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 
 ## Good to know
 

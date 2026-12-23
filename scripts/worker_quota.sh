@@ -13,7 +13,7 @@
 #           CLAUDE_CODE_OAUTH_TOKEN in the environment selects the worker account.
 #
 # With --list (worker_quota.sh --list <tool> <binary>) it prints every window of the CLI instead, one per
-# line on stdout: name, percent left (at most one decimal, or "unknown") and reset, separated by tabs. No window is
+# line on stdout: name, percent left (rounded down to one decimal, or "unknown") and reset, separated by tabs. No window is
 # filtered by model, and a CLI that runs out of time exits 5, not 4.
 #
 # Exit 0 for enough left, 3 for too little left, 4 if the quota could not be read, or 1 for wrong
@@ -211,7 +211,7 @@ codex_windows() {
 "${tool}_windows"
 
 if ((listing)); then
-    jq -r '[.name, (.left | if type == "number" then . * 10 | round / 10 | tostring else "unknown" end),
+    jq -r '[.name, (.left | if type == "number" then . * 10 + 0.000001 | floor / 10 | tostring else "unknown" end),
             (.reset | if . == null or . == "" then "unknown" else tostring end)]
            | map(gsub("[[:cntrl:]]"; " ")) | @tsv' <<<"$windows" | grep . ||
         unreadable "no window found"
@@ -229,7 +229,7 @@ result=$(jq -rs --arg tool "$tool" --arg minimum "$minimum" '
     | if $count == 0 then "4 \($tool) quota unreadable: no window applies"
     elif $read < $count and (. == null or .left >= $minimum)
     then "4 \($tool) quota unreadable: a value is not a number"
-    else "\(if .left >= $minimum then 0 else 3 end) \($tool) quota: \(.left * 10 | round / 10)% left"
+    else "\(if .left >= $minimum then 0 else 3 end) \($tool) quota: \(.left * 10 + 0.000001 | floor / 10)% left"
           + " in the tightest window (\(.name)), resets "
           + (.reset | if . == null or . == "" then "unknown" else tostring end)
     end

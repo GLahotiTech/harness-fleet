@@ -35,7 +35,7 @@ fleet review codex --goal 'Retry failed uploads three times'
 fleet attack agy -- 'Check failure and retry behavior'
 ```
 
-Without `--goal` and without [project rules](project-setup.md#your-own-review-rules), `fleet review codex` uses Codex's own review prompt. Every other review uses Fleet's.
+Every review uses Fleet's prompt and adds your [project rules](project-setup.md#your-own-review-rules).
 
 ## Tasks and critiques
 
@@ -81,7 +81,7 @@ sota    =
 
 - A line **replaces** Fleet's whole list for that harness and tier. Tiers you leave out stay as Fleet ships them, and an empty one has no models.
 - The first model is the default of its tier.
-- `name:medium,high` gives the efforts a model may use. Without it, the `efforts` line of the section applies, else Fleet's.
+- `name:medium,high` gives the efforts a model may use. Without it, the `efforts` line of the section applies, else Fleet's. An `efforts` line covers only the lists you write in that section, not the ones that stay as Fleet ships them.
 - For `agy`, write the name without its effort. Fleet reads the family from the start of the name: `gemini-`, `claude-` or `gpt-`.
 - Orchestrator models are refused. A bad line stops the run and is named by its number.
 
@@ -158,7 +158,7 @@ Before each run Fleet asks the CLI for its limits, without calling a model. It r
 It ends with a ranking, so that quota that would expire is used first. The score is the weekly percent left, divided by the hours until it resets (at least 5). It is scaled down when the short window has less than 20% left or the week less than 10%.
 
 - Gemini and Claude in `agy` count separately, and so does a Claude model with a weekly limit of its own.
-- The harness that runs your session ranks last once it has less than 30% of its short window or 10% of its week, so that your chat can go on. Fleet recognizes it by the variables it sets; `--orchestrator claude|codex|agy|none` says it by hand.
+- The harness that runs your session ranks last once it has less than 30% of its short window or 10% of its week, so that your chat can go on. Fleet recognizes it by the variables it sets; `--orchestrator claude|codex|agy|none` says it by hand. A worker token file for Claude is taken for another account, which has no reserve; if it is the same one, pass `--orchestrator claude`.
 - Not ranked: SOTA models, anything below 3.5%, and limits that cannot be read.
 
 Fleet never picks a harness from it. You or your agent do, because a review also needs another model family.

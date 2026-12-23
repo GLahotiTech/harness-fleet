@@ -9,4 +9,5 @@
 # Sections: [claude], [codex], [agy].  Tiers: entry, general, expert, sota. An empty tier has no models.
 # The first model is the default of its tier. After a colon: the efforts it may use (low, medium, high, xhigh).
 # Without a colon: the efforts of an `efforts = low medium high` line in the same section, else Fleet's.
+# An `efforts` line covers only the lists in this file, not those that stay as Fleet ships them.
 # xhigh runs only with --effort xhigh. For agy, write the name without its effort: gemini-4-neon, not gemini-4-neon-high.
