@@ -103,7 +103,7 @@ rank() {
         done
         # What is left for the shared pool: a model that has no window of its own and is not SOTA.
         for name in ${reg_models["claude entry"]-} ${reg_models["claude general"]-} ${reg_models["claude expert"]-}; do
-            for word in "${others[@]}"; do [[ $name != *"${word,,}"* ]] || continue 2; done
+            for word in "${others[@]}"; do [[ ${name,,} != *"${word,,}"* ]] || continue 2; done
             pool "claude${others[*]:+ (not ${others[*]})}" claude 'Current session' '*all models*'
             break
         done

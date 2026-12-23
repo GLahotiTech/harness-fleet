@@ -229,7 +229,14 @@ select_model() {
         for want in medium high low; do
             (( ! strict )) || [[ $want == high ]] || continue
             [[ $mode != adversarial || $want != low ]] || continue
-            if [[ " $efforts " == *" $want "* ]]; then effort=$want; break; fi
+            [[ " $efforts " == *" $want "* ]] || continue
+            [[ -n $effort ]] || effort=$want
+            # A model in two tiers: prefer the effort whose tier this run may use.
+            tier=${reg_tier["$cli $model $want"]}
+            [[ $tier != sota ]] || (( sota )) || continue
+            [[ $mode != adversarial && $strict == 0 || $tier == @(expert|sota) ]] || continue
+            effort=$want
+            break
         done
         [[ -n $effort ]] || fail "$model of $cli has no effort that this run may choose (allowed:${efforts:+ }${efforts# })"
     fi

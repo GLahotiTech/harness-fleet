@@ -330,6 +330,10 @@ class Handoff(unittest.TestCase):
         result, _ = self.handoff("codex", "--from", "claude", "--effort", "low")
         self.assertEqual(result.returncode, 2)
         self.assertIn("only --effort xhigh", result.stderr)
+        self.launch("claude", "review", "--effort", "high", "--low-quota")
+        result, got = self.handoff("codex", "--from", "claude", "--effort", "xhigh", "--low-quota")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("ran at high effort, not xhigh", result.stderr)
 
     def test_from_picks_the_step_of_that_cli_and_head_moving_is_said(self):
         self.launch("claude", "review", "--goal", "from claude", FAKE_QUOTA_LOW="1")

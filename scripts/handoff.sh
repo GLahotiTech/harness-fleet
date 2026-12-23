@@ -114,6 +114,7 @@ case $mode in
 esac
 args+=(--tier "$tier")
 if (( xhigh )); then
+    [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
     args+=(--effort xhigh)
 elif [[ $effort == xhigh ]]; then
     # Like SOTA, xhigh needs an explicit yes each time.

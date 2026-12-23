@@ -410,6 +410,14 @@ class Tiers(unittest.TestCase):
              ("refused", ADVERSARIAL_REFUSAL)),
         ])
         self.assertIn("tier entry", self.launch("agy", "review", "--model", "gemini-helium", "--effort", "low")[1])
+        self.commit_tiers("[agy]\ngeneral = gemini-4-neon:low,medium\nexpert = gemini-4-neon:high\nsota = gemini-x:medium\nentry = gemini-x:low\n")
+        self.run_table([
+            ("attack takes the Expert effort", "agy", "adversarial", ("--model", "gemini-4-neon"), {},
+             ("ok", "gemini-4-neon-high", None)),
+            ("review takes medium", "agy", "review", ("--model", "gemini-4-neon"), {}, ("ok", "gemini-4-neon-medium", None)),
+            ("not the SOTA effort", "agy", "review", ("--model", "gemini-x"), {}, ("ok", "gemini-x-low", None)),
+            ("attack with only a SOTA effort", "agy", "adversarial", ("--model", "gemini-x"), {}, ("refused", SOTA_REFUSAL)),
+        ])
 
     def test_the_same_lines_on_a_task_branch_change_nothing(self):
         self.commit_tiers(self.PROJECT_LINES, cwd=self.tree)
