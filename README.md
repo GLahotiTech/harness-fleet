@@ -28,9 +28,10 @@ Ask your usual agent for "a second opinion on this branch" or to "have another m
 
 - 🔍 **Catch what your agent misses.** A model from another AI lab can [review, attack or critique](docs/cross-model-review.md) its work.
 - 🤝 **Set up each project once for all your agents.** `fleet init` gives them one skill, one instruction block, one set of [review rules](docs/project-setup.md#your-own-review-rules) and one edit guard that keeps their edit tools out of your main checkout ([its limits](#safety)).
-- 🔋 **Keep work moving when a subscription runs low.** [`fleet quota` shows what is left, and `fleet handoff`](docs/usage-limits.md) repeats the last Fleet run on another CLI. Your own chat does not move.
+- 🔋 **Use the quota you pay for before it expires.** [`fleet quota`](docs/usage-limits.md) ranks your subscriptions, the one about to reset first, and keeps a reserve for the chat you are in. When one runs out, `fleet handoff` repeats the last Fleet run on another CLI.
 - 🔑 **Use the subscriptions you already have.** Fleet uses your CLI logins; [API keys do not work today](docs/faq.md#can-i-use-my-claude-chatgpt-and-google-subscriptions-or-do-i-need-api-keys).
-- 🎯 **Save your strongest model for hard work.** Give routine work to a cheaper [model tier](docs/commands.md#models-tiers-and-effort).
+- 🎯 **Decide which models each harness may run.** [One list](docs/commands.md#change-the-model-list) names the models and efforts for routine, hard and top-tier work. Fleet refuses everything else, and the strongest models run only with an explicit `--sota`.
+- 🏁 **Reviews that end.** The [workflow](WORKFLOW.md#review-and-open-the-pull-request) your agents get reviews finished batches, fixes in one go, and hands what is still open to you after a fixed number of rounds.
 
 Also: a second agent works [on a copy of your project](docs/safety.md), and paths you mark get [strict reviews](docs/commands.md#strict-reviews).
 
@@ -108,14 +109,14 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 | `fleet critique <cli> <plan.md>` | Tests a plan against the code before you build it |
 | `fleet task <cli> <brief.md>` | Does a task in a worktree and returns a checked patch |
 | `fleet handoff <cli>` | Runs the last step again on another CLI |
-| `fleet quota` | Shows what is left on each subscription |
-| `fleet models` | Shows the models and their tiers |
+| `fleet quota` | Shows what is left on each subscription, and which to use first |
+| `fleet models` | Shows the models and efforts that may run, by tier |
 | `fleet tree new <name>` | Makes a worktree for a task |
 | `fleet config critical add <glob>` | Marks paths that need a strict review |
 | `fleet init`, `fleet doctor` | Sets up a project and your harnesses, checks both |
 | `fleet update`, `fleet uninstall` | For your user account, or with `--project` for a project |
 
-Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`, or name one with `--model`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
+Choose the model with `--tier entry|general|expert|sota` and `--effort low|medium|high`, or name one with `--model`. A SOTA model also needs `--sota`, and `xhigh` runs only with `--effort xhigh`. Reviews, attacks and critiques change no files and run in your main checkout or any worktree. Only a task that writes needs a worktree under `.trees/`. [All commands, options and exit codes](docs/commands.md).
 
 ## Good to know
 

@@ -23,9 +23,10 @@ flowchart LR
 | `bin/fleet` | Reads the command, finds the project and starts the right script |
 | `scripts/claude.sh`, `codex.sh`, `agy.sh` | What is special about one CLI: its login, its options and how to read its result |
 | `scripts/worker_box.sh` | Everything the launchers share: arguments, the saved step, the copy, the sandbox and the patch check |
-| `scripts/registry.sh`, `templates/tiers` | Which models may run, with family, tier and effort |
+| `scripts/registry.sh`, `templates/tiers` | Which models and efforts each CLI may run, by tier |
+| `scripts/models_check.sh` | `fleet models --check`: the list against what the CLIs offer |
 | `scripts/config.sh` | `.fleet/config` and the critical paths |
-| `scripts/worker_quota.sh`, `quota.sh` | The check before a run, and `fleet quota` |
+| `scripts/worker_quota.sh`, `quota.sh` | The check before a run, and `fleet quota` with its ranking |
 | `scripts/handoff.sh` | Runs a saved step on another CLI |
 | `scripts/worktree.sh` | `fleet tree new` |
 | `scripts/project_setup.sh` | `init`, `update --project`, `uninstall --project` |

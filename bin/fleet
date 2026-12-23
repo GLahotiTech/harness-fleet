@@ -10,17 +10,17 @@ source "$engine/scripts/registry.sh"
 source "$engine/scripts/config.sh"
 
 usage_text='Usage:
-  fleet task <claude|codex|agy> <brief.md> [--read-only] [--sota]
-                [--tier <tier>] [--effort <low|medium|high>] [--model <name>]
-  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--strict]
-                [--tier <tier>] [--effort <low|medium|high>] [--model <name>]
-  fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota]
-                [--tier <tier>] [--effort <low|medium|high>] [--model <name>] [--] [focus text]
-  fleet critique <claude|codex|agy> <plan.md> [--sota]
-                [--tier <tier>] [--effort <low|medium|high>] [--model <name>]
-  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--sota]
-  fleet models
-  fleet quota
+  fleet task <claude|codex|agy> <brief.md> [--read-only] [--sota] [--low-quota]
+                [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>]
+  fleet review <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--low-quota] [--strict]
+                [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>]
+  fleet attack <claude|codex|agy> [--base <ref>] [--goal <text>] [--sota] [--low-quota]
+                [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>] [--] [focus text]
+  fleet critique <claude|codex|agy> <plan.md> [--sota] [--low-quota]
+                [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>]
+  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--sota] [--low-quota] [--effort xhigh]
+  fleet models [--check]
+  fleet quota [--orchestrator <claude|codex|agy|none>]
   fleet config critical <add|rm|ls> [<glob>]
   fleet tree new <name> [base]
   fleet doctor [--fix]
@@ -131,6 +131,7 @@ case "$command" in
         exec bash "$engine/install.sh" --uninstall
         ;;
     models)
+        if (( $# == 1 )) && [[ $1 == --check ]]; then exec "$engine/scripts/models_check.sh"; fi
         (( $# == 0 )) || fail "unexpected argument: $1"
         fail() { printf 'fleet: %s\n' "$1" >&2; exit 2; }
         if project_at "$PWD"; then
@@ -148,8 +149,9 @@ case "$command" in
         exec "$engine/scripts/handoff.sh" "$project_top" "$@"
         ;;
     quota)
-        (( $# == 0 )) || fail "unexpected argument: $1"
-        exec "$engine/scripts/quota.sh"
+        (( $# == 0 )) || [[ $# == 2 && $1 == --orchestrator && $2 == @(claude|codex|agy|none) ]] ||
+            fail "unexpected argument: $1"
+        exec "$engine/scripts/quota.sh" "${@:2}"
         ;;
     config)
         [[ ${1-} == critical && ${2-} == @(add|rm) && $# == 3 || ${1-} == critical && ${2-} == ls && $# == 2 ]] ||

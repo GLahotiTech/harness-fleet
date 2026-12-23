@@ -319,7 +319,7 @@ class CodexResult(ResultCase):
 class AgyResult(ResultCase):
     def test_success_prints_the_response(self):
         result = self.agy({"status": "SUCCESS", "response": "all done", "denied_actions": []})
-        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "all done\n", "agy.sh: model gemini-4-hydrogen-medium, tier general, effort medium\n"))
+        self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "all done\n", "agy.sh: model gemini-helium-medium, tier general, effort medium\n"))
         for extra in ({}, {"denied_actions": None}):
             result = self.agy({"status": "SUCCESS", "response": "ok", **extra})
             self.assertEqual((result.returncode, result.stdout), (0, "ok\n"), result.stderr)

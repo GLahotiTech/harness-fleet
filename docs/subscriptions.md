@@ -40,11 +40,11 @@ Name the reviewing model in every command, because your project can change the d
 | Work written by | Review | Strict review |
 | --- | --- | --- |
 | Gemini | `fleet review agy --model claude-sonnet-5-5` | `fleet review agy --model claude-opus-5-5 --strict` |
-| Claude | `fleet review agy --model gemini-4-hydrogen` | `fleet review agy --model gemini-4-neon --strict` |
+| Claude | `fleet review agy --model gemini-helium` | `fleet review agy --model gemini-4-neon --strict` |
 
 - Fleet adds the effort to these model names: `medium`, or `high` for a strict review.
 - Commit first. A review reads your branch against the default branch, or against `--base <ref>`.
-- A change to a [critical path](commands.md#strict-reviews) is always a strict review, so use the strict column. A strict review is one of two: run both commands of that column on the same commit. Fleet ends each by suggesting another CLI; with Antigravity only, run the other command instead.
+- A change to a [critical path](commands.md#strict-reviews) is always a strict review, so use the strict column. A critical change needs both families: run both commands of that column on the same commit. Fleet ends each by naming the ways to get another family.
 - `fleet init` may offer to install a second harness. You can say no.
 - The limits of one plan: one vendor and one login, so an outage or an account problem stops both families. There are [no Claude models](https://antigravity.google/docs/models) on the Free or Google AI Plus plans, or on a Google AI Pro trial.
 
@@ -54,7 +54,7 @@ Yes: commit the work and run `fleet review codex`. Codex reads the branch in a [
 
 ## What if one subscription reaches its limit?
 
-Run `fleet quota` to see what is left, then give the work to a subscription that still has room. `fleet handoff <cli>` repeats the last Fleet step of this checkout on a CLI other than the one that ran it, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
+Run `fleet quota` to see what is left and which subscription to use first. `fleet handoff <cli>` repeats the last Fleet step of this checkout on a CLI other than the one that ran it, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
 
 For a review, pick a model family that did not write the work. With Antigravity only, `fleet handoff` cannot change the model family. For a task, run your command again with `--model` naming a model of the other family. For a review, wait for the reset, because the other family is the one that wrote the work. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
 

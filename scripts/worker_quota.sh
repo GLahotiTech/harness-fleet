@@ -4,7 +4,7 @@
 # Usage: worker_quota.sh <agy|claude|codex> <binary> <min_percent> [model [family]]
 #
 # A run that starts on an empty quota dies half way and the task is done again, so the launchers
-# refuse to start unless every window that applies to the model has more than <min_percent> left.
+# refuse to start unless every window that applies to the model has at least <min_percent> left.
 # Windows (all read-only queries, no model call):
 #   agy     `agy usage --json`: the model group, by the model's family in the registry (gemini, else Claude
 #           and GPT); skip disabled windows
@@ -13,7 +13,7 @@
 #           CLAUDE_CODE_OAUTH_TOKEN in the environment selects the worker account.
 #
 # With --list (worker_quota.sh --list <tool> <binary>) it prints every window of the CLI instead, one per
-# line on stdout: name, percent left (a whole number or "unknown") and reset, separated by tabs. No window is
+# line on stdout: name, percent left (rounded down to one decimal, or "unknown") and reset, separated by tabs. No window is
 # filtered by model, and a CLI that runs out of time exits 5, not 4.
 #
 # Exit 0 for enough left, 3 for too little left, 4 if the quota could not be read, or 1 for wrong
@@ -73,8 +73,7 @@ if [[ "${1-}" == --list ]]; then
 fi
 (($# >= 3 && $# <= 5)) || usage
 tool=$1 binary=$2 minimum=$3 model=${4-} family=${5-}
-[[ "$tool" == @(agy|claude|codex) && "$minimum" =~ ^[0-9]{1,3}$ ]] || usage
-minimum=$((10#$minimum))
+[[ "$tool" == @(agy|claude|codex) && "$minimum" =~ ^[0-9]{1,3}(\.[0-9]+)?$ ]] || usage
 
 limit=${WORKER_QUOTA_SECONDS-}
 if [[ "$limit" =~ ^[0-9]{1,4}$ ]] && ((10#$limit >= 1 && 10#$limit <= 3600)); then
@@ -212,24 +211,25 @@ codex_windows() {
 "${tool}_windows"
 
 if ((listing)); then
-    jq -r '[.name, (.left | if type == "number" then round | tostring else "unknown" end),
+    jq -r '[.name, (.left | if type == "number" then . * 10 + 0.000001 | floor / 10 | tostring else "unknown" end),
             (.reset | if . == null or . == "" then "unknown" else tostring end)]
            | map(gsub("[[:cntrl:]]"; " ")) | @tsv' <<<"$windows" | grep . ||
         unreadable "no window found"
     exit 0
 fi
 
-# Round away float noise, so that a window exactly at the minimum counts as low. A low window refuses
+# Round away float noise, so that a window exactly at the minimum counts as enough. A low window refuses
 # the run even if another one could not be read.
-result=$(jq -rs --arg tool "$tool" --argjson minimum "$minimum" '
-    length as $count
+result=$(jq -rs --arg tool "$tool" --arg minimum "$minimum" '
+    ($minimum | tonumber) as $minimum
+    | length as $count
     | map(select(.left | type == "number") | .left |= (. * 1000000 | round) / 1000000)
     | length as $read
     | min_by(.left)
     | if $count == 0 then "4 \($tool) quota unreadable: no window applies"
-    elif $read < $count and (. == null or .left > $minimum)
+    elif $read < $count and (. == null or .left >= $minimum)
     then "4 \($tool) quota unreadable: a value is not a number"
-    else "\(if .left > $minimum then 0 else 3 end) \($tool) quota: \(.left | round)% left"
+    else "\(if .left >= $minimum then 0 else 3 end) \($tool) quota: \(.left * 10 + 0.000001 | floor / 10)% left"
           + " in the tightest window (\(.name)), resets "
           + (.reset | if . == null or . == "" then "unknown" else tostring end)
     end

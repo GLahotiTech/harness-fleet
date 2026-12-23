@@ -30,7 +30,7 @@ printf '%s\\n' "$3" >>"$FAKE_LOG/timeouts"
 exec /usr/bin/timeout "$@"
 """
 CONFIG = "# Settings\ncritical=src/auth/*\ncritical=*.lock\n"
-REFUSED = "second review needed"
+REFUSED = "needs strict reviews from two"
 
 
 class Config(unittest.TestCase):
@@ -111,11 +111,11 @@ class Config(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.argv(got, "--model"), self.argv(got, "--effort")), ("opus", "high"))
         self.assertIn("strict review (--strict)", result.stderr)
-        self.assertIn("run fleet review codex --strict", result.stderr)
+        self.assertIn("yet: fleet review codex --strict, fleet review agy --model gemini-4-neon --strict", result.stderr)
         result, got = self.launch("codex", "review", "--strict")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("tier expert, effort high", result.stderr)
-        self.assertIn("run fleet review claude --strict", result.stderr)
+        self.assertIn("yet: fleet review claude --strict, fleet review agy --model gemini-4-neon --strict", result.stderr)
 
     def test_a_critical_path_in_a_nested_directory_makes_the_review_strict(self):
         self.change("src/auth/deep/er/b.py")
@@ -173,7 +173,7 @@ class Config(unittest.TestCase):
         result, got = self.launch("agy", "review")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.argv(got, "--model"), "gemini-4-neon-high")
-        for model, message in (("gemini-pro-orchestrator-neon", "has effort unknown"), ("gemini-4-neon-medium", "has effort medium")):
+        for model, message in (("gemini-pro-orchestrator-neon", "Unknown or disallowed"), ("gemini-4-neon-medium", "gemini-4-neon-medium is lower")):
             with self.subTest(model=model):
                 result, got = self.launch("agy", "review", AGY_MODEL=model)
                 self.assertEqual(result.returncode, 2)

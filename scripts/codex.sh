@@ -17,10 +17,10 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>] [--] [focus text]'
+  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--low-quota] [--strict] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>] [--] [focus text]'
     exit "$status"
 }
 
@@ -111,21 +111,16 @@ box+=(
     --setenv CODEX_HOME "$HOME/.codex"
 )
 
+# With `review -`, Codex reviews with our prompt, which tells it that it is a worker and adds the project's rules.
 args=(-)
+[[ "$mode" != review ]] || args=(review -)
 if [[ "$mode" == task ]]; then
-    input=$brief
+    read_task_prompt
 else
     read_review_prompt
-    if [[ "$mode" == review && -z "$goal" && -z "$rules" ]]; then
-        # No project rules and no goal: Codex's own review prompt does the job.
-        args=(review --base "$base")
-        input=/dev/null
-    else
-        [[ "$mode" != review ]] || args=(review -)
-        input=$run/prompt
-        printf '%s' "$prompt" >"$input"
-    fi
 fi
+input=$run/prompt
+printf '%s' "$prompt" >"$input"
 
 status=0
 run_worker_box "$timeout_spec" "$codex_bin" exec \

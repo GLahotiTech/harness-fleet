@@ -289,9 +289,9 @@ class UpdateTests(tps.Base):
         self.assertNotIn("command(fleet", self.run_new("update", "--project").stdout)
 
     def test_edited_tiers_file_is_kept_and_uninstall_leaves_nothing_else(self):
-        (self.repo / TIERS).write_text("claude newmodel claude general - default\n")
+        (self.repo / TIERS).write_text("[claude]\ngeneral = newmodel\n")
         self.update()
-        self.assertEqual((self.repo / TIERS).read_text(), "claude newmodel claude general - default\n")
+        self.assertEqual((self.repo / TIERS).read_text(), "[claude]\ngeneral = newmodel\n")
         r = self.ok("uninstall", "--project", cwd=self.repo)
         self.assertIn(f"kept: {TIERS}", r.stdout)
         left = [p for p in tps.snapshot(self.repo) if not p.startswith(".git")]

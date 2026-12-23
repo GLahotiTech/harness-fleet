@@ -1,6 +1,9 @@
 # Shared helpers, only sourced: the project of a checkout (project_at sets project_top, common_dir and
 # main, the primary checkout), its default branch, files read from a commit, and the vendor CLIs (where
 # they are, how to install them, their login check). project_blob needs a fail function.
+# Percent that a quota window must have left for a run to start (worker_box.sh) or be ranked (quota.sh).
+quota_minimum=3.5
+
 unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 project_at() {
