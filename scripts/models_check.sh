@@ -24,7 +24,7 @@ offered() {
     if [[ $cli == agy ]]; then
         sed -nE 's/^([A-Za-z0-9._-]+)-(low|medium|high|xhigh)([[:space:]].*)?$/\1 \2/p' <<<"$text"
     else
-        jq -r '.models[] | .slug as $slug | .supported_reasoning_levels[].effort | "\($slug) \(.)"' <<<"$text" 2>/dev/null
+        jq -r '.models[] | .slug as $slug | (.supported_reasoning_levels // [])[].effort | "\($slug) \(.)"' <<<"$text" 2>/dev/null
     fi | grep .
 }
 

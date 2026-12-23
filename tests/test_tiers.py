@@ -383,7 +383,7 @@ class Tiers(unittest.TestCase):
             return result.returncode, result.stdout.splitlines()
 
         efforts = [{"effort": e} for e in ("low", "medium", "high", "xhigh")]
-        models = [{"slug": m, "supported_reasoning_levels": efforts} for m in (*RANKS["codex"], "gpt-new")]
+        models = [{"slug": m, "supported_reasoning_levels": efforts} for m in (*RANKS["codex"], "gpt-new")] + [{"slug": "gpt-plain", "supported_reasoning_levels": None}]
         agy = [m for m in RANKS["agy"]] + ["gemini-helium-xhigh", "gemini-4-neon-xhigh", "gemini-pro-orchestrator"]
         (self.bin / "codex").write_text(f"#!/bin/sh\n[ \"$*\" = 'debug models' ] && echo '{json.dumps({'models': models})}'\n")
         (self.bin / "agy").write_text("#!/bin/sh\necho Fetching >&2\nprintf '%s\\tName\\n' " + " ".join(agy) + "\n")
@@ -444,6 +444,7 @@ class Tiers(unittest.TestCase):
             ("[codex]\ngeneral = a:max\n", 2, "unknown effort"),
             ("[codex]\ngeneral = a:\n", 2, "no efforts"),
             ("[codex]\ngeneral = a:low,,high\n", 2, "invalid efforts"),
+            ("[codex]\ngeneral = a:h*\n", 2, "invalid efforts"),
             ("[codex]\ngeneral = a:low,low\n", 2, "given twice"),
             ("[codex]\nefforts =\n", 2, "no efforts"),
             ("[codex]\nefforts = low\n", 2, "only to the tiers of its own section"),
@@ -486,6 +487,13 @@ class Tiers(unittest.TestCase):
         status, stderr, started, _, _ = self.launch("claude", "review")
         self.assertEqual(status, 2)
         self.assertIn("No default branch", stderr)
+        # The primary checkout counts too, not only the worktree.
+        (self.repo / ".fleet").mkdir()
+        (self.repo / ".fleet/tiers").write_text("")
+        status, stderr, started, _, _ = self.launch("claude", "task", "--read-only")
+        self.assertEqual((status, started), (2, False), stderr)
+        self.assertIn("no default branch to read them from", stderr)
+        (self.repo / ".fleet/tiers").unlink()
         (self.tree / ".fleet").mkdir()
         (self.tree / ".fleet/config").write_text("")
         status, stderr, started, _, _ = self.launch("claude", "review", "--base", "work")

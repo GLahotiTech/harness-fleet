@@ -85,6 +85,8 @@ registry_parse() {
                 model=${item%%:*} efforts=$base
                 if [[ $item == *:* ]]; then
                     efforts=${item#*:}
+                    # Plain words only: the lists are split without quotes below.
+                    [[ $efforts != *[!a-z,]* ]] || fail "$label line $n: invalid efforts: $(printf %q "$item")"
                     [[ $efforts != *,,* && $efforts != ,* && $efforts != *, ]] || fail "$label line $n: invalid efforts: $item"
                     efforts=${efforts//,/ }
                 fi
@@ -128,7 +130,7 @@ registry_parse() {
 }
 
 # registry_load [<main> <dir>...]: the shipped list, and with <main> the project's lines from the default
-# branch. The directories (the checkout and its worktree) tell whether the project has Fleet files.
+# branch. All the directories tell whether the project has Fleet files.
 registry_load() {
     local text d
     reg_ref=
@@ -136,7 +138,6 @@ registry_load() {
     text=$(<"$registry_file") || fail "Could not read $registry_file"
     registry_parse "$text" "Fleet's tiers" shipped
     if (( $# )); then
-        shift
         if reg_ref=$(default_branch); then
             project_blob "$reg_ref" .fleet/tiers "Project tiers" "the default branch"
             (( ! blob_found )) || registry_parse "$blob" ".fleet/tiers" project
