@@ -94,7 +94,7 @@ More: [install, update and remove](docs/install.md), [what `fleet init` changes]
 - The agent can read its own CLI login, and it uses your network. It could send data out or reach services on your computer. Use Fleet only for repositories and tasks you trust.
 - A patch that Fleet accepts lands uncommitted in your worktree. Fleet checks its paths and file types, not whether the code is right. Read it before you run it.
 
-**Your own agent** gets the [edit guard](docs/project-setup.md#the-edit-guard), not the sandbox. Once Claude Code and Codex trust the project, the guard stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. It does not see shell commands.
+**Your own agent** gets the [edit guard](docs/project-setup.md#the-edit-guard), not the sandbox. In all three harnesses it stops edit tools from changing your main checkout (except ignored notes in `.trees/`) or secret-looking files. Claude Code and Codex must trust the project first. It does not see shell commands.
 
 [What a worker can see and do](docs/safety.md).
 
