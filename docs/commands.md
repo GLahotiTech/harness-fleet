@@ -164,7 +164,7 @@ Fleet never picks a harness from it. You or your agent do, because a review also
 
 A run saves its step once its place, options and model are accepted: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI. `--model <name>` names the model, which must be of the same tier.
 
-- In `agy` a step can move between the Gemini and Claude models: `fleet handoff agy --model claude-sonnet-5-5`. The CLI that ran the step is refused without `--model`, or when the model is of the family that ran it. No Claude model is listed at the Entry tier, so an Entry step cannot move this way.
+- In `agy` a step can move between the Gemini and Claude models: `fleet handoff agy --model claude-sonnet-5-5`. The CLI that ran the step is refused without `--model`, or when the model is of the family that ran it. Fleet lists no Claude model for `agy` at the Entry and SOTA tiers, so those steps cannot move this way.
 - It starts from the beginning and does not continue a half-done run.
 - The brief is the saved text, even if the file changed. You are told when `HEAD` has moved.
 - A strict review stays strict, and a read-only task stays read-only. `sota` needs `--sota` again, and `xhigh` becomes high unless you add `--effort xhigh`. `--low-quota` is not saved.

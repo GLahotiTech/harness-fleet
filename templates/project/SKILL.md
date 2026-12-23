@@ -42,7 +42,7 @@ fleet task <claude|codex|agy> <brief.md> [--read-only]
 fleet models [--check]                        # the only models and efforts that run; --check compares them with the CLIs
 fleet quota                                   # the limits left on each CLI, and which to use first; no model is called
 fleet config critical <add|rm|ls> [<glob>]     # paths that need a strict review, in .fleet/config
-fleet handoff <claude|codex|agy> [--from <cli>] [--model <name>] [--sota] [--effort xhigh] [--low-quota]  # run the saved step of the last run on another CLI
+fleet handoff <claude|codex|agy> [--from <cli>] [--model <name>] [--sota] [--effort xhigh] [--low-quota]  # run the saved step of the last run on another CLI, or agy's other model family
 fleet doctor
 ```
 

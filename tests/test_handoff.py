@@ -357,6 +357,14 @@ class Handoff(unittest.TestCase):
                 result, got = self.handoff(cli, "--from", cli, "--model", model)
                 self.assertEqual((result.returncode, got), (2, {}))
                 self.assertIn("another CLI", result.stderr)
+                path = self.step_dir() / f"{cli}.json"
+                good = json.loads(path.read_text())
+                for change, message in (({"family": "gemini"}, "is not valid"), ({}, "another CLI")):
+                    step = {key: value for key, value in good.items() if key != "family"} | change
+                    path.write_text(json.dumps(step))
+                    result, got = self.handoff(cli, "--from", cli, "--model", model)
+                    self.assertEqual((result.returncode, got), (2, {}))
+                    self.assertIn(message, result.stderr)
 
     def test_a_step_without_a_family_moves_only_to_another_cli(self):
         self.launch("agy", "review", FAKE_QUOTA_LOW="1")
@@ -408,7 +416,7 @@ class Handoff(unittest.TestCase):
         path = self.step_dir() / "claude.json"
         good = json.loads(path.read_text())
         for key, value in (("tier", "$(touch pwned)"), ("base", "-x"), ("mode", "task"), ("cli", "bash"),
-                           ("head", "abc"), ("effort_chosen", "yes"), ("family", "$(x)"), ("family", None)):
+                           ("head", "abc"), ("effort_chosen", "yes"), ("family", "$(x)"), ("family", None), ("family", "gemini")):
             with self.subTest(key=key):
                 path.write_text(json.dumps(good | {key: value}))
                 result, got = self.handoff("codex", "--from", "claude")

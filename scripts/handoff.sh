@@ -48,7 +48,8 @@ valid='
   type == "object" and .version == 1
   and (.run_id | type == "string" and test("^[0-9]{19}-[0-9]+-[0-9]+$"))
   and (.cli | IN("claude", "codex", "agy"))
-  and ((has("family") | not) or (.family | IN("claude", "gpt", "gemini")))
+  and ((has("family") | not) or .family == {claude: "claude", codex: "gpt"}[.cli]
+       or (.cli == "agy" and (.family | IN("claude", "gpt", "gemini"))))
   and (.mode | IN("task", "critique", "review", "adversarial"))
   and (.read_only | type == "boolean") and (.strict | type == "boolean") and (.effort_chosen | type == "boolean")
   and (.tier | IN("entry", "general", "expert", "sota"))
@@ -89,10 +90,11 @@ mapfile -d '' -t f < <(jq -j '[.cli, .mode, (.read_only | tostring), (.strict | 
 step_cli=${f[0]} mode=${f[1]} read_only=${f[2]} strict=${f[3]} tier=${f[4]} effort=${f[5]}
 chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]} family=${f[13]}
 
-# The same CLI only with a model of another family, which has its own quota. The launcher checks the name.
+# The same CLI only for agy, with a model of another family, which has its own quota. The launcher checks the name.
 if [[ $target == "$step_cli" ]]; then
     ran="the step ran on $step_cli${family:+ with a $family model} already: hand it to another CLI"
-    [[ $target != agy ]] || ran+=', or name a model of another family with --model'
+    [[ $target == agy ]] || fail "$ran"
+    ran+=', or name a model of another family with --model'
     [[ -n $model ]] || fail "$ran"
     [[ -n $family ]] || fail "the step does not say which model family ran it: run the command again with --model $model"
     new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
