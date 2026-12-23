@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# fleet handoff <cli> [--from <cli>] [--sota]: run the saved step of the newest run (or of one CLI) on
+# fleet handoff <cli> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]: run the saved step of the newest run (or of one CLI) on
 # another CLI at the same tier. The step is data from disk: every field is checked, nothing is run
 # from it, and the launcher arguments are built as an array. Saving the step: scripts/worker_box.sh.
 set -euo pipefail
@@ -8,7 +8,7 @@ script=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${script%/*/*}
 
 fail() {
-    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--sota]}" >&2
+    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]}" >&2
     exit 2
 }
 
@@ -16,10 +16,16 @@ fail() {
 top=$1 target=$2
 shift 2
 [[ $target == @(claude|codex|agy) ]] || fail "unknown CLI: $target"
-from= sota=0
+from= sota=0 xhigh=0 low_quota=0
 while (( $# )); do
     case $1 in
         --sota) sota=1; shift ;;
+        --low-quota) low_quota=1; shift ;;
+        --effort)
+            [[ $# -ge 2 && $2 == xhigh ]] || fail 'handoff keeps the effort of the step; only --effort xhigh can be given'
+            xhigh=1
+            shift 2
+            ;;
         --from)
             [[ $# -ge 2 && $2 == @(claude|codex|agy) ]] || fail '--from needs claude, codex or agy'
             from=$2
@@ -38,7 +44,7 @@ valid='
   and (.mode | IN("task", "critique", "review", "adversarial"))
   and (.read_only | type == "boolean") and (.strict | type == "boolean") and (.effort_chosen | type == "boolean")
   and (.tier | IN("entry", "general", "expert", "sota"))
-  and (.effort | IN("low", "medium", "high", "unknown"))
+  and (.effort | IN("low", "medium", "high", "xhigh"))
   and (.head | hex)
   and (.goal | type == "string") and (.focus | type == "string")
   and (.brief == null or (.brief | type == "string" and length <= 1048576))
@@ -46,7 +52,6 @@ valid='
   and ((.mode | IN("task", "critique")) == (.brief != null))
   and ((.mode | IN("review", "adversarial")) == (.base != null))
   and (.read_only or .mode == "task") and (.strict == false or .mode == "review")
-  and (.effort_chosen == false or (.effort | IN("low", "medium", "high")))
   and (.end == null or (.end | type == "object" and (.how | IN("finished", "failed", "refused", "signal"))
        and (.reason | IN("", "quota", "login", "other"))))'
 
@@ -108,8 +113,17 @@ case $mode in
         ;;
 esac
 args+=(--tier "$tier")
-[[ $chosen == false ]] || args+=(--effort "$effort")
+if (( xhigh )); then
+    args+=(--effort xhigh)
+elif [[ $effort == xhigh ]]; then
+    # Like SOTA, xhigh needs an explicit yes each time.
+    printf 'fleet: the step ran at xhigh effort; this run uses high (pass --effort xhigh to keep it)\n' >&2
+    args+=(--effort high)
+elif [[ $chosen == true ]]; then
+    args+=(--effort "$effort")
+fi
 (( ! sota )) || args+=(--sota)
+(( ! low_quota )) || args+=(--low-quota)
 [[ $mode != adversarial ]] || args+=(-- ${focus:+"$focus"})
 # The new run saves its own step, so that it can be handed on.
 # In the background, so that a signal sent only to this script reaches the run; set -m keeps SIGINT

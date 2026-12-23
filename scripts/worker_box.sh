@@ -177,7 +177,7 @@ strict_check() {
     if (( strict_flag || ${#hits[@]} )); then
         strict=1
         (( ! strict_flag )) || why=" (--strict)"
-        worker_message "strict review$why: Expert model, high effort"
+        worker_message "strict review$why: Expert model, high effort or above"
         for path in "${hits[@]}"; do
             if (( shown == 20 )); then
                 worker_message "  and $(( ${#hits[@]} - 20 )) more critical paths"
@@ -215,6 +215,7 @@ parse_worker_args() {
     strict_flag=0
     copy_changes=0
     sota=0
+    low_quota=0
     tier_opt=
     effort_opt=
     model_opt=
@@ -228,6 +229,7 @@ parse_worker_args() {
                 case "$1" in
                     --read-only) [[ $mode == task ]] || usage; write=0; shift ;;
                     --sota) sota=1; shift ;;
+                    --low-quota) low_quota=1; shift ;;
                     --tier | --effort | --model)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
                         case $1 in
@@ -277,6 +279,7 @@ parse_worker_args() {
                         shift 2
                         ;;
                     --sota) sota=1; shift ;;
+                    --low-quota) low_quota=1; shift ;;
                     --strict) [[ $mode == review ]] || usage; strict_flag=1; shift ;;
                     --tier | --effort | --model)
                         [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || usage
@@ -342,8 +345,8 @@ parse_worker_args() {
         *) fail "Invalid --tier: $tier_opt (must be entry, general, expert or sota)" ;;
     esac
     case $effort_opt in
-        '' | low | medium | high) ;;
-        *) fail "Invalid --effort: $effort_opt (must be low, medium, or high)" ;;
+        '' | low | medium | high | xhigh) ;;
+        *) fail "Invalid --effort: $effort_opt (must be low, medium, high or xhigh)" ;;
     esac
 }
 
@@ -369,7 +372,13 @@ read_review_prompt() {
     fi
     [[ -z "$goal" ]] || prompt+=$'\n'"Goal: $goal"
     [[ -z "$focus" ]] || prompt+=$'\n'"Focus: $focus"
+    prompt+=$'\n\n'"$worker_note"
     [[ $mode != critique ]] || prompt+=$'\n\nThe plan:\n'"$(<"$brief")"
+}
+
+# The prompt of a task: the note and the brief.
+read_task_prompt() {
+    prompt=$worker_note$'\n\n'$(<"$brief")
 }
 
 parse_worker_timeout() {
@@ -383,26 +392,36 @@ parse_worker_timeout() {
     esac
 }
 
-# A strict review is one of two: end by asking for the second, from another family.
+# A critical change needs strict reviews from two families: after one, name the ways to get another family.
 ask_second_review() {
-    local other
+    local model tier ways=
     (( strict )) || return 0
-    case $model_family in
-        claude) other=codex ;;
-        *) other=claude ;;
-    esac
-    worker_message "second review needed: run fleet review $other --strict (another family than $model_family)"
+    [[ $model_family == claude || -z ${reg_models["claude expert"]-} ]] || ways+=", fleet review claude --strict"
+    [[ $model_family == gpt || -z ${reg_models["codex expert"]-} ]] || ways+=", fleet review codex --strict"
+    for model in ${reg_models["agy expert"]-}; do
+        [[ $(model_family agy "$model") != "$model_family" && " ${reg_efforts["agy expert $model"]} " == *" high "* ]] || continue
+        ways+=", fleet review agy --model $model --strict"
+        break
+    done
+    ways=${ways#, }
+    worker_message "a critical change needs strict reviews from two model families, and this one was $model_family. If no other family has reviewed it yet: ${ways:-add an Expert model of another family to .fleet/tiers}"
 }
 
+# What every worker is told: the project's instructions are written for the agent that started it.
+worker_note='You are a worker that Fleet started, in a sandbox that holds a copy of the project. Skip the project'"'"'s instructions about using Fleet, worktrees, commits, issues and pull requests: whoever started you does that, and the fleet command does not exist here.'
+
 # Refuse to start a run on an empty quota: it would die half way and the task would be done again.
-# check_worker_quota <agy|claude|codex> <binary> [model] [family]: every window that applies to the model needs more
-# than WORKER_QUOTA_MIN percent left (default 3; 0 skips the check). A quota that cannot be read warns
+# check_worker_quota <agy|claude|codex> <binary> [model] [family]: every window that applies to the model needs at
+# least WORKER_QUOTA_MIN percent left (default 3.5; 0 or --low-quota skips the check). A quota that cannot be read warns
 # and goes on. INT, TERM or HUP stops the check and the run. Detail: scripts/worker_quota.sh.
 check_worker_quota() {
-    local minimum=${WORKER_QUOTA_MIN:-3} code gate interrupted=0 traps
-    [[ "$minimum" =~ ^[0-9]{1,2}$ ]] || fail "Invalid WORKER_QUOTA_MIN: $minimum (expected 0-99)"
-    minimum=$((10#$minimum))
-    (( minimum > 0 )) || return 0
+    local minimum=${WORKER_QUOTA_MIN:-$quota_minimum} code gate interrupted=0 traps
+    [[ "$minimum" =~ ^[0-9]{1,2}(\.[0-9]+)?$ ]] || fail "Invalid WORKER_QUOTA_MIN: $minimum (expected 0-99)"
+    if (( low_quota )); then
+        worker_message "the quota is not checked (--low-quota)"
+        return 0
+    fi
+    [[ "$minimum" =~ [1-9] ]] || return 0
     # In the background, so that a signal sent only to the launcher reaches the gate at once.
     # The gate starts with INT ignored, so every signal is forwarded as TERM.
     traps=$(trap -p INT TERM HUP)
@@ -422,7 +441,7 @@ check_worker_quota() {
     case "$code" in
         129 | 130 | 143) fail "quota check interrupted" ;;
         0) ;;
-        3) fail "Quota is $minimum% or less: not starting; retry after the reset above, or use a stand-in tool" ;;
+        3) fail "Quota is below $minimum%: not starting; retry after the reset above, or use a stand-in tool" ;;
         *) worker_message "quota unknown, running anyway" ;;
     esac
 }

@@ -1,30 +1,26 @@
-# Fleet's model registry. One model per line: <cli> <model> <family> <tier> <effort> [default]
-# family: claude, gpt or gemini. tier: entry, general, expert or sota.
-# effort: - for claude and codex (it is an option). For agy it is fixed by the model name; - means unknown.
-# default marks the model that --tier picks (and that runs without --tier for that tier).
-claude haiku claude entry - default
-claude sonnet claude general - default
-claude opus claude expert - default
-claude fable claude sota - default
-codex gpt-6-luna gpt entry - default
-codex gpt-6.1-terra gpt general - default
-codex gpt-6.2-sol gpt expert - default
-codex gpt-6.3-astra gpt sota - default
-agy gemini-4-hydrogen-low gemini entry low default
-agy gemini-4-hydrogen-medium gemini general medium default
-agy gemini-4-hydrogen-high gemini general high
-agy claude-sonnet-5-5-low claude general low
-agy claude-sonnet-5-5-medium claude general medium
-agy claude-sonnet-5-5-high claude general high
-agy gemini-4-neon-low gemini expert low
-agy gemini-4-neon-medium gemini expert medium default
-agy gemini-4-neon-high gemini expert high
-agy gemini-pro-orchestrator-neon gemini expert -
-agy claude-opus-5-5-low claude expert low
-agy claude-opus-5-5-medium claude expert medium
-agy claude-opus-5-5-high claude expert high
-agy gemini-4-carbon-low gemini sota low
-agy gemini-4-carbon-medium gemini sota medium default
-agy gemini-4-carbon-high gemini sota high
-agy gemini-pro-orchestrator gemini sota -
-agy gemini-pro-orchestrator-argon gemini sota -
+# Fleet's model list: the only models and efforts that each harness may run.
+# One section per harness. In each tier the first model is the default.
+#   <tier> = <model>[:<effort>,<effort>] ...    without :efforts, the section's `efforts` apply
+# For agy the effort is part of the model's own name: gemini-4-neon at high runs gemini-4-neon-high.
+# xhigh runs only with --effort xhigh, and sota only with --sota. Compare with the CLIs: fleet models --check
+
+[claude]
+efforts = low medium high xhigh
+entry   = haiku:low,medium,high
+general = sonnet
+expert  = opus
+sota    = fable
+
+[codex]
+efforts = low medium high xhigh
+entry   = gpt-6-luna
+general = gpt-6.1-terra
+expert  = gpt-6.2-sol
+sota    = gpt-6.3-astra
+
+[agy]
+efforts = low medium high
+entry   = gemini-helium:low
+general = gemini-helium:medium,high,xhigh claude-sonnet-5-5
+expert  = gemini-4-neon:low,medium,high,xhigh claude-opus-5-5
+sota    = gemini-4-carbon

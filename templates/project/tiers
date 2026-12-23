@@ -1,8 +1,12 @@
-# This project's changes to Fleet's model registry. Run `fleet models` to see the result.
+# The models and efforts that each harness may run in this project. Run `fleet models` to see the result.
 # Fleet reads this file from the default branch's last commit, so a change counts once it is merged.
-# One model per line: <cli> <model> <family> <tier> <effort> [default]
-#   cli: claude, codex or agy.  family: claude, gpt or gemini.  tier: entry, general, expert or sota.
-#   effort: - for claude and codex. For agy it is low, medium or high, from the model name; - if unknown.
-#   default: this model is what --tier picks for its tier.
-# A line for a model Fleet already knows replaces Fleet's line. To switch a model off: <cli> <model> off
-# Names use letters, digits, . _ and - only.
+# A line replaces Fleet's whole list for that harness and tier. What you leave out stays as Fleet ships it.
+#
+#   [agy]
+#   general = claude-sonnet-5-5 gemini-helium:medium,high
+#   sota    =
+#
+# Sections: [claude], [codex], [agy].  Tiers: entry, general, expert, sota. An empty tier has no models.
+# The first model is the default of its tier. After a colon: the efforts it may use (low, medium, high, xhigh).
+# Without a colon: the efforts of an `efforts = low medium high` line in the same section, else Fleet's.
+# xhigh runs only with --effort xhigh. For agy, write the name without its effort: gemini-4-neon, not gemini-4-neon-high.

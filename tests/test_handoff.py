@@ -315,6 +315,22 @@ class Handoff(unittest.TestCase):
         result, got = self.handoff("codex", "--sota")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_xhigh_and_low_quota_are_not_handed_on(self):
+        self.launch("claude", "review", "--tier", "expert", "--effort", "xhigh", "--low-quota")
+        self.assertEqual(self.step("claude")["effort"], "xhigh")
+        self.assertNotIn("quota", json.dumps({**self.step("claude"), "end": None}))
+        result, _ = self.handoff("codex", "--from", "claude", FAKE_QUOTA_LOW="1")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("this run uses high (pass --effort xhigh to keep it)", result.stderr)
+        self.assertEqual(self.step("codex")["effort"], "high")
+        result, _ = self.handoff("codex", "--from", "claude", "--effort", "xhigh", "--low-quota", FAKE_QUOTA_LOW="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("tier expert, effort xhigh", result.stderr)
+        self.assertIn("the quota is not checked", result.stderr)
+        result, _ = self.handoff("codex", "--from", "claude", "--effort", "low")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("only --effort xhigh", result.stderr)
+
     def test_from_picks_the_step_of_that_cli_and_head_moving_is_said(self):
         self.launch("claude", "review", "--goal", "from claude", FAKE_QUOTA_LOW="1")
         self.launch("codex", "review", "--goal", "from codex", FAKE_QUOTA_LOW="1")

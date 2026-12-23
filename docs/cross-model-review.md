@@ -21,11 +21,11 @@ Count the **model family**, not the tool. Antigravity runs Gemini and Claude mod
 
 | Written by | Reviewers of another family |
 | --- | --- |
-| Claude, in Claude Code or Antigravity | `fleet review codex`, or `fleet review agy --model gemini-4-hydrogen` |
-| GPT, in Codex | `fleet review claude`, `fleet review agy --model claude-sonnet-5-5`, or `fleet review agy --model gemini-4-hydrogen` |
+| Claude, in Claude Code or Antigravity | `fleet review codex`, or `fleet review agy --model gemini-helium` |
+| GPT, in Codex | `fleet review claude`, `fleet review agy --model claude-sonnet-5-5`, or `fleet review agy --model gemini-helium` |
 | Gemini, in Antigravity | `fleet review claude`, `fleet review codex`, or `fleet review agy --model claude-sonnet-5-5` |
 
-Among these, prefer one with quota left (`fleet quota`). The model names are those Fleet ships with; `fleet models` shows the list in your project, which may differ.
+Among these, take the first in the ranking of `fleet quota`. The model names are those Fleet ships with; `fleet models` shows the list in your project, which may differ.
 
 ## With Antigravity alone
 
@@ -35,12 +35,12 @@ Name the reviewer's model in both directions.
 
 ```bash
 fleet review agy --model claude-sonnet-5-5    # Gemini wrote it
-fleet review agy --model gemini-4-hydrogen    # Claude wrote it
+fleet review agy --model gemini-helium        # Claude wrote it
 ```
 
 `--effort` works as with the other CLIs: Fleet adds it to the name, so `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`, and without it the effort is medium, or high for a strict review. [Full names work too](commands.md#models-tiers-and-effort).
 
-Without `--model`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the two strict reviews:
+Without `--model`, Fleet's list picks a Gemini model, also with `--tier` or `--effort`, but a project's [own list](commands.md#change-the-model-list) can change that. So name the model every time. For [critical paths](commands.md#strict-reviews), or with `--strict`, a review needs an Expert model at high effort, and each of these commands is one of the strict reviews:
 
 ```bash
 fleet review agy --model claude-opus-5-5 --effort high --strict
@@ -85,7 +85,7 @@ For paths where a mistake is expensive, such as login or payments, ask for [stri
 
 1. Check each finding against the code. Reviewers can be wrong.
 2. Fix what is confirmed, run your tests and commit.
-3. Review again if the fix was not small. Set a limit: this project stops after three rounds.
+3. Review again if the fix was not small. Set a limit: this project allows two more rounds after the first review of a fix, and then a person decides.
 
 ## Teach the reviewer your rules
 

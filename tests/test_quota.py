@@ -136,11 +136,11 @@ class GateReaders(QuotaCase):
             self.gate("agy", emit(reply), model="claude-opus-5-5-low", family="claude"), 0, "90% left"
         )
 
-    def test_equality_is_low_despite_float_noise(self):
-        for fraction, minimum in ((0.03, 3), (0.07, 7)):
+    def test_equality_is_enough_despite_float_noise(self):
+        for fraction, minimum in ((0.03, 3), (0.07, 7), (0.035, 3.5)):
             reply = emit(agy_reply(bucket(fraction)))
-            self.assert_gate(self.gate("agy", reply, minimum), 3, f"{minimum}% left")
-        self.assert_gate(self.gate("agy", emit(agy_reply(bucket(0.031)))), 0, "3% left")
+            self.assert_gate(self.gate("agy", reply, minimum), 0, f"{minimum}% left")
+        self.assert_gate(self.gate("agy", emit(agy_reply(bucket(0.0346))), 3.5), 3, "quota: 3.5% left")
 
     def test_claude_applies_only_the_requested_family(self):
         text = (
@@ -310,7 +310,7 @@ class GateReaders(QuotaCase):
             self.env.pop("LC_ALL", None)
             if locale:
                 self.env["LC_ALL"] = locale
-            self.assert_gate(self.gate("agy", record), 0, "quota: 31% left")
+            self.assert_gate(self.gate("agy", record), 0, "quota: 30.5% left")
             self.assertEqual(seen.read_text().strip(), locale or "unset")
         if not comma:
             self.skipTest("no comma-decimal locale available; only C.UTF-8 and unset were checked")
@@ -343,7 +343,7 @@ class GateInLaunchers(QuotaCase):
     def setUp(self):
         super().setUp()
         self.prepare_worker()
-        self.env["WORKER_QUOTA_MIN"] = "3"
+        del self.env["WORKER_QUOTA_MIN"]
 
     def quota_cli(self, tool, body):
         self.fake(body, path=(self.bin / tool).resolve())
@@ -357,7 +357,7 @@ class GateInLaunchers(QuotaCase):
         }
 
     def test_enough_low_and_unknown(self):
-        for left, code, text in ((50, 0, "50% left"), (3, 2, "3% left"), (None, 0, "unreadable")):
+        for left, code, text in ((50, 0, "50% left"), (3.4, 2, "below 3.5%"), (3.5, 0, "3.5% left"), (None, 0, "unreadable")):
             for tool, body in self.replies(left or 0).items():
                 with self.subTest(tool=tool, left=left):
                     self.quota_cli(tool, body if left is not None else "exit 1\n")
@@ -372,6 +372,13 @@ class GateInLaunchers(QuotaCase):
         self.env["WORKER_QUOTA_MIN"] = "0"
         self.quota_cli("agy", "exit 1\n")
         self.script("agy.sh", "review", self.tree)
+        self.assertEqual(self.recorded(), [])
+
+    def test_low_quota_option_skips_the_check(self):
+        self.quota_cli("claude", "exit 1\n")
+        for mode, *rest in (("review",), ("task", self.brief)):
+            result = self.script("claude.sh", mode, self.tree, *rest, "--low-quota")
+            self.assertIn("the quota is not checked (--low-quota)", result.stderr)
         self.assertEqual(self.recorded(), [])
 
     def test_signal_to_the_launcher_stops_the_check_and_the_run(self):
@@ -453,6 +460,8 @@ class FleetQuota(QuotaCase):
     def setUp(self):
         super().setUp()
         self.env.update(FLEET_LOGIN_TIMEOUT="1", CLAUDE_BIN="/nonexistent", CODEX_BIN="/nonexistent", AGY_BIN="/nonexistent")
+        for name in ("CLAUDECODE", "CODEX_THREAD_ID", "ANTIGRAVITY_AGENT"):
+            self.env.pop(name, None)
         self.tokens = self.scratch / "tokens"
 
     def cli(self, tool, status, usage):
@@ -497,10 +506,67 @@ class FleetQuota(QuotaCase):
                 "Current week (Opus) 1% left resets Monday Expert",
                 "codex: logged out",
                 "agy: timed out",
+                "",
+                "Use first (weekly percent left per hour until the reset; the review still needs another model family):",
+                "1. claude (not Opus) 0.3",
+                "not ranked: claude Opus, below 3.5%",
             ],
         )
         self.assertLess(result.seconds, 10)
         self.assert_clean()
+
+    def ranking(self, *args, **env):
+        result = subprocess.run([self.setup / "bin/fleet", "quota", *args], cwd=self.repo, env=self.env | env,
+                                text=True, capture_output=True, timeout=40)
+        self.assertEqual((result.returncode, result.stderr), (0, ""))
+        lines = self.lines(result)
+        return lines[lines.index("") + 2:]
+
+    def at(self, hours):
+        return int(time.time() + hours * 3600)
+
+    def test_quota_that_expires_first_ranks_first(self):
+        # As claude prints it, in a zone that is not the computer's, with a comma that date does not take.
+        when = time.strftime("%b %-d, %-I:%M%p (UTC)", time.gmtime(self.at(12))).replace("AM", "am").replace("PM", "pm")
+        self.cli("claude", "exit 0", emit(
+            f"Current session: 10% used · resets 5pm\nCurrent week (all models): 58% used · resets {when}\n"
+            f"Current week (Opus): 88% used · resets {when}\nCurrent week (Fable): 0% used · resets {when}"))
+        reply = codex_reply(0)
+        reply["result"]["rateLimits"]["secondary"] = {"usedPercent": 50, "windowDurationMins": 10080, "resetsAt": self.at(100)}
+        self.cli("codex", "exit 0", "read -r a; read -r b; read -r c\n" + emit(reply))
+        iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.at(100)))
+        reply = agy_reply(bucket(0.9, reset_time=iso), bucket(0.1, "5h"))
+        reply["command"]["data"]["groups"].append(
+            {"name": "Claude and GPT", "buckets": [bucket(0.08, reset_time=iso), {"window": "5h", "remaining_fraction": 1}]})
+        self.cli("agy", "exit 0", emit(reply))
+        lines = self.ranking("--orchestrator", "none")
+        self.assertEqual([line.rsplit(" ", 1)[0] for line in lines],
+                         ["1. claude (not Opus)", "2. claude Opus", "3. codex", "4. agy Gemini", "5. agy Claude"])
+        scores = [float(line.rsplit(" ", 1)[1]) for line in lines]
+        # 42% / 12 h; 12% / 12 h; 50% / 100 h; 90% / 100 h halved for 10% of the short window; 8% / 100 h times 8/10.
+        for got, want in zip(scores, (3.5, 1.0, 0.5, 0.45, 0.06)):
+            self.assertAlmostEqual(got, want, delta=0.03)
+
+    def test_the_harness_of_the_session_keeps_a_reserve(self):
+        soon = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.at(1)))
+        self.cli("agy", "exit 0", emit(agy_reply(bucket(0.9, reset_time=soon), bucket(0.25, "5h"))))
+        reply = codex_reply(0)
+        reply["result"]["rateLimits"]["secondary"] = {"usedPercent": 90, "windowDurationMins": 10080}
+        self.cli("codex", "exit 0", "read -r a; read -r b; read -r c\n" + emit(reply))
+        self.assertEqual(self.ranking()[0], "1. agy Gemini 18")
+        for args, env in (((), {"ANTIGRAVITY_AGENT": "1"}), (("--orchestrator", "agy"), {})):
+            self.assertEqual(self.ranking(*args, **env), [
+                "1. codex 0.06", "2. agy Gemini 18 (last: reserve of the harness that runs this session)"])
+
+    def test_what_cannot_be_ranked_is_named(self):
+        self.cli("claude", "exit 0", emit("Current session: 50% used\nCurrent week (all models): 97% used · resets Dec 40, 5pm (No/Zone)"))
+        self.cli("codex", "exit 0", self.CODEX_USAGE)
+        reply = agy_reply(bucket("x"))
+        self.cli("agy", "exit 0", emit(reply))
+        self.assertEqual(self.ranking(), [
+            "none: ask which subscription may be used up",
+            "not ranked: agy Gemini, a limit cannot be read", "not ranked: claude, below 3.5%",
+            "not ranked: codex, no weekly limit"])
 
     def test_all_failing_is_exit_1_and_each_state_is_named(self):
         self.cli("claude", "exit 1", "exit 1")

@@ -17,10 +17,10 @@ usage() {
         exit "$status"
     fi
     printf '%s\n' 'Usage:
-  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--strict] [--tier <tier>] [--effort <effort>] [--model <name>]
-  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--tier <tier>] [--effort <effort>] [--model <name>] [--] [focus text]'
+  scripts/codex.sh task <worktree> <brief.md> [--read-only] [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh critique <checkout> <plan.md> [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh review <checkout> [--base <ref>] [--goal <text>] [--sota] [--low-quota] [--strict] [--tier <tier>] [--effort <effort>] [--model <name>]
+  scripts/codex.sh adversarial <checkout> [--base <ref>] [--goal <text>] [--sota] [--low-quota] [--tier <tier>] [--effort <effort>] [--model <name>] [--] [focus text]'
     exit "$status"
 }
 
@@ -113,7 +113,9 @@ box+=(
 
 args=(-)
 if [[ "$mode" == task ]]; then
-    input=$brief
+    read_task_prompt
+    input=$run/prompt
+    printf '%s' "$prompt" >"$input"
 else
     read_review_prompt
     if [[ "$mode" == review && -z "$goal" && -z "$rules" ]]; then

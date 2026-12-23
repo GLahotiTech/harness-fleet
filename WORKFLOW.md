@@ -17,7 +17,7 @@ stateDiagram-v2
     Verification --> Implementation: a check fails
     Verification --> Review: checks pass and changes are committed
     Review --> Implementation: fix findings and verify again
-    Review --> ReviewQuestions: review clear or three rounds done
+    Review --> ReviewQuestions: review clear or round limit reached
     ReviewQuestions --> Implementation: maintainer asks for changes
     ReviewQuestions --> PullRequest: questions answered
     PullRequest --> [*]
@@ -72,25 +72,31 @@ Pick a tier and effort for every step when you write its brief. Start at the low
 
 | Tier | Claude | Codex | `agy` | Use for |
 | --- | --- | --- | --- | --- |
-| Entry | `haiku` | `gpt-6-luna` | `gemini-4-hydrogen-low` | Reading and fact finding, running a command and reporting, mechanical edits |
-| General | `sonnet` | `gpt-6.1-terra` | `gemini-4-hydrogen-medium` or `-high`, `claude-sonnet-5-5-{low,medium,high}` | Routine changes, tests, docs, and the review and critique of a normal change |
-| Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon-{low,medium,high}`, `gemini-pro-orchestrator-neon`, `claude-opus-5-5-{low,medium,high}` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, strict reviews, and adversarial review |
-| SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon-{low,medium,high}`, `gemini-pro-orchestrator`, `gemini-pro-orchestrator-argon` | Only when the maintainer explicitly allows it, with `--sota` |
+| Entry | `haiku` | `gpt-6-luna` | `gemini-helium` at low | Reading and fact finding, running a command and reporting, mechanical edits |
+| General | `sonnet` | `gpt-6.1-terra` | `gemini-helium` at medium or high, `claude-sonnet-5-5` | Routine changes, tests, docs, and the review and critique of a normal change |
+| Expert | `opus` | `gpt-6.2-sol` | `gemini-4-neon`, `claude-opus-5-5` | Planning and design, changes across modules, hard debugging, work where a mistake is costly, strict reviews, and adversarial review |
+| SOTA | `fable` | `gpt-6.3-astra` | `gemini-4-carbon` | Only when the maintainer explicitly allows it, with `--sota` |
 
-These are the models the launchers accept today. Names change as vendors release models, so treat the table as examples of each tier, not a fixed list. When a harness offers another family's models, such as `agy` with Claude models, the model's own family and tier apply.
+The launchers accept only these models, at the efforts that `fleet models` shows. The list is `templates/tiers`: change it there when a vendor releases models, and compare it with the CLIs with `fleet models --check`. Fleet runs no orchestrator models. When a harness offers another family's models, such as `agy` with Claude models, the model's own family and tier apply.
 
 Effort is separate from tier:
 
 - `--effort low|medium|high`, or for Claude and Codex `CLAUDE_EFFORT` and `CODEX_EFFORT`. Use `medium` for every tier. Raise it to `high` only after a weak answer, on a hard problem, or where a mistake is costly, and set it explicitly. The option wins over the variable.
-- `agy` has no effort variable. Its effort is the model suffix, such as `gemini-4-neon-high`; `--effort` picks the model with that effort in the same tier and family. `--model` takes the name with or without the suffix: `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`.
-- Never use `xhigh`, `max`, or `ultra`.
+- `agy` has no effort variable, because its effort is the end of the model name. `--model` takes the name with or without it: `--model gemini-4-neon --effort high` runs `gemini-4-neon-high`.
+- `xhigh` is like SOTA: only when the maintainer explicitly asks for it, with `--effort xhigh`. Nothing else picks it. `max` and `ultra` are refused.
 - Adversarial review requires an Expert or SOTA model and not `low` effort.
 
 Apply the same split to the project's own work: reading and mechanical edits use the Entry tier, routine changes General, and design, risky changes, and their review Expert. In Harness Fleet, for example, finding every use of a command is Entry work, a Bash and jq script with its tests is General, and debugging the sandbox or reviewing a change to `scripts/worker_box.sh`, the quota gate or the edit guard is Expert.
 
+## Choose by quota
+
+Read the quota live with `fleet quota` before each review or worker run, not from an earlier reading. Its last lines rank the subscriptions: quota that is about to reset comes first, and the harness that runs your session keeps a reserve. Take the first one whose model family and tier fit the step. If none is left, ask the maintainer which one to use up.
+
+A run is refused when less than 3.5% is left. `--low-quota` skips that check: use it only when the maintainer allows it for that run. A harness's own subagents have no such check, so look at its lines first.
+
 ## Critique, ask, and approve the plan
 
-Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available.
+Put the proposed approach, alternatives, and acceptance goal in the brief. Ask a read-only worker to test the plan against the code and report concrete gaps with file and line references. Use a different model family from the planner where available. A normal change needs one critique at the General tier. A plan for a critical path needs two at the Expert tier and `high` effort, from two families.
 
 ```bash
 ./scripts/agy.sh critique "$tree" /path/to/proposal.md
@@ -115,28 +121,43 @@ Inspect the returned changes before running them. Set up dependencies in the tas
 
 ## Review and open the pull request
 
-Every change gets at least one review by a different model family than the writer before the pull request opens, docs-only changes included. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request.
-
-A change to a critical path (`critical=` in `.fleet/config`, or any review run with `--strict`) needs two strict reviews, `fleet review <cli> --strict`, from two different model families. The writer's family may be one of them. Each command runs one review and ends by asking for the second.
-
-For a small change, such as a typo, a doc edit, or a few lines of config, one review is enough. A General-tier model at medium effort is fine, for example:
-
-```bash
-CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
+```mermaid
+stateDiagram-v2
+    [*] --> Kind: batch finished, checks pass, committed
+    Kind --> OneReview: normal change
+    Kind --> Areas: critical change
+    Areas --> Areas: more than about six areas, split into stacked pull requests
+    Areas --> Fixes: all area reviews are in
+    OneReview --> Fixes: findings to fix
+    Fixes --> EndToEnd: fixed in one batch, checks pass
+    EndToEnd --> Fixes: findings to fix, at most two more rounds
+    OneReview --> Done: clean
+    EndToEnd --> Done: clean
+    EndToEnd --> Maintainer: still open after two more rounds
+    Done --> [*]
+    Maintainer --> [*]
 ```
 
-Anything larger needs two reviews of the committed diff against the recorded base, from two different model families. The writer's family may be one of them. Medium effort is enough.
+Finish a batch of changes, run the checks and commit. Then review it once, not after each commit. If the change moves numbers or measurements, check them against a known value before a model reads the diff.
 
-If Claude wrote the change, this is one possible lineup.
+**Normal change**, docs included: one review of the whole diff by a model family that did not write it. A General-tier model at medium effort is fine. Count the underlying model family when a harness offers models from several providers. If no other family is available, say so in the pull request. For example, when Claude wrote the change:
 
 ```bash
-CODEX_EFFORT=medium ./scripts/codex.sh review "$tree" --base "$base"
-CLAUDE_EFFORT=medium ./scripts/claude.sh review "$tree" --base "$base"
+./scripts/codex.sh review "$tree" --base "$base"
 ```
 
-Work through findings before advancing to the next round. Check each finding against the diff, fix confirmed issues, rerun affected checks, commit the fixes, and let the next round check them.
+**Critical change** (a path of `critical=` in `.fleet/config`, a safety boundary such as the sandbox, the patch check or the edit guard, or any change where a mistake is costly):
 
-Do at most three review rounds per pull request. Every review run counts, repeats included. With two required reviews, that leaves one to check the fixes. After the third round, fix the confirmed defects, rerun the checks, and do not review again. List the findings that are still open, and the fixes that no reviewer has seen, in the same pull request, so that the maintainer can decide. Open an issue for each one the maintainer wants done later.
+1. List the areas where a mistake does harm, for example secrets in the copy, or what a refused patch leaves behind. Merge small ones. With more than about six, split the change into stacked pull requests.
+2. Run one strict review per area on the same commit, at most three at a time, and use at least two model families. Name the area in the goal: `--strict --goal 'Area: what a refused patch leaves behind'`. With a single area, run two strict reviews of it, from two families. Put a review that failed back in the queue.
+3. Wait for all of them. Remove repeated findings, check each one, and fix them in one batch.
+4. Run one strict review of the whole diff in a new session, preferably by a family that did not write it. With a single area, this is needed only if you fixed something.
+
+**When to stop.** After the first review that follows a fix, at most two more rounds of fix and review. Then bring what is open to the maintainer. A model does not review the same diff twice, except when its run failed.
+
+**What to fix.** Check each finding against the diff. Fix it if it can happen in real use, or if it breaks a safety boundary even when nobody has hit it yet. Do not fix a scenario that is only hypothetical: list it in the pull request under "Known limits", with what must happen first.
+
+**Record.** The pull request has one line per review: the model, the commits it read, and what is still open. It also names the fixes that no reviewer has seen. Open an issue for each point the maintainer wants done later.
 
 When the review is clear or the limit is reached, bring the maintainer the remaining questions: decisions the reviewers raised, trade-offs you accepted, and verification gaps. Give a recommendation with each, answer them on the issue, and fix whatever the answers change, then verify the affected part again, and review it again if rounds are left. Then publish the task branch and open one pull request with `gh pr create --head task/<name> --body-file pr.md`. Link the original issue (`Closes #N`) and record the checks, reviewer families, verification gaps, and any workflow step you skipped and why. The maintainer merges.
 
