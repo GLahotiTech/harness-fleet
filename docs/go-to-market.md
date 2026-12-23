@@ -42,7 +42,7 @@ This is one tool on one day. We did not test Google AI Mode, ChatGPT, Claude, Pe
 
 **First: a developer on Ubuntu who already pays for two of Claude, ChatGPT and Google AI**, uses their coding agents daily, and does not trust an agent to review its own work. They need no new account, and they feel the problem already.
 
-Next: a developer with one Google AI Pro plan who wants a second model family without a second plan. This waits for [#41](https://github.com/glahoti/harness-fleet/issues/41).
+Next: a developer with one Google AI Pro plan who wants a second model family without a second plan.
 
 Not now: macOS and Windows users, teams that pay by API key, and companies that need support.
 
@@ -85,14 +85,13 @@ Steps 1 to 4 and 6 to 7 go in this order. Step 5, the plugin, runs beside them a
 
   ```bash
   gh repo edit glahoti/harness-fleet \
-    --description "Let Claude Code, Codex and Antigravity (experimental) review each other's code and do tasks for each other, in a sandbox, on the subscriptions you already have." \
+    --description "Let Claude Code, Codex and Antigravity review each other's code and do tasks for each other, in a sandbox, on the subscriptions you already have." \
     --add-topic claude-code --add-topic codex-cli --add-topic antigravity-cli --add-topic agy-cli \
     --add-topic ai-code-review --add-topic cross-model --add-topic second-opinion \
     --add-topic coding-agents --add-topic agent-orchestration --add-topic git-worktree --add-topic bubblewrap
   ```
 
   The small topics matter most: on 2026-12-20 `cross-model` had 47 repositories and `second-opinion` 96, while `claude-code` had over 150,000.
-  Drop "(experimental)" when [#41](https://github.com/glahoti/harness-fleet/issues/41) is done.
 - Protect the old address (**maintainer**). GitHub redirects the old repository links, but [anyone can claim the old account name](https://docs.github.com/en/account-and-profile/concepts/username-changes), and a repository with the same name there ends the redirect. That would be serious for an install command that people copied earlier. Our own links use the new name since #90. Change links you posted elsewhere, and consider registering the old name with a second account if GitHub's terms allow it for you.
 - Keep the account and repository names from now on. Every link, listing and search result starts again with a new address.
 - Add a social preview image in the repository settings (**maintainer**).
@@ -112,7 +111,6 @@ Some of this is in the [roadmap](plan.md#before-the-first-release) already. Do n
 - A tagged release with a changelog.
 - A short demo: a request in a chat, the review, and the finding.
 - One person outside the project installs Fleet on a clean Ubuntu 26.04 and gets a first review, without our help.
-- Antigravity checked with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)), or taken out of the announcement.
 - The vendors' terms checked again.
 
 The roadmap also asks for API key support and smoke tests against pinned CLI versions before the first release. The announcement does not need them, so we suggest moving both behind the release ([decision 5](#decisions-for-the-maintainer)).
@@ -195,5 +193,4 @@ Fleet has no telemetry and this plan adds none, so completed reviews are known o
 | Work | Issue |
 | --- | --- |
 | Baseline, settings, monthly measuring, lists, announcement | Stay in [#70](https://github.com/glahoti/harness-fleet/issues/70), which stays open |
-| Antigravity check | [#41](https://github.com/glahoti/harness-fleet/issues/41) |
 | Site, results page, plugin, release with demo and "I tried Fleet" template | One new issue each, after approval |

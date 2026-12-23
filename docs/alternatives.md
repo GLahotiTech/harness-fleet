@@ -11,7 +11,7 @@ Several free tools let one AI coding agent ask another for a review or hand it w
 | Claude Code to give work to Gemini through Antigravity | [Antigravity for Claude Code](https://github.com/yuting0624/antigravity-for-claude-code) |
 | Many providers on one question, with a check where they disagree | [Claude Octopus](https://github.com/nyldn/claude-octopus) |
 | A second opinion on code or a plan, on macOS or Linux | [Ask LLM](https://github.com/Lykhoyda/ask-llm) or [consult-llm](https://github.com/raine/consult-llm) |
-| Claude Code, Codex and Antigravity to review each other and do tasks for each other, in a sandbox, with one setup for all three | Harness Fleet, on Ubuntu 26.04. Its Antigravity part is [not yet checked with the real `agy`](https://github.com/glahoti/harness-fleet/issues/41) |
+| Claude Code, Codex and Antigravity to review each other and do tasks for each other, in a sandbox, with one setup for all three | Harness Fleet, on Ubuntu 26.04 |
 
 ## When is Fleet the wrong choice?
 
