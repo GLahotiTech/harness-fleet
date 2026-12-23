@@ -1,4 +1,4 @@
-"""Exercise the login expiry check and the result check of scripts/claude.sh with a fake bwrap."""
+"""Exercise the login copy and the result check of scripts/claude.sh with a fake bwrap."""
 
 import json
 import re
@@ -35,16 +35,15 @@ done
 exit "$(cat -- "$FAKE_LOG/status")"
 """
 
-# Wraps jq: on its first read of a login copy it logs what it reads, then replaces the original login.
-FAKE_JQ = r"""#!/bin/bash
-for arg; do
-    if [[ "$arg" == */.credentials.json && ! -e "$FAKE_LOG/swapped" ]]; then
-        cp -- "$arg" "$FAKE_LOG/jq-read"
-        cp -- "$FAKE_LOG/replacement" "$HOME/.claude/.credentials.json"
-        : >"$FAKE_LOG/swapped"
-    fi
-done
-exec /usr/bin/jq "$@"
+# Stands in for claude on the host: the quota query renews the login, or removes it.
+FAKE_CLAUDE = r"""#!/bin/bash
+[[ "$*" == "-p /usage" ]] || exit 99
+if [[ -e "$FAKE_LOG/renewed" ]]; then
+    cp -- "$FAKE_LOG/renewed" "$HOME/.claude/.credentials.json"
+else
+    rm -- "$HOME/.claude/.credentials.json"
+fi
+echo 'Current session: 10% used'
 """
 
 
@@ -156,45 +155,27 @@ class ClaudeLauncher(unittest.TestCase):
                 self.assertTrue(self.started)
 
     # 2
-    def test_short_or_expired_login_is_refused_with_minutes(self):
-        for name, seconds, pattern in (
-            ("expired", -86400, r"expire in 0m \(need 40m\); run 'claude auth login'"),
-            ("short", 1800, r"expire in (29|30)m \(need 40m\)"),
-            ("just under", 2300, r"expire in (37|38)m \(need 40m\)"),
-        ):
+    def test_expired_or_short_login_starts(self):
+        for name, seconds in (("expired", -86400), ("short", 60)):
             with self.subTest(name):
+                (self.log / "started").unlink(missing_ok=True)
                 self.write_login(login(seconds))
-                self.assert_refused(self.launch(success()), "claude.sh: OAuth credentials " + pattern)
-        self.write_login(login(1000))
-        self.assert_refused(self.launch(success(), timeout="2h"), r"\(need 130m\)")
-        self.write_login(login(60, nested=False, unit=1))
-        self.assert_refused(self.launch(success()), r"expire in (0|1)m")
+                out = self.launch(success())
+                self.assertEqual(out.returncode, 0, out.stderr)
+                self.assertTrue(self.started)
 
     # 3
-    def test_unusable_logins_are_refused_without_quoting_them(self):
+    def test_missing_login_is_refused(self):
+        (self.home / ".claude/.credentials.json").unlink()
+        self.assert_refused(self.launch(success()), "claude is not logged in")
+
+    def test_unreadable_json_is_refused_without_quoting_it(self):
         s = LOGIN_MARKER
-        cases = {
-            "invalid": '{"claudeAiOauth":{"accessToken":"%s"' % s,
-            "empty": "",
-            "two documents": '{"a":"%s"}\n{"b":1}' % s,
-            "array": '["%s"]' % s,
-            "string": '"%s"' % s,
-            "text expiry": '{"claudeAiOauth":{"expiresAt":"%s"}}' % s,
-            "numeric text expiry": '{"claudeAiOauth":{"expiresAt":"99999999999","k":"%s"}}' % s,
-            "boolean expiry": '{"claudeAiOauth":{"expiresAt":false,"k":"%s"}}' % s,
-            "true expiry": '{"expiresAt":true,"k":"%s"}' % s,
-            "object expiry": '{"claudeAiOauth":{"expiresAt":{"k":"%s"}}}' % s,
-            "nan expiry": '{"claudeAiOauth":{"expiresAt":nan,"k":"%s"}}' % s,
-            "oauth is text": '{"claudeAiOauth":"%s"}' % s,
-        }
-        for name, text in cases.items():
+        for name, text in {"invalid": '{"a":"%s"' % s, "empty": "", "two documents": '{"a":"%s"}{}' % s,
+                           "array": '["%s"]' % s}.items():
             with self.subTest(name):
                 self.write_login(text)
-                out = self.launch(success())
-                self.assert_refused(
-                    out, r"^claude\.sh: (invalid credentials JSON|unexpected expiresAt) in .*\.credentials\.json$"
-                )
-                self.assertIn(str(self.home / ".claude/.credentials.json"), out.stderr)
+                self.assert_refused(self.launch(success()), r"^claude\.sh: invalid credentials JSON in ")
 
     # 4
     def test_successful_result_is_printed_intact(self):
@@ -309,22 +290,23 @@ exec /usr/bin/grep "$@"
                 self.assert_failed(out, f"timed out after 2m (exit {status})", "no JSON object result")
 
     # 7
-    def test_replaced_login_cannot_reach_the_box_unchecked(self):
-        self.install("jq", FAKE_JQ)
-        orig = login(7200).replace(LOGIN_MARKER, "ORIGINAL")
-        self.write_login(orig)
-        (self.log / "replacement").write_text(login(7200).replace(LOGIN_MARKER, "SWAPPED"))
+    def test_box_gets_the_login_renewed_by_the_quota_query(self):
+        self.install("claude", FAKE_CLAUDE)
+        self.env["WORKER_QUOTA_MIN"] = "1"
+        self.write_login(login(-60))
+        renewed = login(7200)
+        (self.log / "renewed").write_text(renewed)
         out = self.launch(success())
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertTrue((self.log / "swapped").exists())
-        self.assertEqual((self.log / "jq-read").read_text(), orig)
-        self.assertEqual((self.log / "box-login").read_text(), orig)
+        self.assertEqual((self.log / "box-login").read_text(), renewed)
 
-    def test_replaced_login_that_expires_cannot_be_hidden_by_the_original(self):
-        self.install("jq", FAKE_JQ)
-        self.write_login(login(-60))
-        (self.log / "replacement").write_text(login(7200))
-        self.assert_refused(self.launch(success()), r"expire in 0m")
+    def test_login_that_cannot_be_copied_is_refused(self):
+        self.install("claude", FAKE_CLAUDE)
+        self.env["WORKER_QUOTA_MIN"] = "1"
+        out = self.launch(success())
+        self.assertEqual(out.returncode, 2, out.stderr)
+        self.assertIn("claude.sh: cannot copy the claude login", out.stderr)
+        self.assertFalse(self.started)
 
     # 8
     def test_task_patch_still_returns_after_a_failed_or_unparsed_result(self):

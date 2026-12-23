@@ -126,7 +126,6 @@ An accepted patch is already in your worktree, uncommitted. Read it before you r
 | Message contains | Reason | What to do |
 | --- | --- | --- |
 | `Quota is 3% or less` | The CLI has too little quota left. | Wait for the reset that is printed, or `fleet handoff <other cli>`. |
-| `OAuth credentials expire in` | The Claude login ends before the run could. | `claude auth login`, or a shorter `CLAUDE_TIMEOUT`. |
 | `run codex in a terminal once` | The Codex login is missing or ends too soon. | Start `codex` once, or `codex login`. |
 | `is not logged in` | There is no saved login. | Log in to that CLI. |
 | `Expected a Codex release` | Codex is not the standalone version. | `fleet doctor --fix` |
