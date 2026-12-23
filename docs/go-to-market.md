@@ -59,7 +59,7 @@ Do not claim that another model reviews better ([the research is mixed](cross-mo
 | Priority | Question | Why we can win | Page |
 | --- | --- | --- | --- |
 | 1 | What can I use instead of, or besides, the Codex plugin, for Gemini too? | Small tools exist, but the search we ran named no established one for both | [Comparison](alternatives.md), **done here** |
-| 1 | Can one Google AI Pro plan review with two model families? | Sources contradict each other | [Subscriptions](subscriptions.md), after #41 |
+| 1 | Can one Google AI Pro plan review with two model families? | Sources contradict each other | [Subscriptions](subscriptions.md) |
 | 2 | How do Claude Code and Codex review each other? | We have first-hand results | [Cross-model review](cross-model-review.md) and the results page below |
 | 2 | My limit is reached, what now? | Answers are blog posts and small tools | [Usage limits](usage-limits.md) |
 | 3 | Plan critique, quota, sandbox | Many small tools | Keep the pages we have |
