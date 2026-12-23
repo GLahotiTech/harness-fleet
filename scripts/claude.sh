@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run headless Claude Code (claude -p) boxed on a throwaway copy of one linked worktree.
-# The box and what comes back: scripts/worker_box.sh. The login copy is .credentials.json (checked to
-# outlast the timeout) or CLAUDE_CODE_OAUTH_TOKEN from a dedicated token file; hooks and MCP are off.
+# The box and what comes back: scripts/worker_box.sh. The login copy is .credentials.json (claude
+# renews an expired token itself; a renewal inside the box is not copied back) or
+# CLAUDE_CODE_OAUTH_TOKEN from a dedicated token file; hooks and MCP are off.
 set -euo pipefail
 
 worker_script=$(realpath -e -- "${BASH_SOURCE[0]}")
@@ -24,32 +25,6 @@ usage() {
 if [[ $# == 1 && ( "$1" == --help || "$1" == -h ) ]]; then
     usage 0
 fi
-
-# Refuse a login that expires before the run could end, plus 10 minutes. Anything odd is refused.
-# jq's own errors are dropped: they can quote the file.
-check_claude_login() {
-    local need=$((timeout_secs + 600)) verdict
-    verdict=$(jq -s -r --argjson need "$need" '
-        if length != 1 or (.[0] | type) != "object" then "invalid"
-        else
-            .[0] as $d
-            | (if ($d.claudeAiOauth | type) == "object" then $d.claudeAiOauth.expiresAt else null end) as $nested
-            | (if $nested == null then $d.expiresAt else $nested end) as $e
-            | if ($d.claudeAiOauth | type) != "object" and $d.claudeAiOauth != null then "badexp"
-              elif $e == null then "ok"
-              elif ($e | type) != "number" or ($e | isnan or isinfinite) then "badexp"
-              else
-                  (if $e > 1e12 then $e / 1000 else $e end) - now as $left
-                  | if $left < $need then "short \([($left / 60 | floor), 0] | max)" else "ok" end
-              end
-        end' "$1" 2>/dev/null) || verdict=invalid
-    case "$verdict" in
-        ok) ;;
-        "short "*) fail "OAuth credentials expire in ${verdict#short }m (need $(((need + 59) / 60))m); run 'claude auth login' or set a long-lived token" ;;
-        badexp) fail "unexpected expiresAt in $2" ;;
-        *) fail "invalid credentials JSON in $2" ;;
-    esac
-}
 
 # Is $1 exactly one JSON document, and an object?
 is_json_object() {
@@ -105,11 +80,7 @@ fi
 init_worker_run
 mkdir -p "$run/claude"
 chmod 700 "$run/claude"
-if [[ -n "$creds" ]]; then
-    # Check the copy: the file that was checked is the file the box gets.
-    cp -- "$creds" "$run/claude/.credentials.json"
-    check_claude_login "$run/claude/.credentials.json" "$creds"
-else
+if [[ -z "$creds" ]]; then
     (umask 077; printf '%s' "$oauth_token" >"$run/claude/worker-oauth-token")
 fi
 
@@ -117,6 +88,13 @@ if [[ -n "$oauth_token" ]]; then
     CLAUDE_CODE_OAUTH_TOKEN=$oauth_token check_worker_quota claude "$claude_bin" "$model"
 else
     check_worker_quota claude "$claude_bin" "$model"
+fi
+
+# Copied after the quota query: a token that claude renewed for it is the one the box gets.
+if [[ -n "$creds" ]]; then
+    cp -- "$creds" "$run/claude/.credentials.json" || fail "cannot copy the claude login: $creds"
+    # jq's errors are dropped: they can quote the file.
+    is_json_object "$run/claude/.credentials.json" || fail "invalid credentials JSON in $creds"
 fi
 
 announce_model
