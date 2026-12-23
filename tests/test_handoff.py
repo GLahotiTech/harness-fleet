@@ -370,6 +370,10 @@ class Handoff(unittest.TestCase):
         self.launch("agy", "review", FAKE_QUOTA_LOW="1")
         path = self.step_dir() / "agy.json"
         step = json.loads(path.read_text())
+        path.write_text(json.dumps(step | {"family": None}))
+        result, got = self.handoff("codex", "--from", "agy")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("is not valid", result.stderr)
         del step["family"]
         path.write_text(json.dumps(step))
         result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")

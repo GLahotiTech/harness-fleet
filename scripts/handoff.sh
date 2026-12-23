@@ -48,7 +48,8 @@ valid='
   type == "object" and .version == 1
   and (.run_id | type == "string" and test("^[0-9]{19}-[0-9]+-[0-9]+$"))
   and (.cli | IN("claude", "codex", "agy"))
-  and ((has("family") | not) or .family == {claude: "claude", codex: "gpt"}[.cli]
+  and ((has("family") | not) or (.cli == "claude" and .family == "claude")
+       or (.cli == "codex" and .family == "gpt")
        or (.cli == "agy" and (.family | IN("claude", "gpt", "gemini"))))
   and (.mode | IN("task", "critique", "review", "adversarial"))
   and (.read_only | type == "boolean") and (.strict | type == "boolean") and (.effort_chosen | type == "boolean")
