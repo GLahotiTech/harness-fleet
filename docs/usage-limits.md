@@ -34,7 +34,7 @@ fleet handoff codex
 
 The other model gets the same brief, base and goal, at the same tier. The step starts from the beginning. [How handoff works](commands.md#quota-and-handoff).
 
-`agy` reports a separate limit for its Gemini and its Claude models, and Fleet checks the one of the model you name. So a step can also move from one family to the other inside `agy`: `fleet handoff agy --model claude-sonnet-5-5`. For a review, that model must still be of another family than the writer.
+`agy` reports a separate limit for its Gemini and its Claude models, and Fleet checks the one of the model you name. So a step can also move from one family to the other inside `agy`: `fleet handoff agy`. That can be the family that wrote the work. When you need a second opinion, name a model of another one with `--model`.
 
 ## When your own session runs out
 

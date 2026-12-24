@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # fleet handoff <cli> [--from <cli>] [--model <name>] [--sota] [--low-quota] [--effort xhigh]: run the saved
-# step of the newest run (or of one CLI) on another CLI at the same tier, or on the same CLI with a --model of
-# another family (agy). The step is data from disk: every field is checked, nothing is run
+# step of the newest run (or of one CLI) on another CLI at the same tier, or on the other model family of agy.
+# Without --model the quota chooses the family in agy. The step is data from disk: every field is checked, nothing is run
 # from it, and the launcher arguments are built as an array. Saving the step: scripts/worker_box.sh.
 set -euo pipefail
 
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${script%/*/*}
+source "$engine/scripts/project.sh"
 source "$engine/scripts/registry.sh"
 
 fail() {
@@ -95,11 +96,53 @@ chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]
 if [[ $target == "$step_cli" ]]; then
     ran="the step ran on $step_cli${family:+ with a $family model} already: hand it to another CLI"
     [[ $target == agy ]] || fail "$ran"
-    ran+=', or name a model of another family with --model'
-    [[ -n $model ]] || fail "$ran"
-    [[ -n $family ]] || fail "the step does not say which model family ran it: run the command again with --model $model"
-    new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
-    [[ $new_family != "$family" ]] || fail "$ran"
+    [[ -n $family ]] || fail "the step does not say which model family ran it: run the command again with --model <name>"
+    if [[ -n $model ]]; then
+        new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
+        [[ $new_family != "$family" ]] || fail "$ran, or name a model of another family with --model"
+    fi
+fi
+
+# pick_family [<family that ran the step>]: set model to the default model of a family of agy that fits the step
+# and did not run it. With more than one, the first in the quota ranking; without a ranking, the list's order.
+pick_family() {
+    local ran_by=${1-} want= name fam pool order=()
+    local -A first=()
+    if (( xhigh )); then want=xhigh
+    elif [[ $effort == xhigh || $strict == true ]]; then want=high
+    elif [[ $chosen == true ]]; then want=$effort
+    fi
+    project_at "$top" || fail 'not inside a Git project'
+    registry_load "$main" "$project_top"
+    for name in ${reg_models["agy $tier"]-}; do
+        fam=$(model_family agy "$name")
+        [[ $fam != "$ran_by" && -z ${first[$fam]-} ]] || continue
+        [[ -z $want || " ${reg_efforts["agy $tier $name"]} " == *" $want "* ]] || continue
+        first[$fam]=$name order+=("$fam")
+    done
+    if (( ${#order[@]} > 1 )); then
+        while IFS= read -r pool; do
+            for fam in "${order[@]}"; do
+                [[ $pool == 'agy Gemini' && $fam == gemini || $pool == 'agy Claude' && $fam != gemini ]] || continue
+                model=${first[$fam]}
+                break 2
+            done
+        done < <(cd -- "$top" && "$engine/scripts/quota.sh" --pools agy 2>/dev/null)
+    fi
+    [[ -n $model || ${#order[@]} == 0 ]] || model=${first[${order[0]}]}
+    [[ -n $model ]] || return 0
+    fam=$(model_family agy "$model")
+    printf 'fleet: agy runs this step on %s (%s)\n' "$model" "$fam" >&2
+    [[ $mode == task ]] ||
+        printf 'fleet: this is no second opinion if a %s model wrote the work; --model names another one\n' "$fam" >&2
+}
+if [[ $target == agy && -z $model ]]; then
+    if [[ $step_cli == agy ]]; then
+        pick_family "$family"
+        [[ -n $model ]] || fail "$ran. Fleet lists no other family for agy at the $tier tier that fits the step"
+    elif [[ -z ${AGY_MODEL-} ]]; then
+        pick_family
+    fi
 fi
 
 case $how/$reason in

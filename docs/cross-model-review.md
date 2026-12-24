@@ -47,7 +47,7 @@ fleet review agy --model claude-opus-5-5 --effort high --strict
 fleet review agy --model gemini-4-neon --effort high --strict
 ```
 
-If the quota of one family runs out, `fleet handoff agy --model <name>` repeats the last step on a model of the other family. For a review, that must not be the family that wrote the work.
+If the quota of one family runs out, `fleet handoff agy` repeats the last step on the other one. For a review that can be the family that wrote the work, and Fleet says so.
 
 ## Review a branch
 

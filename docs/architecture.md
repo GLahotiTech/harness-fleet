@@ -27,7 +27,7 @@ flowchart LR
 | `scripts/models_check.sh` | `fleet models --check`: the list against what the CLIs offer |
 | `scripts/config.sh` | `.fleet/config` and the critical paths |
 | `scripts/worker_quota.sh`, `quota.sh` | The check before a run, and `fleet quota` with its ranking |
-| `scripts/handoff.sh` | Runs a saved step on another CLI, or on the other model family of `agy` |
+| `scripts/handoff.sh` | Runs a saved step on another CLI, or a step of `agy` on its other model family |
 | `scripts/worktree.sh` | `fleet tree new` |
 | `scripts/project_setup.sh` | `init`, `update --project`, `uninstall --project` |
 | `scripts/project.sh` | Shared helpers: the project of a checkout, its default branch, files from a commit, the vendor CLIs |

@@ -339,7 +339,6 @@ class Handoff(unittest.TestCase):
     def test_the_same_cli_needs_a_model_of_another_family(self):
         self.launch("agy", "review", FAKE_QUOTA_LOW="1")
         for flags, message in (
-            ((), "name a model of another family with --model"),
             (("--model", "gemini-helium"), "ran on agy with a gemini model already"),
             (("--model", "mystery"), "no model of a known family"),
             (("--model", "claude-none"), "Unknown or disallowed --model"),
@@ -365,6 +364,60 @@ class Handoff(unittest.TestCase):
                     result, got = self.handoff(cli, "--from", cli, "--model", model)
                     self.assertEqual((result.returncode, got), (2, {}))
                     self.assertIn(message, result.stderr)
+
+    def quota_gate(self, gemini, claude):
+        """A gate that passes every run and lists these weekly percents for agy."""
+        gate = self.setup / "scripts/worker_quota.sh"
+        gate.write_text(
+            "#!/bin/sh\n[ \"$1\" = --list ] || exit 0\n"
+            f"printf 'Gemini Models weekly\\t{gemini}\\tlater\\nClaude and GPT models weekly\\t{claude}\\tlater\\n'\n")
+
+    def test_without_a_model_a_step_goes_to_the_other_family_of_agy(self):
+        self.quota_gate(90, 10)
+        self.launch("agy", "review")
+        for flags, name in (("claude", "claude-sonnet-5-5-medium"), ("gemini", "gemini-helium-medium")):
+            result, got = self.handoff("agy", AGY_MODEL="gemini-4-neon")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.argv(got, "--model"), name)
+            self.assertIn(f"no second opinion if a {flags} model wrote the work", result.stderr)
+        self.launch("agy", "review", "--strict")
+        self.assertEqual(self.argv(self.handoff("agy")[1], "--model"), "claude-opus-5-5-high")
+        self.launch("agy", "task", self.brief, "--tier", "entry", "--read-only")
+        result, got = self.handoff("agy")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("no other family for agy at the entry tier", result.stderr)
+
+    def test_the_quota_chooses_the_family_of_agy_for_a_step_of_another_cli(self):
+        self.launch("claude", "review", FAKE_QUOTA_LOW="1")
+        for gemini, claude, env, name in (
+            (90, 10, {}, "gemini-helium-medium"), (10, 90, {}, "claude-sonnet-5-5-medium"),
+            ("unknown", "unknown", {}, "gemini-helium-medium"),
+            (10, 90, {"AGY_MODEL": "gemini-helium"}, "gemini-helium-medium"),
+        ):
+            with self.subTest(gemini=gemini, claude=claude, env=env):
+                self.quota_gate(gemini, claude)
+                result, got = self.handoff("agy", "--from", "claude", **env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.argv(got, "--model"), name)
+        # Only models that may run at the effort of the step are candidates.
+        self.quota_gate(10, 90)
+        self.launch("claude", "review", "--tier", "expert", "--effort", "xhigh")
+        result, got = self.handoff("agy", "--from", "claude", "--effort", "xhigh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "gemini-4-neon-xhigh")
+
+    def test_a_run_in_the_terminal_sandbox_of_agy_says_so(self):
+        (self.home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+        (self.bin / "bwrap").write_text("#!/bin/sh\nexit 1\n")
+        for argv in (["review", "claude"], ["quota"], ["models", "--check"]):
+            with self.subTest(argv=argv):
+                result, _ = self.run_in([self.setup / "bin/fleet", *argv], self.tree, ANTIGRAVITY_AGENT="1")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Antigravity's terminal sandbox", result.stderr)
+                self.assertIn("BypassSandbox", result.stderr)
+        self.assertFalse(self.step_dir().exists())
+        result, _ = self.run_in([self.setup / "bin/fleet", "review", "agy"], self.tree)
+        self.assertIn("agy is not logged in", result.stderr)
 
     def test_a_step_without_a_family_moves_only_to_another_cli(self):
         self.launch("agy", "review", FAKE_QUOTA_LOW="1")

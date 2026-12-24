@@ -203,6 +203,7 @@ parse_worker_args() {
     for program in bwrap git jq timeout; do
         command -v "$program" >/dev/null || fail "Required command missing: $program"
     done
+    ! agy_sandbox || fail "$agy_sandbox_text"
     mode=$1
     worktree=$(realpath -e -- "$2") || fail "Checkout does not exist: $2"
     shift 2

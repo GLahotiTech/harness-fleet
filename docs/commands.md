@@ -136,8 +136,9 @@ An accepted patch is already in your worktree, uncommitted. Read it before you r
 
 | Message contains | Reason | What to do |
 | --- | --- | --- |
-| `Quota is below 3.5%` | The CLI has too little quota left. | Wait for the reset that is printed, or `fleet handoff <other cli>`. In `agy`, the other model family may have quota: `fleet handoff agy --model <name>`. `--low-quota` runs anyway. |
+| `Quota is below 3.5%` | The CLI has too little quota left. | Wait for the reset that is printed, or `fleet handoff <other cli>`. After a run in `agy`, `fleet handoff agy` uses its other model family. `--low-quota` runs anyway. |
 | `run codex in a terminal once` | The Codex login is missing or ends too soon. | Start `codex` once, or `codex login`. |
+| `Antigravity's terminal sandbox` | `agy` ran `fleet` inside its own sandbox. | Run it [outside that sandbox](project-setup.md#permissions). |
 | `is not logged in` | There is no saved login. | Log in to that CLI. |
 | `Expected a Codex release` | Codex is not the standalone version. | `fleet doctor --fix` |
 | `Nothing to review` | The branch has no committed changes. | Commit first, or check `--base`. |
@@ -164,7 +165,7 @@ Fleet never picks a harness from it. You or your agent do, because a review also
 
 A run saves its step once its place, options and model are accepted: the brief or plan, the base commit, goal, focus, tier, effort, and how it ended. `fleet handoff <cli>` runs the newest step again on another CLI at the same tier, whether it was refused, failed or finished, and `--from <cli>` takes the newest step of that CLI. `--model <name>` names the model, which must be of the same tier.
 
-- In `agy` a step can move between the Gemini and Claude models: `fleet handoff agy --model claude-sonnet-5-5`. The CLI that ran the step is refused without `--model`, or when the model is of the family that ran it. Fleet lists no Claude model for `agy` at the Entry and SOTA tiers, so those steps cannot move this way.
+- `fleet handoff agy` also takes a step that `agy` ran, and runs it on its other model family, Gemini or Claude. For a step of another CLI it takes the family that is first in the quota ranking, unless `AGY_MODEL` is set. It prints the model. `--model <name>` chooses it yourself. This can be the family that wrote the work, so name a model when you need a second opinion. Claude and Codex have one family and cannot take their own step. Fleet lists no Claude model for `agy` at the Entry and SOTA tiers, so those steps cannot move this way.
 - It starts from the beginning and does not continue a half-done run.
 - The brief is the saved text, even if the file changed. You are told when `HEAD` has moved.
 - A strict review stays strict, and a read-only task stays read-only. `sota` needs `--sota` again, and `xhigh` becomes high unless you add `--effort xhigh`. `--low-quota` is not saved.

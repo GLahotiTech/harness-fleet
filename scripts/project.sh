@@ -153,6 +153,14 @@ check_status() {
     esac
 }
 
+# agy_sandbox: does this command run in Antigravity's own terminal sandbox? It hides the logins, cuts off the
+# network and allows no sandbox inside it, so nothing of Fleet that needs a CLI works there.
+agy_sandbox() {
+    [[ -n ${ANTIGRAVITY_AGENT-} && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] &&
+        command -v bwrap >/dev/null && ! bwrap --ro-bind / / true >/dev/null 2>&1
+}
+agy_sandbox_text="Antigravity's terminal sandbox hides the logins and the network from Fleet. Run the same command outside it (an agent sets BypassSandbox on the command)"
+
 # Is there a login that the launcher of <cli> can copy? For claude, claude_token must have run.
 worker_login() {
     case $1 in
