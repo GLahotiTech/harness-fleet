@@ -22,7 +22,7 @@ Use first (weekly percent left per hour until the reset; the review still needs 
   4. codex  0.25
 ```
 
-The harness you are chatting in keeps a reserve, so that reviews do not use up your own session. Your agent reads the ranking before it starts a worker. Fleet itself never chooses or switches. [How the score works](commands.md#quota-and-handoff).
+The harness you are chatting in keeps a reserve, so that reviews do not use up your own session. Your agent reads the ranking before it starts a worker. Fleet itself never chooses or switches the CLI. [How the score works](commands.md#quota-and-handoff).
 
 ## When a Fleet run is refused
 

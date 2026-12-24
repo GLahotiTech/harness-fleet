@@ -92,11 +92,13 @@ mapfile -d '' -t f < <(jq -j '[.cli, .mode, (.read_only | tostring), (.strict | 
 step_cli=${f[0]} mode=${f[1]} read_only=${f[2]} strict=${f[3]} tier=${f[4]} effort=${f[5]}
 chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]} family=${f[13]}
 
+(( ! xhigh )) || [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
+
 # The same CLI only for agy, with a model of another family, which has its own quota. The launcher checks the name.
 if [[ $target == "$step_cli" ]]; then
     ran="the step ran on $step_cli${family:+ with a $family model} already: hand it to another CLI"
     [[ $target == agy ]] || fail "$ran"
-    [[ -n $family ]] || fail "the step does not say which model family ran it: run the command again with --model <name>"
+    [[ -n $family ]] || fail "the step does not say which model family ran it: hand it to another CLI, or run the original command again with --model <name>"
     if [[ -n $model ]]; then
         new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
         [[ $new_family != "$family" ]] || fail "$ran, or name a model of another family with --model"
@@ -106,7 +108,7 @@ fi
 # pick_family [<family that ran the step>]: set model to the default model of a family of agy that fits the step
 # and did not run it. With more than one, the first in the quota ranking; without a ranking, the list's order.
 pick_family() {
-    local ran_by=${1-} want= name fam pool order=()
+    local ran_by=${1-} want= name fam pool efforts order=()
     local -A first=()
     if (( xhigh )); then want=xhigh
     elif [[ $effort == xhigh || $strict == true ]]; then want=high
@@ -117,7 +119,10 @@ pick_family() {
     for name in ${reg_models["agy $tier"]-}; do
         fam=$(model_family agy "$name")
         [[ $fam != "$ran_by" && -z ${first[$fam]-} ]] || continue
-        [[ -z $want || " ${reg_efforts["agy $tier $name"]} " == *" $want "* ]] || continue
+        # Without a wanted effort the launcher takes medium, high or low, and low not for an attack.
+        efforts=" ${reg_efforts["agy $tier $name"]} "
+        [[ -n $want && $efforts == *" $want "* || -z $want && ( $efforts == *@(" medium "|" high ")* ||
+           $mode != adversarial && $efforts == *" low "* ) ]] || continue
         first[$fam]=$name order+=("$fam")
     done
     if (( ${#order[@]} > 1 )); then
@@ -177,7 +182,6 @@ esac
 args+=(--tier "$tier")
 [[ -z $model ]] || args+=(--model "$model")
 if (( xhigh )); then
-    [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
     args+=(--effort xhigh)
 elif [[ $effort == xhigh ]]; then
     # Like SOTA, xhigh needs an explicit yes each time.

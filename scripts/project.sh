@@ -154,10 +154,13 @@ check_status() {
 }
 
 # agy_sandbox: does this command run in Antigravity's own terminal sandbox? It hides the logins, cuts off the
-# network and allows no sandbox inside it, so nothing of Fleet that needs a CLI works there.
+# network and allows no sandbox inside it, so nothing of Fleet that needs a CLI works there. Its system call
+# filter answers "Function not implemented"; a computer or container without user namespaces says something else.
 agy_sandbox() {
-    [[ -n ${ANTIGRAVITY_AGENT-} && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] &&
-        command -v bwrap >/dev/null && ! bwrap --ro-bind / / true >/dev/null 2>&1
+    local problem
+    [[ -n ${ANTIGRAVITY_AGENT-} && ! -e $HOME/.gemini/antigravity-cli/antigravity-oauth-token ]] || return 1
+    problem=$(LC_ALL=C bwrap --ro-bind / / true 2>&1 >/dev/null) && return 1
+    [[ $problem == *'Function not implemented'* ]]
 }
 agy_sandbox_text="Antigravity's terminal sandbox hides the logins and the network from Fleet. Run the same command outside it (an agent sets BypassSandbox on the command)"
 
