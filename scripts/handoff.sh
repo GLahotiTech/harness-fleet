@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
-# fleet handoff <cli> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]: run the saved step of the newest run (or of one CLI) on
-# another CLI at the same tier. The step is data from disk: every field is checked, nothing is run
+# fleet handoff <cli> [--from <cli>] [--model <name>] [--sota] [--low-quota] [--effort xhigh]: run the saved
+# step of the newest run (or of one CLI) on another CLI at the same tier, or on the other model family of agy.
+# Without --model the quota chooses the family in agy. The step is data from disk: every field is checked, nothing is run
 # from it, and the launcher arguments are built as an array. Saving the step: scripts/worker_box.sh.
 set -euo pipefail
 
 script=$(realpath -e -- "${BASH_SOURCE[0]}")
 engine=${script%/*/*}
+source "$engine/scripts/project.sh"
+source "$engine/scripts/registry.sh"
 
 fail() {
-    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--sota] [--low-quota] [--effort xhigh]}" >&2
+    printf 'fleet: %s\n%s\n' "$1" "${FLEET_USAGE-Usage: fleet handoff <claude|codex|agy> [--from <cli>] [--model <name>] [--sota] [--low-quota] [--effort xhigh]}" >&2
     exit 2
 }
 
@@ -16,7 +19,7 @@ fail() {
 top=$1 target=$2
 shift 2
 [[ $target == @(claude|codex|agy) ]] || fail "unknown CLI: $target"
-from= sota=0 xhigh=0 low_quota=0
+from= model= sota=0 xhigh=0 low_quota=0
 while (( $# )); do
     case $1 in
         --sota) sota=1; shift ;;
@@ -31,6 +34,11 @@ while (( $# )); do
             from=$2
             shift 2
             ;;
+        --model)
+            [[ $# -ge 2 && -n $2 && $2 != -* ]] || fail '--model needs a name'
+            model=$2
+            shift 2
+            ;;
         *) fail "unexpected argument: $1" ;;
     esac
 done
@@ -41,6 +49,9 @@ valid='
   type == "object" and .version == 1
   and (.run_id | type == "string" and test("^[0-9]{19}-[0-9]+-[0-9]+$"))
   and (.cli | IN("claude", "codex", "agy"))
+  and ((has("family") | not) or (.cli == "claude" and .family == "claude")
+       or (.cli == "codex" and .family == "gpt")
+       or (.cli == "agy" and (.family | IN("claude", "gpt", "gemini"))))
   and (.mode | IN("task", "critique", "review", "adversarial"))
   and (.read_only | type == "boolean") and (.strict | type == "boolean") and (.effort_chosen | type == "boolean")
   and (.tier | IN("entry", "general", "expert", "sota"))
@@ -76,12 +87,68 @@ done
 
 # One value per field, each ended by a NUL: only the strings that cannot hold a NUL are free text.
 mapfile -d '' -t f < <(jq -j '[.cli, .mode, (.read_only | tostring), (.strict | tostring), .tier, .effort,
-    (.effort_chosen | tostring), .head, .base // "", .goal, .focus, .end.how // "", .end.reason // ""][] | ., "\u0000"' "$best")
-(( ${#f[@]} == 13 )) || fail 'the saved step could not be read'
+    (.effort_chosen | tostring), .head, .base // "", .goal, .focus, .end.how // "", .end.reason // "", .family // ""][] | ., "\u0000"' "$best")
+(( ${#f[@]} == 14 )) || fail 'the saved step could not be read'
 step_cli=${f[0]} mode=${f[1]} read_only=${f[2]} strict=${f[3]} tier=${f[4]} effort=${f[5]}
-chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]}
+chosen=${f[6]} head=${f[7]} base=${f[8]} goal=${f[9]} focus=${f[10]} how=${f[11]} reason=${f[12]} family=${f[13]}
 
-[[ $target != "$step_cli" ]] || fail "the step ran on $step_cli already: hand it to another CLI"
+(( ! xhigh )) || [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
+
+# The same CLI only for agy, with a model of another family, which has its own quota. The launcher checks the name.
+if [[ $target == "$step_cli" ]]; then
+    ran="the step ran on $step_cli${family:+ with a $family model} already: hand it to another CLI"
+    [[ $target == agy ]] || fail "$ran"
+    [[ -n $family ]] || fail "the step does not say which model family ran it: hand it to another CLI, or run the original command again with --model <name>"
+    if [[ -n $model ]]; then
+        new_family=$(model_family "$target" "$model") || fail "$target has no model of a known family with the name $model"
+        [[ $new_family != "$family" ]] || fail "$ran, or name a model of another family with --model"
+    fi
+fi
+
+# pick_family [<family that ran the step>]: set model to the default model of a family of agy that fits the step
+# and did not run it. With more than one, the first in the quota ranking; without a ranking, the list's order.
+pick_family() {
+    local ran_by=${1-} want= name fam pool efforts order=()
+    local -A first=()
+    if (( xhigh )); then want=xhigh
+    elif [[ $effort == xhigh || $strict == true ]]; then want=high
+    elif [[ $chosen == true ]]; then want=$effort
+    fi
+    project_at "$top" || fail 'not inside a Git project'
+    registry_load "$main" "$project_top"
+    for name in ${reg_models["agy $tier"]-}; do
+        fam=$(model_family agy "$name")
+        [[ $fam != "$ran_by" && -z ${first[$fam]-} ]] || continue
+        # Without a wanted effort the launcher takes medium, high or low, and low not for an attack.
+        efforts=" ${reg_efforts["agy $tier $name"]} "
+        [[ -n $want && $efforts == *" $want "* || -z $want && ( $efforts == *@(" medium "|" high ")* ||
+           $mode != adversarial && $efforts == *" low "* ) ]] || continue
+        first[$fam]=$name order+=("$fam")
+    done
+    if (( ${#order[@]} > 1 )); then
+        while IFS= read -r pool; do
+            for fam in "${order[@]}"; do
+                [[ $pool == 'agy Gemini' && $fam == gemini || $pool == 'agy Claude' && $fam != gemini ]] || continue
+                model=${first[$fam]}
+                break 2
+            done
+        done < <(cd -- "$top" && "$engine/scripts/quota.sh" --pools agy 2>/dev/null)
+    fi
+    [[ -n $model || ${#order[@]} == 0 ]] || model=${first[${order[0]}]}
+    [[ -n $model ]] || return 0
+    fam=$(model_family agy "$model")
+    printf 'fleet: agy runs this step on %s (%s)\n' "$model" "$fam" >&2
+    [[ $mode == task ]] ||
+        printf 'fleet: this is no second opinion if a %s model wrote the work; --model names another one\n' "$fam" >&2
+}
+if [[ $target == agy && -z $model ]]; then
+    if [[ $step_cli == agy ]]; then
+        pick_family "$family"
+        [[ -n $model ]] || fail "$ran. Fleet lists no other family for agy at the $tier tier that fits the step"
+    elif [[ -z ${AGY_MODEL-} ]]; then
+        pick_family
+    fi
+fi
 
 case $how/$reason in
     finished/*) ended='finished' ;;
@@ -113,8 +180,8 @@ case $mode in
         ;;
 esac
 args+=(--tier "$tier")
+[[ -z $model ]] || args+=(--model "$model")
 if (( xhigh )); then
-    [[ $effort == xhigh ]] || fail "the step ran at $effort effort, not xhigh: leave out --effort xhigh"
     args+=(--effort xhigh)
 elif [[ $effort == xhigh ]]; then
     # Like SOTA, xhigh needs an explicit yes each time.

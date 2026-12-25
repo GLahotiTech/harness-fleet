@@ -28,6 +28,7 @@ offered() {
     fi | grep .
 }
 
+! agy_sandbox || fail "$agy_sandbox_text"
 if project_at "$PWD"; then registry_load "$main" "$project_top"; else registry_load; fi
 
 asked=0 missing=0

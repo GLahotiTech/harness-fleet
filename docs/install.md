@@ -6,7 +6,7 @@ The short version is in the [README](../README.md#quick-start). This page has th
 
 - Ubuntu 26.04. Other systems are not supported. macOS is [paused](https://github.com/glahoti/harness-fleet/issues/40).
 - Git, Bash 5.2 or newer, coreutils, jq 1.8.1 or newer, and bubblewrap with user namespaces available.
-- At least one of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`), which `fleet init` helps you to install and log in to. A review is independent when a model of another family does it. With Claude Code or Codex that takes a second CLI. With Antigravity a second CLI is optional, because it [runs Gemini and Claude models](cross-model-review.md#with-antigravity-alone); this has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+- At least one of [Claude Code][claude], [Codex][codex] and [Antigravity][agy] (`agy`), which `fleet init` helps you to install and log in to. A review is independent when a model of another family does it. With Claude Code or Codex that takes a second CLI. With Antigravity a second CLI is optional, because it [runs Gemini and Claude models](cross-model-review.md#with-antigravity-alone).
 
 Fleet needs no Python. Only its own tests do (3.11 or newer; CI uses 3.14).
 
@@ -64,7 +64,7 @@ The doctor checks the tools, the sandbox, and which CLIs are installed and logge
 
 ## Set up your harnesses
 
-`fleet init` shows which of the three CLIs you have. Any two are a complete setup, and [Antigravity alone](cross-model-review.md#with-antigravity-alone) can be one, although `fleet init` still says that a review needs a second harness ([#103](https://github.com/glahoti/harness-fleet/issues/103)). On a terminal it asks before each step, and Enter means no:
+`fleet init` shows which of the three CLIs you have. Any two are a complete setup, and [Antigravity alone](cross-model-review.md#with-antigravity-alone) can be one if your plan has both its Gemini and Claude models. On a terminal it asks before each step, and Enter means no:
 
 - It offers to log in to a CLI that is logged out.
 - While fewer than two are logged in, it offers to run the official installer of a missing one, and shows the command first. That installer may ask questions and change your shell files, and `fleet uninstall` does not undo it.

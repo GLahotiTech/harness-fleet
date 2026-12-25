@@ -18,7 +18,8 @@ usage_text='Usage:
                 [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>] [--] [focus text]
   fleet critique <claude|codex|agy> <plan.md> [--sota] [--low-quota]
                 [--tier <tier>] [--effort <low|medium|high|xhigh>] [--model <name>]
-  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--sota] [--low-quota] [--effort xhigh]
+  fleet handoff <claude|codex|agy> [--from <claude|codex|agy>] [--model <name>]
+                [--sota] [--low-quota] [--effort xhigh]
   fleet models [--check]
   fleet quota [--orchestrator <claude|codex|agy|none>]
   fleet config critical <add|rm|ls> [<glob>]
@@ -32,6 +33,7 @@ usage_text='Usage:
 A task that writes runs only inside a task worktree under .trees/. review, attack, critique and
 task --read-only run in any checkout of the project and leave it unchanged.
 handoff runs the saved step of the newest run (or of --from) on another CLI at the same tier.
+A step of agy can go to agy again, on its other model family. Without --model the quota picks the family in agy.
 init checks the computer, sets up the current Git checkout and helps with logins. With a CLI it only sets
 up that one. update --project and uninstall --project work on the current Git checkout.'
 

@@ -26,14 +26,12 @@ The bigger plans are [Claude Max](https://claude.com/pricing) ($100), [ChatGPT P
 Any two that give you models from different AI labs, and with Google AI Pro one subscription can be enough.
 
 - **Claude Pro and ChatGPT Plus.** Write with one and review with the other.
-- **Google AI Pro alone.** Antigravity runs Gemini and Claude models. Fleet has not yet run this with the real `agy`: see the next question.
+- **Google AI Pro alone.** Antigravity runs Gemini and Claude models. See the next question.
 - **Your main plan and free Antigravity.** A Claude Pro or ChatGPT Plus user can add Gemini reviews at no cost. The free plan [has no Gemini Neon](https://antigravity.google/docs/models) and no Claude, so do not count on it for `fleet attack` or [strict reviews](commands.md#strict-reviews), which need a stronger model.
 
 ## Can one Google AI Pro subscription review code with a different model?
 
 Yes: Antigravity on a paid Google AI Pro plan offers Gemini and Claude models, so a Claude model can review what Gemini wrote, and the other way round. You do not need a second harness.
-
-**This setup has not yet been run with the real `agy`.** Fleet accepts these model names and its tests use a stand-in CLI.
 
 Name the reviewing model in every command, because your project can change the defaults:
 
@@ -54,9 +52,9 @@ Yes: commit the work and run `fleet review codex`. Codex reads the branch in a [
 
 ## What if one subscription reaches its limit?
 
-Run `fleet quota` to see what is left and which subscription to use first. `fleet handoff <cli>` repeats the last Fleet step of this checkout on a CLI other than the one that ran it, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
+Run `fleet quota` to see what is left and which subscription to use first. `fleet handoff <cli>` repeats the last Fleet step of this checkout on another CLI, from the beginning: after a step on Claude, `fleet handoff codex`. Your own chat does not move. [Usage limits](usage-limits.md).
 
-For a review, pick a model family that did not write the work. With Antigravity only, `fleet handoff` cannot change the model family. For a task, run your command again with `--model` naming a model of the other family. For a review, wait for the reset, because the other family is the one that wrote the work. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
+For a review, pick a model family that did not write the work. With Antigravity only, `fleet handoff agy` repeats the step on the other family. For an independent review, wait for the reset instead, because the other family is the one that wrote the work. Antigravity [counts Gemini and Claude quota separately](https://antigravity.google/docs/models).
 
 ## Will I be charged extra when the included quota runs out?
 

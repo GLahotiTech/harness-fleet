@@ -22,7 +22,7 @@ Use first (weekly percent left per hour until the reset; the review still needs 
   4. codex  0.25
 ```
 
-The harness you are chatting in keeps a reserve, so that reviews do not use up your own session. Your agent reads the ranking before it starts a worker. Fleet itself never chooses or switches. [How the score works](commands.md#quota-and-handoff).
+The harness you are chatting in keeps a reserve, so that reviews do not use up your own session. Your agent reads the ranking before it starts a worker. Fleet itself never chooses or switches the CLI. [How the score works](commands.md#quota-and-handoff).
 
 ## When a Fleet run is refused
 
@@ -34,7 +34,7 @@ fleet handoff codex
 
 The other model gets the same brief, base and goal, at the same tier. The step starts from the beginning. [How handoff works](commands.md#quota-and-handoff).
 
-`handoff` refuses the CLI that ran the step, so it cannot move a step between the Gemini and Claude models of `agy`. `agy` reports a separate limit for each group, and Fleet checks the group of the model you name. So run the command again with a model of the other family and the same options, for example `fleet review agy --model claude-sonnet-5-5`. For a review, that model must still be of another family than the writer. This has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+`agy` reports a separate limit for its Gemini and its Claude models, and Fleet checks the one of the model you name. So a step can also move from one family to the other inside `agy`: `fleet handoff agy`. That can be the family that wrote the work. When you need a second opinion, name a model of another one with `--model`.
 
 ## When your own session runs out
 

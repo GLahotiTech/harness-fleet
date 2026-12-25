@@ -29,7 +29,7 @@ Among these, take the first in the ranking of `fleet quota`. The model names are
 
 ## With Antigravity alone
 
-One harness can be enough, because it runs two families. This path has not yet been run with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)).
+One harness can be enough, because it runs two families.
 
 Name the reviewer's model in both directions.
 
@@ -47,7 +47,7 @@ fleet review agy --model claude-opus-5-5 --effort high --strict
 fleet review agy --model gemini-4-neon --effort high --strict
 ```
 
-`fleet handoff` cannot move a step from one family to the other, because it refuses the CLI that ran it ([#102](https://github.com/glahoti/harness-fleet/issues/102)). Run the command again with the other `--model` and the same options, such as `--base` and `--goal`.
+If the quota of one family runs out, `fleet handoff agy` repeats the last step on the other one. For a review that can be the family that wrote the work, and Fleet says so.
 
 ## Review a branch
 

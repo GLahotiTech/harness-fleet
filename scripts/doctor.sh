@@ -99,6 +99,7 @@ if command -v bwrap >/dev/null; then
         bwrap_advice
     fi
 fi
+! agy_sandbox || printf '%s.\n' "$agy_sandbox_text" >&2
 found=0
 cli_fixes=()
 if (( ! host )); then

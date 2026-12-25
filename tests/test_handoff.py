@@ -315,6 +315,144 @@ class Handoff(unittest.TestCase):
         result, got = self.handoff("codex", "--sota")
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_a_step_moves_between_the_model_families_of_agy(self):
+        self.launch("agy", "review", "--goal", "check auth", FAKE_QUOTA_LOW="1")
+        self.assertEqual(self.step("agy")["family"], "gemini")
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "claude-sonnet-5-5-medium")
+        self.assertIn("check auth", got["args"])
+        self.assertIn(self.git("rev-parse", "main"), got["args"])
+        self.assertEqual((self.step("agy")["family"], self.step("agy")["goal"]), ("claude", "check auth"))
+        result, got = self.handoff("agy", "--model", "gemini-helium")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "gemini-helium-medium")
+
+    def test_a_strict_step_stays_strict_on_the_other_family_of_agy(self):
+        self.launch("agy", "review", "--strict", FAKE_QUOTA_LOW="1")
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual((result.returncode, got), (2, {}))
+        result, got = self.handoff("agy", "--from", "agy", "--model", "claude-opus-5-5")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "claude-opus-5-5-high")
+
+    def test_the_same_cli_needs_a_model_of_another_family(self):
+        self.launch("agy", "review", FAKE_QUOTA_LOW="1")
+        for flags, message in (
+            (("--model", "gemini-helium"), "ran on agy with a gemini model already"),
+            (("--model", "mystery"), "no model of a known family"),
+            (("--model", "claude-none"), "Unknown or disallowed --model"),
+            (("--model", "claude-opus-5-5"), "contradicts --tier general"),
+            (("--model",), "--model needs a name"),
+            (("--model", "--sota"), "--model needs a name"),
+        ):
+            with self.subTest(flags=flags):
+                result, got = self.handoff("agy", *flags)
+                self.assertEqual((result.returncode, got), (2, {}))
+                self.assertIn(message, result.stderr)
+        for cli, model in (("claude", "opus"), ("codex", "gpt-6.2-sol")):
+            with self.subTest(cli=cli):
+                self.launch(cli, "review", FAKE_QUOTA_LOW="1")
+                result, got = self.handoff(cli, "--from", cli, "--model", model)
+                self.assertEqual((result.returncode, got), (2, {}))
+                self.assertIn("another CLI", result.stderr)
+                path = self.step_dir() / f"{cli}.json"
+                good = json.loads(path.read_text())
+                for change, message in (({"family": "gemini"}, "is not valid"), ({}, "another CLI")):
+                    step = {key: value for key, value in good.items() if key != "family"} | change
+                    path.write_text(json.dumps(step))
+                    result, got = self.handoff(cli, "--from", cli, "--model", model)
+                    self.assertEqual((result.returncode, got), (2, {}))
+                    self.assertIn(message, result.stderr)
+
+    def quota_gate(self, gemini, claude):
+        """A gate that passes every run and lists these weekly percents for agy."""
+        gate = self.setup / "scripts/worker_quota.sh"
+        gate.write_text(
+            "#!/bin/sh\n[ \"$1\" = --list ] || exit 0\n"
+            f"printf 'Gemini Models weekly\\t{gemini}\\tlater\\nClaude and GPT models weekly\\t{claude}\\tlater\\n'\n")
+
+    def test_without_a_model_a_step_goes_to_the_other_family_of_agy(self):
+        self.quota_gate(90, 10)
+        self.launch("agy", "review")
+        for flags, name in (("claude", "claude-sonnet-5-5-medium"), ("gemini", "gemini-helium-medium")):
+            result, got = self.handoff("agy", AGY_MODEL="gemini-4-neon")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.argv(got, "--model"), name)
+            self.assertIn(f"no second opinion if a {flags} model wrote the work", result.stderr)
+        self.launch("agy", "review", "--strict")
+        self.assertEqual(self.argv(self.handoff("agy")[1], "--model"), "claude-opus-5-5-high")
+        self.launch("agy", "task", self.brief, "--tier", "entry", "--read-only")
+        result, got = self.handoff("agy")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("no other family for agy at the entry tier", result.stderr)
+
+    def test_the_quota_chooses_the_family_of_agy_for_a_step_of_another_cli(self):
+        self.launch("claude", "review", FAKE_QUOTA_LOW="1")
+        for gemini, claude, env, name in (
+            (90, 10, {}, "gemini-helium-medium"), (10, 90, {}, "claude-sonnet-5-5-medium"),
+            ("unknown", "unknown", {}, "gemini-helium-medium"),
+            (10, 90, {"AGY_MODEL": "gemini-helium"}, "gemini-helium-medium"),
+        ):
+            with self.subTest(gemini=gemini, claude=claude, env=env):
+                self.quota_gate(gemini, claude)
+                result, got = self.handoff("agy", "--from", "claude", **env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(self.argv(got, "--model"), name)
+        result, got = self.handoff("agy", "--from", "claude", "--effort", "xhigh")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("ran at medium effort, not xhigh", result.stderr)
+        self.assertNotIn("agy runs this step", result.stderr)
+        # Only models that may run at the effort of the step are candidates.
+        self.quota_gate(10, 90)
+        self.launch("claude", "review", "--tier", "expert", "--effort", "xhigh")
+        result, got = self.handoff("agy", "--from", "claude", "--effort", "xhigh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "gemini-4-neon-xhigh")
+
+    def test_a_model_without_an_effort_that_may_be_chosen_is_no_candidate(self):
+        self.launch("claude", "adversarial", FAKE_QUOTA_LOW="1")
+        (self.repo / ".fleet").mkdir()
+        (self.repo / ".fleet/tiers").write_text("[agy]\nexpert = gemini-4-neon:low,xhigh claude-opus-5-5\n")
+        self.git("add", ".fleet/tiers")
+        self.git("commit", "-qm", "tiers")
+        self.quota_gate(90, 10)
+        result, got = self.handoff("agy")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.argv(got, "--model"), "claude-opus-5-5-medium")
+
+    def test_a_run_in_the_terminal_sandbox_of_agy_says_so(self):
+        (self.home / ".gemini/antigravity-cli/antigravity-oauth-token").unlink()
+        (self.bin / "bwrap").write_text("#!/bin/sh\necho 'bwrap: Creating new namespace failed: Function not implemented' >&2\nexit 1\n")
+        for argv in (["review", "claude"], ["quota"], ["models", "--check"]):
+            with self.subTest(argv=argv):
+                result, _ = self.run_in([self.setup / "bin/fleet", *argv], self.tree, ANTIGRAVITY_AGENT="1")
+                self.assertEqual(result.returncode, 2)
+                self.assertIn("Antigravity's terminal sandbox", result.stderr)
+                self.assertIn("BypassSandbox", result.stderr)
+        self.assertFalse(self.step_dir().exists())
+        result, _ = self.run_in([self.setup / "bin/fleet", "review", "agy"], self.tree)
+        self.assertIn("agy is not logged in", result.stderr)
+        # A computer without user namespaces is not that sandbox.
+        (self.bin / "bwrap").write_text("#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n")
+        result, _ = self.run_in([self.setup / "bin/fleet", "review", "agy"], self.tree, ANTIGRAVITY_AGENT="1")
+        self.assertIn("agy is not logged in", result.stderr)
+
+    def test_a_step_without_a_family_moves_only_to_another_cli(self):
+        self.launch("agy", "review", FAKE_QUOTA_LOW="1")
+        path = self.step_dir() / "agy.json"
+        step = json.loads(path.read_text())
+        path.write_text(json.dumps(step | {"family": None}))
+        result, got = self.handoff("codex", "--from", "agy")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("is not valid", result.stderr)
+        del step["family"]
+        path.write_text(json.dumps(step))
+        result, got = self.handoff("agy", "--model", "claude-sonnet-5-5")
+        self.assertEqual((result.returncode, got), (2, {}))
+        self.assertIn("does not say which model family", result.stderr)
+        self.assertEqual(self.handoff("codex", "--model", "gpt-6.1-terra")[0].returncode, 0)
+
     def test_xhigh_and_low_quota_are_not_handed_on(self):
         self.launch("claude", "review", "--tier", "expert", "--effort", "xhigh", "--low-quota")
         self.assertEqual(self.step("claude")["effort"], "xhigh")
@@ -354,7 +492,7 @@ class Handoff(unittest.TestCase):
         path = self.step_dir() / "claude.json"
         good = json.loads(path.read_text())
         for key, value in (("tier", "$(touch pwned)"), ("base", "-x"), ("mode", "task"), ("cli", "bash"),
-                           ("head", "abc"), ("effort_chosen", "yes")):
+                           ("head", "abc"), ("effort_chosen", "yes"), ("family", "$(x)"), ("family", None), ("family", "gemini")):
             with self.subTest(key=key):
                 path.write_text(json.dumps(good | {key: value}))
                 result, got = self.handoff("codex", "--from", "claude")

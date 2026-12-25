@@ -14,7 +14,7 @@ Not necessarily better, but different reviewers can find different defects, and 
 
 ### Does the reviewer have to be another tool?
 
-No. It has to be another model family. Antigravity runs Gemini and Claude models, and a paid Google AI Pro plan offers both (a trial has no Claude), so one subscription can be enough: name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. Fleet has not yet run this setup with the real `agy` ([#41](https://github.com/glahoti/harness-fleet/issues/41)). [With Antigravity alone](cross-model-review.md#with-antigravity-alone) has the commands, and [one Google AI Pro subscription](subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model) what the plan includes.
+No. It has to be another model family. Antigravity runs Gemini and Claude models, and a paid Google AI Pro plan offers both (a trial has no Claude), so one subscription can be enough: name a model of the other family, such as `fleet review agy --model claude-sonnet-5-5` for code that Gemini wrote. [With Antigravity alone](cross-model-review.md#with-antigravity-alone) has the commands, and [one Google AI Pro subscription](subscriptions.md#can-one-google-ai-pro-subscription-review-code-with-a-different-model) what the plan includes.
 
 ### Can I merge when two AI models agree that the code is fine?
 
@@ -90,9 +90,9 @@ No. Only Ubuntu 26.04 is supported, because the sandbox needs Linux. macOS is [p
 
 ### Can Fleet work with documents and images, not only code?
 
-Yes, in a Git project. In [a small trial](https://github.com/glahoti/harness-fleet/issues/85), Claude Code and Codex workers read and changed Word, Excel, PDF and PNG files in the sandbox, with scripts and the tools installed system-wide on that computer, such as LibreOffice. Libraries installed only in your home directory are not there. A worker may rebuild a file instead of editing it in place, so open the result before you keep it. Antigravity is [not tried yet](https://github.com/glahoti/harness-fleet/issues/96).
+Yes, in a Git project. In small trials ([Claude Code and Codex](https://github.com/glahoti/harness-fleet/issues/85), [Antigravity](https://github.com/glahoti/harness-fleet/issues/96)), workers read and changed Word, Excel, PDF and PNG files in the sandbox, with scripts and the tools installed system-wide on that computer, such as LibreOffice. Libraries installed only in your home directory are not there. A worker may rebuild a file instead of editing it in place, so open the result before you keep it.
 
-Git shows these files only as changed, and a review can miss what changed inside them ([#95](https://github.com/glahoti/harness-fleet/issues/95)). In the trial, a Codex review found none of four planted errors without the rule below, and all four with it. Add it to your [review rules](project-setup.md#your-own-review-rules):
+Git shows these files only as changed, and a review can miss what changed inside them ([#95](https://github.com/glahoti/harness-fleet/issues/95)). In the trials, a Codex review found none of four planted errors without the rule below, and all four with it. Claude Code and Antigravity found all four without it. Add the rule to your [review rules](project-setup.md#your-own-review-rules):
 
 ```markdown
 Git shows Word, Excel, PDF and image files only as "binary files differ". For each changed one, extract the old version with `git show <base>:<path>` into /tmp, read the text or view the image of both versions, and compare every difference with what the commit messages say was meant to change.

@@ -117,6 +117,13 @@ class Login(unittest.TestCase):
         self.assertIn("Only Claude Code is logged in. Fleet works, but", r.stdout)
         self.assertEqual(sorted(self.calls()), ["claude auth status", "codex login status"])
 
+    def test_antigravity_alone_has_two_model_families(self):
+        self.install("agy", "in")
+        r = self.run_login()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Only Antigravity is logged in. Its Gemini and Claude models can review each other", r.stdout)
+        self.assertNotIn("second harness", r.stdout)
+
     def test_two_are_complete_and_the_third_is_one_line(self):
         self.install("claude", "in")
         self.install("agy", "in")

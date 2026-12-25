@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # fleet quota: every limit of every installed CLI, read at the same time.
 # Usage: quota.sh [<cli>|none], the harness that runs this session (default: the one whose variable is set).
+# quota.sh --pools <cli> asks only that CLI and prints the names of its ranked pools, best first (for handoff.sh).
 # For each CLI (claude, codex, agy) it prints each window with the percent left, its
 # reset and the tiers it affects, or says that the CLI is not installed, logged out, unreadable or timed
 # out. No model is called, and no token or raw CLI output is printed. Exit 0 if one CLI answered, else 1.
@@ -191,6 +192,12 @@ finish() {
     exit "$1"
 }
 
+clis=(claude codex agy) pools_only=0
+if [[ ${1-} == --pools ]]; then
+    [[ $# == 2 && $2 == @(claude|codex|agy) ]] || fail '--pools needs claude, codex or agy'
+    clis=("$2") pools_only=1
+    set -- none
+fi
 (($# <= 1)) && [[ ${1-none} == @(claude|codex|agy|none) ]] || fail "unexpected argument: $1"
 orchestrators=" ${1-} " explicit=$#
 minimum=${WORKER_QUOTA_MIN:-$quota_minimum}
@@ -200,6 +207,7 @@ if ((!$#)); then
     [[ -z ${CODEX_THREAD_ID-} ]] || orchestrators+='codex '
     [[ -z ${ANTIGRAVITY_AGENT-} ]] || orchestrators+='agy '
 fi
+! agy_sandbox || fail "$agy_sandbox_text"
 dir=$(mktemp -d) || fail "no temporary directory"
 trap 'rm -rf -- "$dir"' EXIT
 trap 'finish 130' INT
@@ -213,11 +221,18 @@ else
 fi
 
 # Background jobs start with INT ignored, so the signals reach them as TERM from finish.
-for cli in claude codex agy; do
+for cli in "${clis[@]}"; do
     query "$cli" &
     pids+=($!)
 done
 wait || true
+
+if ((pools_only)); then
+    [[ $(cat "$dir/${clis[0]}.state" 2>/dev/null) == ok ]] || exit 1
+    : >"$dir/${clis[0]}.ok"
+    rank | sed -nE 's/^  [0-9]+\. (.*)  [0-9.]+( .*)?$/\1/p'
+    exit 0
+fi
 
 answered=0
 for cli in claude codex agy; do
